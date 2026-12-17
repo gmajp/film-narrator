@@ -43,19 +43,24 @@ film-narrator studio     # → http://localhost:8800
 
 在浏览器打开创作台，依次完成 **材料上传 → ① 内容理解 → ② 解说稿 → ③ 视频合成**（左上 `←` 回项目库新建或切换）。
 
-## 🤖 模型与密钥
+## 🤖 需要准备什么
 
-跑通全链最少只需两个 Key：一个 Qwen/DashScope 系（① 剧本、③ 画面匹配、角色表）
-＋ 一个火山方舟 `ARK_API_KEY`（② 解说稿）。配音默认走免费的 `edge-tts`，不配也能出片。
+| 能力 | 用在哪 | 必需 |
+|---|---|---|
+| 多模态模型（读关键帧＋听原声） | ① 剧本生成、违规帧探测 | 必需 |
+| 文本模型 | ② 解说稿、③ 画面匹配、角色表 | 必需 |
+| 联网搜索 | 角色表前置资料收集 | 可选 |
+| 语音合成 | ③ 配音 | 可选，默认走免费 `edge-tts` |
+| 字幕提取 | ① 前置：拿到带秒点的台词 | 可选，也可直接上传 `.srt` |
 
 ```bash
-# ~/.codex/secrets.env（仓库外，0600）
-QWEN_API_KEY=<你的通义千问 Key>   # ① 剧本 / ③ 画面匹配 / 角色表
+# ~/.codex/secrets.env（仓库外，0600）——两个 Key 即可跑通全链
+QWEN_API_KEY=<你的通义千问 Key>   # ① 剧本（多模态）＋ ③ 画面匹配 / 角色表（文本）
 ARK_API_KEY=<你的火山方舟 Key>    # ② 解说稿
 ```
 
-可选后端（百度／MOSS 配音、Tavily 联网资料、多供应商兜底）与缺失时的行为，
-见 [docs/providers.md](docs/providers.md) 和 [.env.example](.env.example)。
+各能力的变量优先级、可选后端与缺失时的具体行为，见
+[docs/providers.md](docs/providers.md) 和 [.env.example](.env.example)。
 
 ## ⚙️ 环境
 

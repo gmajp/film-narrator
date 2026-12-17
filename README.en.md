@@ -43,19 +43,24 @@ film-narrator studio     # → http://localhost:8800
 
 Open the studio in a browser and follow **upload → ① understand → ② narration → ③ synthesis** (`←` at the top-left goes back to the library).
 
-## 🤖 Models & keys
+## 🤖 What you need
 
-Two keys are enough for the whole chain: one Qwen/DashScope key (① script, ③ shot matching,
-cast sheet) plus Volcengine's `ARK_API_KEY` (② narration). Voiceover defaults to free `edge-tts`.
+| Capability | Used for | Required |
+|---|---|---|
+| Multimodal model (frames + audio) | ① script, frame moderation | yes |
+| Text model | ② narration, ③ shot matching, cast sheet | yes |
+| Web search | cast sheet background research | optional |
+| Text-to-speech | ③ voiceover | optional, free `edge-tts` by default |
+| Subtitle extraction | ① timecoded dialogue | optional, a `.srt` works too |
 
 ```bash
-# ~/.codex/secrets.env (outside the repo, 0600)
-QWEN_API_KEY=<your Qwen key>   # ① script / ③ matching / cast sheet
+# ~/.codex/secrets.env (outside the repo, 0600) — two keys run the whole chain
+QWEN_API_KEY=<your Qwen key>   # ① script (multimodal) + ③ matching / cast sheet (text)
 ARK_API_KEY=<your Ark key>     # ② narration
 ```
 
-Optional backends (Baidu/MOSS TTS, Tavily lookups, provider fallbacks) and what happens when a
-key is missing are covered in [docs/providers.md](docs/providers.md) and [.env.example](.env.example).
+Variable precedence, optional backends and what happens when a key is missing:
+see [docs/providers.md](docs/providers.md) and [.env.example](.env.example).
 
 ## ⚙️ Requirements
 
