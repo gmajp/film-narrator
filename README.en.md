@@ -52,6 +52,8 @@ Open the studio in a browser and follow **upload → ① understand → ② narr
 | ③ Voiceover | leave empty for free `edge-tts`; or `BAIDU_API_KEY` + `BAIDU_SECRET_KEY`; or `MOSS_API_KEY` | Baidu / MOSS |
 | Cast web references (optional) | `TAVILY_API_KEY` | Tavily |
 
+Two keys are enough to run the whole chain: one Qwen/DashScope key (covers ①③ and the cast sheet) plus
+`ARK_API_KEY` (②) — voiceover is free by default and web lookups are optional.
 Put them in `~/.codex/secrets.env` (outside the repo); full list in [.env.example](.env.example).
 
 ## ⚙️ Requirements

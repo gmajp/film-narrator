@@ -52,7 +52,8 @@ film-narrator studio     # → http://localhost:8800
 | ③ 配音 | 留空即用免费 `edge-tts`；或 `BAIDU_API_KEY` + `BAIDU_SECRET_KEY`；或 `MOSS_API_KEY` | 百度 / MOSS |
 | 角色表联网资料（可选） | `TAVILY_API_KEY` | Tavily |
 
-全部写进仓库外的 `~/.codex/secrets.env`；完整变量清单见 [.env.example](.env.example)。
+跑通整条链路最少只需两个：一个 Qwen/DashScope 系（覆盖 ①③ 与角色表）＋ `ARK_API_KEY`（②）；
+配音默认免费、联网资料可选。全部写进仓库外的 `~/.codex/secrets.env`，完整清单见 [.env.example](.env.example)。
 
 ## ⚙️ 环境
 
