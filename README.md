@@ -17,7 +17,11 @@ film-narrator studio     # 创作台   → http://localhost:8800
 film-narrator editor     # 剪辑工作台 → http://localhost:8765
 ```
 
-打开 http://localhost:8800，按 **上传 → ①内容理解 → ②解说稿 → ③视频合成** 走即可。
+启动后浏览器打开上方地址，依次完成 **上传 → 内容理解 → 解说稿 → 视频合成**。
+
+## 🤖 模型供应商
+
+支持 **通义千问 (Qwen) / 火山方舟 (Doubao) / DashScope** 等；在 `~/.codex/secrets.env` 配置对应 Key（变量见 `.env.example`）。
 
 ## ⚙️ 环境
 

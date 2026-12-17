@@ -17,7 +17,11 @@ film-narrator studio     # studio → http://localhost:8800
 film-narrator editor     # editor → http://localhost:8765
 ```
 
-Open http://localhost:8800 and follow **upload → ① content → ② narration → ③ synthesis**.
+Then open the address above in a browser and follow **upload → content → narration → synthesis**.
+
+## 🤖 LLM providers
+
+Supports **Qwen / Volcengine Doubao / DashScope** and more; set the matching key in `~/.codex/secrets.env` (vars in `.env.example`).
 
 ## ⚙️ Requirements
 
