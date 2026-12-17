@@ -45,7 +45,7 @@ try:
 except ImportError:
     sys.exit("需要 requests：python3 -m pip install requests")
 
-ROOT = Path(__file__).resolve().parents[2]          # 仓库根（keysrc 在这）
+ROOT = next(_a for _a in [Path(__file__).resolve(), *Path(__file__).resolve().parents] if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir())   # 仓库根（keysrc 在这）
 BLOCK_MARK = ("data_inspection_failed", "DataInspectionFailed", "inappropriate content")
 RETRYABLE_HTTP = (408, 409, 429, 500, 502, 503, 504)
 PROBE_TEXT = "回复OK"                                 # 中性占位文本，纯图请求在多数网关不规范

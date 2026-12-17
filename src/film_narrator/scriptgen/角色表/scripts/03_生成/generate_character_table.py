@@ -539,7 +539,7 @@ def post_llm(payload: dict) -> dict:
     if not api_key:                                   # 命令行直跑：从统一密钥处取
         try:
             import sys as _s
-            _s.path.insert(0, str(Path(__file__).resolve().parents[3]))
+            _s.path.insert(0, str(next(_a for _a in [Path(__file__).resolve(), *Path(__file__).resolve().parents] if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir())))
             import keysrc
             api_key = keysrc.key("LLM_API_KEY", "DASHSCOPE_API_KEY", "QWEN_API_KEY")
         except Exception:
