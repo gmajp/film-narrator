@@ -76,7 +76,7 @@ Switch films via `projects/<id>/profile.json`. Advanced CLI flags: see `docs/` (
 
 ---
 
-## 🧩 Architecture
+## 🔄 Workflow
 
 ```mermaid
 flowchart LR
@@ -93,7 +93,9 @@ flowchart LR
   H --> I([recap.mp4])
 ```
 
-**Single `src/film_narrator/` package, layered:**
+## 📁 Project layout
+
+Single `src/film_narrator/` package:
 
 ```
 src/film_narrator/

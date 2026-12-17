@@ -95,7 +95,7 @@ python3 src/film_narrator/narration/generate.py --movie <片名> --input <剧本
 
 ---
 
-## 🧩 架构
+## 🔄 工作流程
 
 ```mermaid
 flowchart LR
@@ -112,7 +112,9 @@ flowchart LR
   H --> I([成片 *.mp4])
 ```
 
-**单一 `src/film_narrator/` 包 · 分层：**
+## 📁 目录结构
+
+单一 `src/film_narrator/` 包：
 
 ```
 src/film_narrator/
