@@ -15,7 +15,7 @@
   · 兼容性：Apache-2.0 与本仓库的 MIT 兼容；此处保留来源与许可声明以满足 Apache 要求。
 
 --------------------------------------------------------------------------
-2) 图标素材：UI 图标精灵  —— 文件 创作台/icons.spr
+2) 图标素材：UI 图标精灵  —— 文件 src/film_narrator/studio/icons.spr
 --------------------------------------------------------------------------
   · 内容：14 个界面图标（play/pause/maximize/chevron/undo/redo/pencil/check/
           upload/download/plus/x/square/trash）。

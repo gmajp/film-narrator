@@ -76,8 +76,11 @@ for fn in pages:
         s=re.sub(r"/\*.*?\*/","",m.group(1),flags=re.S)
         if s.count("{")!=s.count("}"): css.append("块%d 花括号不平衡 %d{/%d}"%(i,s.count("{"),s.count("}")))
     # 3) 重复 id（前端靠 id 取元素，重复即静默错乱）
-    ids=re.findall(r'\bid=(?:"([^"]+)"|([A-Za-z_][\w-]*))',t)
-    ids=[a or b for a,b in ids]; dup=sorted({k for k in ids if ids.count(k)>1})
+    # 只查纯字面 id：JS 拼接(id="+it.id+")与模板(id=\"${x}\") 都是运行时生成，同名合法
+    ids=re.findall(r'\bid=(?:"([^"]*)"|\'([^\']*)\'|([A-Za-z_][\w-]*))',t)
+    ids=[next((x for x in g if x), "") for g in ids]
+    ids=[k for k in ids if re.fullmatch(r'[A-Za-z_][\w:.-]*', k)]
+    dup=sorted({k for k in ids if ids.count(k)>1})
     # 3.5) 标记区 div 平衡：多/漏 </div> 会把右栏整块甩出容器（261211 真踩过：删卡片留多一个 </div>）
     divbal=[]
     bi=t.find("<body"); si=t.find("<script",bi) if bi>=0 else -1

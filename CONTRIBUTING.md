@@ -13,9 +13,9 @@ pip install -e ".[dev]"          # 含 pytest / pytest-cov / ruff / mypy
 2. 改动后本地自检：
    ```bash
    ruff check src tests
-   mypy src/film_narrator
-   pytest --cov=film_narrator
-   bash 创作台/自检/check_web.sh   # 改了 web 层时
+   mypy src/film_narrator/core src/film_narrator/cli.py
+   pytest --cov=film_narrator.core --cov=film_narrator.cli --cov-fail-under=50
+   bash src/film_narrator/studio/自检/check_web.sh   # 改了 web 层时
    ```
 3. 提交遵循 Conventional Commits（`feat:`/`fix:`/`docs:`/`chore:`…）。
 4. 提 PR，CI 必须全绿（lint / type / test / coverage / security）。

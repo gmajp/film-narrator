@@ -1,6 +1,6 @@
 """仓库根与关键目录定位（唯一事实来源）。
 
-用哨兵(pyproject.toml + 创作台/)向上查找，不依赖文件深度——
+用哨兵(pyproject.toml + src/film_narrator)向上查找，不依赖文件深度——
 这样后续把代码搬进 src/ 包时，根定位仍成立。
 """
 from __future__ import annotations
@@ -28,8 +28,9 @@ def repo_root(start: Path | None = None) -> Path:
     for c in here.parents:
         if _hit(c):
             return c
-    raise RuntimeError("找不到 film-narrator 仓库根（需含 pyproject.toml 与 创作台/）")
+    raise RuntimeError("找不到 film-narrator 仓库根（需含 pyproject.toml 与 src/film_narrator）")
 
 
 def synthesis_dir() -> Path:
-    return repo_root() / "视频合成"
+    """兼容旧引用：视频合成子系统已迁入包内。"""
+    return repo_root() / "src" / "film_narrator" / "synthesis"
