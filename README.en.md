@@ -9,11 +9,20 @@ Turn one film into a narrated recap with voiceover and subtitles: **source check
 
 ## 🎬 Preview
 
-| Upload | ① Understand |
-|:--:|:--:|
-| ![upload](docs/screenshots/upload.png) | ![understand](docs/screenshots/studio.png) |
-| **② Narration** | **③ Synthesis** |
-| ![narration](docs/screenshots/step2.png) | ![synthesis](docs/screenshots/step3.png) |
+**Library** · drag cards to reorder; the bars show progress per stage
+![library](docs/screenshots/projects.png)
+
+**Upload** · source preview, subtitle OCR, cast list and cast sheet
+![upload](docs/screenshots/upload.png)
+
+**① Understand** · scene-by-scene script; lines, shots and timecodes all editable
+![understand](docs/screenshots/studio.png)
+
+**② Narration** · generate the voiceover script; edit, check, import
+![narration](docs/screenshots/step2.png)
+
+**③ Synthesis** · sentence-level timeline: voiceover → shot matching → render
+![synthesis](docs/screenshots/step3.png)
 
 ## 🚀 Quick start
 
@@ -32,7 +41,7 @@ mkdir -p ~/.codex && cp .env.example ~/.codex/secrets.env && chmod 600 ~/.codex/
 film-narrator studio     # → http://localhost:8800
 ```
 
-Open the studio in a browser and follow **upload → ① understand → ② narration → ③ synthesis**.
+Open the studio in a browser and follow **upload → ① understand → ② narration → ③ synthesis** (`←` at the top-left goes back to the library).
 
 ## 🤖 LLM providers
 

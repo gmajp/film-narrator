@@ -9,11 +9,20 @@
 
 ## 🎬 界面预览
 
-| 材料上传 | ① 内容理解 |
-|:--:|:--:|
-| ![材料上传](docs/screenshots/upload.png) | ![内容理解](docs/screenshots/studio.png) |
-| **② 解说稿** | **③ 视频合成** |
-| ![解说稿](docs/screenshots/step2.png) | ![视频合成](docs/screenshots/step3.png) |
+**项目库** · 卡片可拖拽排序，色条是各环节进度
+![项目库](docs/screenshots/projects.png)
+
+**材料上传** · 片源预览、字幕 OCR、角色名单与角色表
+![材料上传](docs/screenshots/upload.png)
+
+**① 内容理解** · 分场剧本，台词／画面／秒点逐条可改
+![内容理解](docs/screenshots/studio.png)
+
+**② 解说稿** · 生成口播稿，可编辑、校验、导入
+![解说稿](docs/screenshots/step2.png)
+
+**③ 视频合成** · 句级时间轴，配音 → 画面匹配 → 渲染成片
+![视频合成](docs/screenshots/step3.png)
 
 ## 🚀 快速开始
 
@@ -32,7 +41,7 @@ mkdir -p ~/.codex && cp .env.example ~/.codex/secrets.env && chmod 600 ~/.codex/
 film-narrator studio     # → http://localhost:8800
 ```
 
-在浏览器打开创作台，依次完成 **材料上传 → ① 内容理解 → ② 解说稿 → ③ 视频合成**。
+在浏览器打开创作台，依次完成 **材料上传 → ① 内容理解 → ② 解说稿 → ③ 视频合成**（左上 `←` 回项目库新建或切换）。
 
 ## 🤖 模型供应商
 
