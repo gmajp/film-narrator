@@ -22,7 +22,7 @@ film-narrator editor     # editor      -> http://localhost:8765
 ```
 film -> 0)source-check -> 1)shots+OCR -> 2a)roles -> 2b)script(multimodal) -> 2)narration -> 3)synthesis -> recap.mp4
 ```
-Details in `README.md` and `管线总览.md`.
+Details in `README.md` and `docs/管线总览.md`.
 
 ## Development
 ```bash

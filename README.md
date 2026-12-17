@@ -64,7 +64,7 @@
 
 ```
 视频转剧本/
-├── README.md / 管线总览.md      本文件 + 跨包管线地图（环节顺序、数据流、CLI 直跑用法）
+├── README.md / docs/管线总览.md      本文件 + 跨包管线地图（环节顺序、数据流、CLI 直跑用法）
 ├── requirements.txt             Python 依赖（不含系统级 ffmpeg / OCR 大环境）
 ├── config.example.json          项目档案 profile.json 的字段骨架示例（不含真实路径/密钥）
 ├── .env.example                 密钥变量名清单（真值写在仓库外 ~/.codex/secrets.env）
@@ -225,7 +225,7 @@ LINES=v23_lines.tsv TABOUT=剪辑表.tsv python3 脚本/scene_match.py
 TAB=剪辑表.tsv VER=v23 RSV=v23_R.tsv python3 脚本/match_from_table.py
 python3 剪辑工作台/editor_server.py 8765
 ```
-完整旗标与各包细节见 `管线总览.md` 及各包 `README.md`。
+完整旗标与各包细节见 `docs/管线总览.md` 及各包 `README.md`。
 
 ---
 
