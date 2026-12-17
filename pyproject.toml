@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "film-narrator"
+version = "0.1.0"
+description = "电影解说生产线：视频转剧本 / 解说稿 / 视频合成的端到端工具链"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "feifei" }]
+keywords = ["movie-recap", "narration", "video", "script", "tts", "ffmpeg"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: MacOS :: MacOS X",
+  "Operating System :: POSIX :: Linux",
+]
+# 创作台/剪辑工作台 主体仅标准库；重依赖属流水线子进程的独立环境，见 optional。
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-cov>=4.1", "ruff>=0.4", "mypy>=1.10"]
+pipeline = [
+  "numpy", "Pillow", "opencv-python", "av", "requests",
+  "beautifulsoup4", "pypinyin", "edge-tts", "scenedetect", "playwright",
+]
+
+[project.scripts]
+film-narrator = "film_narrator.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/minnichfazzio-creator/film-narrator"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src/film_narrator"]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["src/film_narrator"]
+
+[tool.coverage.report]
+show_missing = true

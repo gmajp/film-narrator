@@ -1,0 +1,10 @@
+name: ✨ 功能建议
+description: 提出一个改进
+body:
+  - type: textarea
+    id: why
+    attributes: { label: 想解决什么问题 }
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes: { label: 期望的方案 }

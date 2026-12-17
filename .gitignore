@@ -1,0 +1,108 @@
+# 媒体与大文件（快照走 rsync，不进 git）
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.m4a
+*.aac
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.sig
+*.zip
+# 缓存与系统
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/
+.Rhistory
+
+# 百度/MOSS TTS 密钥，勿提交
+创作台/state/tts_config.json
+
+# ── 261206 治理：运行环境/可再生大文件/滚动备份 不入库 ──
+第三方/
+script-up/
+output/03_分镜/**/keyframes_*.json
+projects/*/合成/undo/
+*.bak
+*.tmp
+解说稿生成/*
+!解说稿生成/generate.py
+!解说稿生成/提示词/
+!解说稿生成/.gitignore
+
+# ── 261208 密钥治理：明文密钥不入版本库（真值在仓库外 ~/.codex/secrets.env）──
+创作台/state/llm_config.json
+创作台/state/ark_key.json
+*.bak_*
+
+# 分镜抽帧索引(可再生大文件,不进GitHub)
+projects/*/素材/分镜/**/*.json
+
+# ===== 工具仓库化(261214): 只发布代码,数据/环境/运行态不进库 =====
+projects/
+output/
+创作台/state/
+*.log
+
+
+# ===== .gitignore 完整性补全(261216)：本机/缓存/密钥/模型/IDE/临时/本地库 =====
+# Python 打包/虚拟环境
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# 环境变量与密钥（真值一律在仓库外 ~/.codex/secrets.env，任何 .env 不入库；*.example 模板保留）
+.env
+.env.*
+!.env.example
+
+# IDE / 编辑器配置
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 编译产物 / 本地数据库
+*.so
+*.db
+*.sqlite
+*.sqlite3
+
+# 模型 / 大文件缓存（OCR、scenedetect、embeddings 等可再生数据）
+models/
+.model_cache/
+.paddlenlp/
+**/pretrained/
+*.pt
+*.pth
+*.onnx
+*.pkl
+*.pickle
+
+# 运行态生成缓存目录（可再生；不含源码）
+视频合成/中间产物/
+创作台/state/
+
+# 仓库内残留的历史/滚动备份快照：按约定不入库（README「备份与历史约定」），且内含 *_state 密钥副本，必须排除
+_backup*/
+备份_*/
+*_state/
+视频合成/剪辑工作台/历史/
+剧本生成/角色表/_backup*/
+
+# 测试/覆盖率产物
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+*.egg-info/

@@ -1,0 +1,9 @@
+services:
+  studio:
+    build: .
+    ports:
+      - "8800:8800"
+      - "8765:8765"
+    volumes:
+      - ./projects:/app/projects
+      - ~/.codex/secrets.env:/root/.codex/secrets.env:ro

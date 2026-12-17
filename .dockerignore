@@ -1,0 +1,16 @@
+.git
+__pycache__
+*.pyc
+projects
+output
+第三方
+*.mp4
+*.mov
+*.mkv
+*.srt
+*.wav
+*.mp3
+*.jpg
+*.png
+.env
+.env.*

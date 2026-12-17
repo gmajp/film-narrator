@@ -1,0 +1,362 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0a0c0f"><link rel="icon" href="data:,"><title>分镜墙 · 电影解说</title><style>
+:root{--bg:#0a0c0f;--panel:#14171c;--card:#181c22;--line:#262b33;--tx:#e8eaee;--dim:#9aa3ad;--acc:#4c8dff;--ok:#3ecf8e;--warn:#e8b93e;--bad:#ef6a5a}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 -apple-system,"SF Pro SC","PingFang SC","Microsoft YaHei",sans-serif;-webkit-user-select:none;user-select:none}
+img{-webkit-user-drag:none}
+a{color:var(--acc);text-decoration:none}
+#bar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:9px 14px;background:#12151a;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#bar .ttl{font-weight:700;font-size:15px;white-space:nowrap}
+#bar .sub{color:var(--dim);font-size:12px;white-space:nowrap}
+#bar .sp{flex:1}
+.btn{background:#20252c;border:1px solid #303742;color:var(--tx);border-radius:8px;padding:5px 11px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#41506b;background:#242b34}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.btn.pri:hover{background:#5f9bff}
+.btn.warnb{color:var(--bad);border-color:#4a3033}
+.btn.warnb:hover{background:#2a1e1f}
+.btn.gold{background:#5a4a1d;border-color:#7a6428;color:#ffe9ad;font-weight:600}
+.btn:disabled{opacity:.45;cursor:default}
+#stats{position:sticky;top:47px;z-index:29;display:flex;align-items:center;gap:8px;padding:6px 14px;font-size:12.5px;color:var(--dim);background:#0e1116;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;flex-wrap:wrap}
+#stats b{color:var(--tx);font-weight:600}
+#stats .cut{color:var(--bad)}
+#wall{padding:10px 14px 80px}
+.shots-grid{display:grid;gap:8px;padding:10px}
+.shot-card{position:relative;background:#0d0f12;border:1.5px solid #262b33;border-radius:9px;overflow:hidden;cursor:pointer}
+.shot-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
+.shot-card.sel{border-color:var(--acc);box-shadow:0 0 0 2px rgba(76,141,255,.28)}
+.shot-card .no-img{width:100%;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;color:#5b6570;background:#12151a}
+.shot-bottom{padding:5px 7px 6px;display:flex;flex-direction:column;gap:1px}
+.shot-name{font-size:12px;font-weight:650;color:var(--tx)}
+.shot-stats{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.shot-time{font-size:10.5px;color:#6d7884;font-variant-numeric:tabular-nums}
+.dlabel{color:var(--dim);font-size:12px;margin-right:-4px}
+.iconbtn{display:inline-flex;align-items:center;justify-content:center;padding:4px 8px}
+.iconbtn svg{width:15px;height:15px;display:block}
+.shot-img-actions{position:absolute;right:4px;bottom:34px;display:none;gap:4px;z-index:5}
+.shot-card:hover .shot-img-actions{display:flex}
+.shot-merge-btn{width:23px;height:20px;display:flex;align-items:center;justify-content:center;padding:0;border:1px solid #3a4a68;background:rgba(13,16,22,.88);color:#bcd8ff;border-radius:5px;cursor:pointer}
+.shot-merge-btn:hover{background:var(--acc);border-color:var(--acc);color:#fff}
+.shot-merge-btn svg{width:13px;height:13px;display:block}
+.fm-split{position:absolute;right:24px;top:2px;width:18px;height:18px;border-radius:5px;border:0;background:#f59e0b;color:#fff;display:none;align-items:center;justify-content:center;cursor:pointer;font-size:11px;line-height:1}
+.frame-mini:hover .fm-split{display:inline-flex}
+.fm-split:hover{background:#d97706}
+.shot-del{position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:6px;border:0;background:rgba(10,12,15,.72);color:#ffb4aa;display:none;align-items:center;justify-content:center;cursor:pointer;font-size:13px;line-height:1}
+.shot-card:hover .shot-del{display:inline-flex}
+.shot-del:hover{background:var(--bad);color:#fff}
+.frames-row{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;padding:8px;margin-top:2px;background:#10141a;border:1px dashed #2c333d;border-radius:9px}
+.frame-mini{position:relative;cursor:zoom-in}
+.frame-mini img{display:block;height:90px;border-radius:6px;border:1px solid #2c333d;background:#000}
+.frame-mini .fm-ts{font-size:10px;color:#6d7884;text-align:center;font-variant-numeric:tabular-nums}
+.frame-mini .fm-del{position:absolute;right:2px;top:2px;width:18px;height:18px;border-radius:5px;border:0;background:rgba(10,12,15,.75);color:#ffb4aa;display:none;align-items:center;justify-content:center;cursor:pointer;font-size:12px}
+.frame-mini:hover .fm-del{display:inline-flex}
+.frame-mini .fm-del:hover{background:var(--bad);color:#fff}
+#selbar{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:40;align-items:center;gap:10px;background:#1a2230;border:1px solid #33466b;border-radius:12px;padding:8px 14px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+#selbar.show{display:inline-flex}
+#selbar .n{font-size:12.5px;color:#bcd8ff}
+#ov{display:none;position:fixed;inset:0;z-index:60;background:rgba(6,8,10,.86);align-items:center;justify-content:center}
+#ov.show{display:flex}
+#ovbox{max-width:88vw;text-align:center}
+#ovbox img{max-width:88vw;max-height:72vh;border-radius:10px;border:1px solid #303742;background:#000}
+#ovcap{margin:8px 0;color:var(--dim);font-size:12.5px;font-variant-numeric:tabular-nums}
+#ovbar{display:flex;gap:8px;justify-content:center}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;z-index:80;background:#1f2937;border:1px solid #3b4a63;color:#e8eaee;padding:8px 16px;border-radius:10px;font-size:13px;display:none;max-width:70vw;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+#empty{padding:80px 20px;text-align:center;color:var(--dim)}
+.hint{color:#6d7884;font-size:11.5px;white-space:nowrap}
+
+/* 输入侧内容风控标记：橙＝脚本探测(probe) · 紫＝人工标记(manual)。只影响"送模型的帧"，不删文件、不改分镜索引、不重切窗 */
+.frame-mini.blk img{border-color:#f59e0b;box-shadow:0 0 0 1.5px rgba(245,158,11,.5)}
+.frame-mini.blk-manual img{border-color:#a78bfa;box-shadow:0 0 0 1.5px rgba(167,139,250,.5)}
+.frame-mini .blkdot{position:absolute;left:3px;top:3px;z-index:2;font-size:9.5px;font-weight:700;line-height:1.15;padding:2px 5px;border-radius:5px;background:#f59e0b;color:#111;pointer-events:none;max-width:94%}
+.frame-mini.blk-manual .blkdot{background:#a78bfa}
+.frame-mini .fm-blk{position:absolute;right:46px;top:2px;z-index:2;width:18px;height:18px;border-radius:5px;border:0;background:rgba(10,12,15,.75);color:#ffd9a0;display:none;align-items:center;justify-content:center;cursor:pointer;font-size:11px}
+.frame-mini:hover .fm-blk{display:inline-flex}
+.frame-mini .fm-blk:hover{background:#d97706;color:#fff}
+.shot-card.blkhit{border-color:#f59e0b}
+.shot-blk{position:absolute;left:6px;top:6px;height:22px;padding:0 7px;border-radius:6px;border:0;background:rgba(10,12,15,.72);color:#ffd9a0;display:none;align-items:center;justify-content:center;cursor:pointer;font-size:11px;line-height:1}
+.shot-card:hover .shot-blk{display:inline-flex}
+.shot-blk:hover{background:#d97706;color:#fff}
+#blkchip{color:#f59e0b}
+.shot-card .svbadge{position:absolute;left:6px;top:30px;z-index:3;font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:6px;pointer-events:none;line-height:1.25;max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shot-card .svb-block{background:rgba(239,68,68,.93);color:#fff}
+.shot-card .svb-hit{background:rgba(245,158,11,.93);color:#111}
+.shot-card .svb-unk{background:rgba(122,138,160,.92);color:#fff;top:53px}
+.shot-card.svblock{border-color:#ef4444;box-shadow:0 0 0 1.5px rgba(239,68,68,.3)}
+#blkchip.on{background:#3a2a10;border-color:#f59e0b;color:#f59e0b}
+</style></head><body>
+<div id=bar>
+ <a class=btn href=/upload>← 材料上传</a>
+ <span class=ttl>分镜墙</span>
+ <span class=sp></span>
+ <span class=dlabel>密度</span><select class=btn id=density onchange="setDensity(this.value)"><option value=small>小</option><option value=standard selected>标准</option><option value=large>大</option></select>
+ <button class="btn iconbtn" id=undoBtn disabled onclick=undo() title=撤销（⌘Z）><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></svg></button>
+ <button class="btn iconbtn" id=redoBtn disabled onclick=redo() title=重做（⌘⇧Z / ⌘Y）><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13"/></svg></button>
+ <label class="btn" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer" title="只看待风控标注的镜头"><input type=checkbox id=onlyBlk onchange=render()>只看违规</label>
+ <span class=btn id=blkchip>⚠ <b id=blkcount>0</b> 帧</span>
+ <button class=btn id=restoreBtn style=display:none onclick=restoreOrig()>复原</button>
+</div>
+<div id=stats>载入中…</div>
+<div id=wall><div id=empty>正在读取分镜数据…</div></div>
+<div id=selbar><span class=n id=seln></span><button class=btn onclick=delSel()>删除选中镜头</button><button class=btn onclick=clearSel()>取消选择</button></div>
+<div id=ov onclick="if(event.target===this)closeOv()"><div id=ovbox><img id=ovimg draggable=false alt=""><div id=ovcap></div><div id=ovbar>
+ <button class=btn onclick="stepOv(-1)">◀ 上一帧</button><button class=btn warnb onclick=delOv()>删除本帧</button><button class=btn onclick=blockOv()>◍ 标注/取消「违规」</button> <button class=btn onclick=closeOv()>关闭 (Esc)</button><button class=btn onclick="stepOv(1)">下一帧 ▶</button></div></div></div>
+<div id=toast></div>
+<script>
+var PID=(function(){try{return new URLSearchParams(location.search).get("project")||""}catch(e){return""}})();
+(function(){var F=window.fetch;window.fetch=function(u,o){try{if(typeof u==="string"&&u.charAt(0)==="/"&&PID&&u.indexOf("project=")<0&&u.indexOf("/api/kf_img")!==0)u+=(u.indexOf("?")>=0?"&":"?")+"project="+encodeURIComponent(PID)}catch(e){}return F.call(this,u,o)}})();
+/* 编辑内核：镜头模型（数组即时间序）；改动即自动落盘 keyframes_edited.json（原始索引不动）。
+   重跑分镜抽帧=天然重置：新原始索引 mtime 更新，切窗与本页都会以它为准。 */
+var ORIG=null,MODEL=[],FMAP={},OPS=[],REDO=[],NID=1000000,BLK={},SV={},WM={};   // BLK=违规帧清单 · SV=镜级结论 · WM=窗级结论
+var sel={},lastGi=null,expanded=null,SAVE=null;
+
+function toast(m){var t=document.getElementById("toast");t.textContent=m;t.style.display="block";clearTimeout(toast._h);toast._h=setTimeout(function(){t.style.display="none"},2200)}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+function fmtT(sec){if(sec==null||isNaN(+sec))return "--:--:--";sec=Math.floor(+sec);var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return (h<10?"0"+h:h)+":"+(m<10?"0"+m:m)+":"+(s<10?"0"+s:s)}
+function fmtTs(sec){var t=fmtT(sec);if(t.indexOf("--")<0){var ms=Math.round((+sec-Math.floor(+sec))*1000);t+="."+("00"+ms).slice(-3)}return t}
+function imgOf(fn){return "/api/kf_img?file="+encodeURIComponent(fn)+(PID?(location.search.indexOf("project=")>=0?"":"&project="+encodeURIComponent(PID)):"")}
+function shotStart(s){return +(s.start_time_seconds!=null?s.start_time_seconds:(s.startSeconds||0))}
+function shotEnd(s){return +(s.end_time_seconds!=null?s.end_time_seconds:(s.endSeconds||0))}
+function fnOf(k){return k.image_filename||(k.image_path?String(k.image_path).split("/").pop():"")}
+function dispId(id){return id>1000000?("新"+(id-1000000)):id}
+var MERGE_UP_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5"/><path d="M5 12l7-7 7 7"/><path d="M5 3h14"/></svg>';
+var MERGE_DOWN_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15"/><path d="M5 12l7 7 7-7"/><path d="M5 21h14"/></svg>';
+function shotKfs(s){
+ if(s.keyframes&&s.keyframes.length)return s.keyframes;
+ return (ORIG.frames||[]).filter(function(f){return (f.shot_id!=null?f.shot_id:f.shotId)===s.shot_id});
+}
+function buildModel(){FMAP={};var shots=(ORIG.shots||[]).slice().sort(function(a,b){return shotStart(a)-shotStart(b)});
+ MODEL=shots.map(function(s){var fns=[];
+  shotKfs(s).forEach(function(k){var fn=fnOf(k);if(!fn)return;if(!(fn in FMAP))FMAP[fn]=k;if(fns.indexOf(fn)<0)fns.push(fn)});
+  return {sid:s.shot_id,st:shotStart(s),en:shotEnd(s),fns:fns,o:s};
+ });}
+function idxOf(sid){for(var i=0;i<MODEL.length;i++){if(MODEL[i].sid===sid)return i}return -1}
+
+/* ── 自动落盘：改动后 0.9s 合并写一次；空墙不写 ── */
+function scheduleSave(ms){clearTimeout(SAVE);SAVE=setTimeout(flushSave,ms||900)}
+function flushSave(){clearTimeout(SAVE);SAVE=null;
+ if(!MODEL.length){toast("镜头已删空，未保存");return}
+ var data=buildExport();
+ fetch("/api/fenjing_save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({data:data})})
+ .then(function(r){return r.json()})
+ .then(function(j){if(j.err)toast("保存失败："+j.err)})
+ .catch(function(){toast("保存失败：网络异常")});
+}
+window.addEventListener("pagehide",function(){if(SAVE){clearTimeout(SAVE);SAVE=null;if(MODEL.length){try{var x=new XMLHttpRequest();x.open("POST","/api/fenjing_save?project="+encodeURIComponent(PID||""),false);x.setRequestHeader("Content-Type","application/json");x.send(JSON.stringify({data:buildExport()}))}catch(e){}}}});
+
+/* ── 双向撤回：每步记触达镜头的 before/after 快照 ── */
+function snap(ids){var m={};ids.forEach(function(id){var i=idxOf(id),v=i>=0?MODEL[i]:null;
+ m[id]=v?{sid:v.sid,st:v.st,en:v.en,fns:v.fns.slice()}:null});return m}
+function pushOp(ids,before,after){
+ ids.forEach(function(id){if(!(id in before))before[id]=null;if(!(id in after))after[id]=null});
+ OPS.push({t:ids,before:before,after:after});if(OPS.length>200)OPS.shift();
+ REDO=[];applyMap(after);scheduleSave();render();
+}
+function applyMap(map){
+ Object.keys(map).forEach(function(k){
+  var id=+k,v=map[k],i=idxOf(id);
+  if(!v){if(i>=0)MODEL.splice(i,1);return}
+  var rec={sid:v.sid,st:v.st,en:v.en,fns:v.fns.slice(),o:(i>=0&&MODEL[i].o)||null};
+  if(i>=0){MODEL[i]=rec;return}
+  var j=0;while(j<MODEL.length&&MODEL[j].st<=rec.st)j++;MODEL.splice(j,0,rec);
+ });
+}
+function undo(){var op=OPS.pop();if(!op){toast("没有可撤销的操作");return}applyMap(op.before);REDO.push(op);sel={};scheduleSave();render()}
+function redo(){var op=REDO.pop();if(!op){toast("没有可重做的操作");return}applyMap(op.after);OPS.push(op);sel={};scheduleSave();render()}
+
+/* ── 编辑动作 ── */
+function delShots(ids){ids=ids.filter(function(id){return idxOf(id)>=0});if(!ids.length)return;
+ var before=snap(ids),after={};ids.forEach(function(id){after[id]=null});
+ sel={};lastGi=null;expanded=null;pushOp(ids,before,after);toast("已删除 "+ids.length+" 个镜头")}
+function delFrame(sid,fn){var i=idxOf(sid);if(i<0)return;var s=MODEL[i];if(s.fns.indexOf(fn)<0)return;
+ var before=snap([sid]),after=snap([sid]);after[sid].fns=after[sid].fns.filter(function(x){return x!==fn});
+ pushOp([sid],before,after)}
+function mergeShot(sid,dir){var i=idxOf(sid);if(i<0)return;var j=dir==="up"?i-1:i+1;
+ if(j<0){toast("这是第一个镜头");return}if(j>=MODEL.length){toast("这是最后一个镜头");return}
+ var a=Math.min(i,j),b=Math.max(i,j),up=MODEL[a],dn=MODEL[b],ids=[up.sid,dn.sid];
+ var before=snap(ids);
+ var merged={sid:up.sid,st:Math.min(up.st,dn.st),en:Math.max(up.en,dn.en),fns:up.fns.concat(dn.fns),o:up.o};
+ var after={};after[up.sid]=merged;after[dn.sid]=null;
+ pushOp(ids,before,after);toast("已合并（"+merged.fns.length+" 帧）")}
+function splitShot(sid,fn){var i=idxOf(sid);if(i<0)return;var s=MODEL[i],fi=-1;
+ s.fns.forEach(function(f,ix){if(f===fn)fi=ix});
+ if(fi<=0){toast("只能从第 2 帧起拆分");return}
+ var k=FMAP[fn],ts=k&&k.timestamp_seconds!=null?+k.timestamp_seconds:null;
+ if(ts==null){toast("该帧缺时间戳");return}
+ var ids=[sid],before=snap(ids),nsid=++NID;
+ var A={sid:sid,st:s.st,en:ts,fns:s.fns.slice(0,fi),o:s.o};
+ var B={sid:nsid,st:ts,en:s.en,fns:s.fns.slice(fi),o:null};
+ var after={};after[sid]=A;after[nsid]=B;
+ pushOp(ids.concat([nsid]),before,after);expanded=nsid;toast("已拆分：新镜头自 "+fmtT(ts))}
+
+/* ── 违规标注（两类）：「违规」＝绿网判定（带 HTTP400+request_id 证据）；「人工判定违规」＝人工标注
+   只影响送模型的帧：不删文件、不改分镜索引、不重切窗。证据全量存在 frame_blocklist.json / blocked.json ── */
+function blkIn(s){var n=0;(s.fns||[]).forEach(function(f){if(BLK[f])n++});return n}
+function manualIn(s){var n=0;(s.fns||[]).forEach(function(f){if(BLK[f]&&BLK[f].src==="manual")n++});return n}
+function evTip(o,head){var a=head?[head]:[];o=o||{};
+ if(o.http)a.push("HTTP "+o.http); if(o.rid)a.push("rid "+String(o.rid).slice(0,18)+"…");
+ if(o.win)a.push("窗"+o.win); if(o.shot!=null)a.push("镜"+o.shot); if(o.ts)a.push(o.ts);
+ if(o.note&&o.note!=="probe_moderation")a.push("备注:"+o.note);
+ return a.join(" · ")}
+function fLabel(fn){var b=BLK[fn];return b?(b.src==="manual"?"人工判定违规":"违规"):null}
+function shotVerdict(s){var ids=[s.sid,s.o&&s.o.shot_id,s.o&&s.o.shotId,s.o&&s.o.origShotId];
+ for(var i=0;i<ids.length;i++){var k=ids[i];if(k==null)continue;if(SV[String(k)])return SV[String(k)]}
+ return null}
+function svBadges(s){var v=shotVerdict(s),n=blkIn(s),m=manualIn(s);
+ if(!n && !(v&&v.group==="block")) return "";
+ var t=n?("⚠ 违规 "+n+" 帧"+(m?("（人工 "+m+"）"):"")):"⚠ 镜组违规";
+ var tip=evTip(n?BLK[(s.fns||[]).filter(function(f){return BLK[f]})[0]]:v,
+   (v&&v.group==="block")?("该镜整批送审被绿网拒"+(n?("，并定位到 "+n+" 帧"):"，逐帧复检未复现：需人工处置"))
+                          :("该镜含 "+n+" 帧标注违规（生成时不送模型）"));
+ return '<span class="svbadge svb-block" title="'+esc(tip)+'">'+t+'</span>'}
+function blkCounts(){var p=0,m=0;for(var k in BLK){if(BLK[k]&&BLK[k].src==="manual")m++;else p++}return{p:p,m:m,n:p+m}}
+function winTip(){var a=[];for(var k in WM){var v=WM[k]||{};a.push(k+" 剔"+(v.blocked||0)+"/"+(v.total||0))}return a.join(" ｜ ")}
+function keepShot(s){var el=document.getElementById("onlyBlk");if(!el||!el.checked)return true;
+ return blkIn(s)>0||!!(shotVerdict(s)&&shotVerdict(s).group==="block")}
+function updBlkChip(){var c=blkCounts(),e=document.getElementById("blkcount");
+ if(e)e.textContent=c.n;
+ var st=document.getElementById("blkstat");
+ if(st)st.innerHTML=c.n?('<span style="color:#f59e0b"> ⚠ 违规 <b>'+c.n+'</b> 帧（绿网 '+c.p+' · 人工 '+c.m+'）'
+   +(winTip()?(' · '+esc(winTip())):'')+'</span>'):""}
+function apiBlock(files,on,note){files=(files||[]).filter(Boolean);if(!files.length)return;
+ fetch("/api/fenjing_block",{method:"POST",body:JSON.stringify({files:files,on:on,note:note||"",src:"manual"})})
+  .then(function(r){return r.json()}).then(function(j){if(j.err){toast(j.err);return}
+   files.forEach(function(f){if(on){var o=BLK[f]||{};BLK[f]={src:"manual",note:note||o.note||"",ts:"",http:o.http,rid:o.rid,win:o.win,shot:o.shot}}
+    else delete BLK[f]});
+   render();
+   toast(on?("已标注 "+files.length+" 帧「人工判定违规」——生成剧本时这些帧不送模型（不重切窗）")
+            :("已取消标注 "+files.length+" 帧"))})
+  .catch(function(e){toast("请求失败："+e)})}
+function blockFrame(sid,fn){apiBlock([fn],!BLK[fn])}
+function blockShot(sid){var i=idxOf(sid);if(i<0)return;var f=(MODEL[i].fns||[]).slice();if(!f.length)return;apiBlock(f,!BLK[f[0]])}
+function blockOv(){if(!OV)return;var i=idxOf(OV.sid);if(i<0)return;var fn=(MODEL[i].fns||[])[OV.j];if(!fn)return;apiBlock([fn],!BLK[fn])}
+
+/* ── 统计 ── */
+function counts(){var fr=0,sec=0;MODEL.forEach(function(s){fr+=s.fns.length;sec+=Math.max(0,s.en-s.st)});return {shots:MODEL.length,frames:fr,sec:sec}}
+
+/* ── 渲染 ── */
+function setDensity(d){try{localStorage.setItem("fj_dens",d)}catch(e){}render()}
+function framesRowHtml(s){
+ var h='<div class=frames-row data-sid='+s.sid+'>';
+ s.fns.forEach(function(fn){var k=FMAP[fn];if(!k)return;var lb=fLabel(fn),bl=BLK[fn];
+  var tt='"'+lb+'" '+esc(evTip(bl,"此帧不送模型"))+"（点 ◍ 可取消）";
+  if(!lb)tt="点击看大图（悬停右上：◍ 标注违规 / ✂ 拆分 / × 删除）";
+  h+='<div class="frame-mini'+(lb?(" blk"+(bl.src==="manual"?" blk-manual":"")):"")+'" onclick="openOv('+s.sid+',\''+esc(fn)+'\')" title="'+tt+'">'+
+     (lb?('<span class=blkdot>'+lb+'</span>'):'')+
+     '<img draggable=false src="'+esc(imgOf(fn))+'" loading=lazy alt="">'+
+     '<div class=fm-ts>'+fmtT(k.timestamp_seconds)+'</div>'+
+     '<button class=fm-blk title=标注/取消「违规」（不重切窗） onclick="event.stopPropagation();blockFrame('+s.sid+',\''+esc(fn)+'\')">◍</button>'+
+     '<button class=fm-split title=从此帧拆分为独立镜头 onclick="event.stopPropagation();splitShot('+s.sid+',\''+esc(fn)+'\')">✂</button>'+
+     '<button class=fm-del title=删除此帧（改分镜索引，会重切窗） onclick="event.stopPropagation();delFrame('+s.sid+',\''+esc(fn)+'\')">×</button></div>';
+ });
+ return h+'</div>';
+}
+function render(){
+ if(!ORIG)return;
+ var d=document.getElementById("density").value||"standard";
+ var w=document.getElementById("wall");
+ var minW={small:118,standard:168,large:240}[d];
+ var c=counts();
+ document.getElementById("stats").innerHTML="<b>"+c.shots+"</b> 镜头 · <b>"+c.frames+"</b> 帧 · <b>"+fmtT(c.sec)+"</b>"+
+  "<span id=blkstat></span>";
+ try{updBlkChip()}catch(e){}
+ document.getElementById("undoBtn").disabled=!OPS.length;
+ document.getElementById("redoBtn").disabled=!REDO.length;
+ var h='<div class=shots-grid style="grid-template-columns:repeat(auto-fill,minmax('+minW+'px,1fr))">';
+ MODEL.forEach(function(s,gi){if(!keepShot(s))return;
+  h+='<div class=shot-card'+(sel[gi]?" sel":"")+((blkIn(s)||shotVerdict(s))?" blkhit":"")+((shotVerdict(s)||{}).group==="block"?" svblock":"")+' data-gi='+gi+' onclick=clickShot(event,'+gi+') ondblclick=event.stopPropagation();toggleExp('+s.sid+')>'+
+     '<button class=shot-blk title=整镜标注/取消「违规」（不重切窗） onclick="event.stopPropagation();blockShot('+s.sid+')">◍ 剔除</button>'+
+     '<button class=shot-del title=删除该镜头 onclick="event.stopPropagation();delShots(['+s.sid+'])">✕</button>'+
+     '<div class=shot-img-actions><button class=shot-merge-btn title=与前一个镜头合并 onclick="event.stopPropagation();mergeShot('+s.sid+',\'up\')">'+MERGE_UP_SVG+'</button>'+
+     '<button class=shot-merge-btn title=与后一个镜头合并 onclick="event.stopPropagation();mergeShot('+s.sid+',\'down\')">'+MERGE_DOWN_SVG+'</button></div>';
+  var f0=s.fns[0]||"";
+  h+= f0?('<img draggable=false src="'+esc(imgOf(f0))+'" loading=lazy decoding=async alt="">'):'<div class=no-img>无图</div>';
+  h+=svBadges(s);
+  h+='<div class=shot-bottom><div class=shot-name>Shot '+dispId(s.sid)+'</div>'+
+     '<div class=shot-stats>'+s.fns.length+'帧 · '+Math.max(0,s.en-s.st).toFixed(1)+'s'+(blkIn(s)?(' · <b style="color:#f59e0b">标记'+blkIn(s)+'</b>'):'')+'</div>'+
+     '<div class=shot-time>'+fmtT(s.st)+' → '+fmtT(s.en)+'</div></div></div>';
+  if(expanded===s.sid)h+=framesRowHtml(s);
+ });
+ h+='</div>';
+ w.innerHTML=(!MODEL.some(keepShot))?('<div class=emptyx>暂无违规标注镜头（取消「只看违规」查看全部）</div>'):
+   (MODEL.length?h:'<div class=emptyx>镜头已删空</div>');
+ updSel();
+}
+function updSel(){
+ var n=Object.keys(sel).length;
+ document.getElementById("selbar").className=n>1?"show":"";
+ if(n>1)document.getElementById("seln").textContent="已选 "+n+" 个镜头";
+}
+function clearSel(){sel={};lastGi=null;syncSel()}
+function syncSel(){var cs=document.querySelectorAll(".shot-card");for(var i=0;i<cs.length;i++){cs[i].classList.toggle("sel",!!sel[i])}updSel()}
+function clickShot(e,gi){
+ e.stopPropagation();
+ if(e.shiftKey&&lastGi!=null){var a=Math.min(lastGi,gi),b=Math.max(lastGi,gi);for(var i=a;i<=b;i++)sel[i]=1}
+ else if(e.metaKey||e.ctrlKey){if(sel[gi])delete sel[gi];else sel[gi]=1}
+ else{sel={};sel[gi]=1}
+ lastGi=gi;syncSel();
+}
+function selIds(){var out=[];Object.keys(sel).forEach(function(g){g=+g;if(MODEL[g])out.push(MODEL[g].sid)});return out}
+function toggleExp(sid){
+ var old=document.querySelector(".frames-row");if(old)old.parentNode.removeChild(old);
+ if(expanded===sid){expanded=null;return}
+ expanded=sid;
+ var i=idxOf(sid);var card=i>=0?document.querySelector('.shot-card[data-gi="'+i+'"]'):null;
+ if(card)card.insertAdjacentHTML("afterend",framesRowHtml(MODEL[i]));else render();
+}
+
+/* ── 导出（与抽取器同构，镜头/帧重编号） ── */
+function buildExport(){
+ var shotsOut=[],framesOut=[],sid=0;
+ MODEL.forEach(function(s){
+  sid++;
+  var kfs=[];
+  s.fns.forEach(function(fn){var o=FMAP[fn];if(!o)return;var ko=JSON.parse(JSON.stringify(o));ko._id=framesOut.length+1;ko.shot_id=sid;kfs.push(ko);framesOut.push(ko)});
+  var so=s.o?JSON.parse(JSON.stringify(s.o)):{};
+  so.shot_id=sid;so.start_time_seconds=s.st;so.start_time=fmtTs(s.st);
+  so.end_time_seconds=s.en;so.end_time=fmtTs(s.en);so.duration_seconds=Math.max(0,s.en-s.st);
+  so.keyframes=kfs;so.keyframe_count=kfs.length;
+  shotsOut.push(so);
+ });
+ return {metadata:ORIG.metadata||{},shots:shotsOut,frames:framesOut};
+}
+
+/* ── 大图 ── */
+var OV=null;
+function openOv(sid,fn){var i=idxOf(sid);if(i<0)return;var fns=MODEL[i].fns,j=fns.indexOf(fn);if(j<0)return;OV={sid:sid,j:j};renderOv();document.getElementById("ov").className="show"}
+function renderOv(){if(!OV)return;var i=idxOf(OV.sid);if(i<0){closeOv();return}var s=MODEL[i],fn=s.fns[Math.min(OV.j,s.fns.length-1)],k=FMAP[fn];if(!k){closeOv();return}OV.j=s.fns.indexOf(fn);
+ document.getElementById("ovimg").src=imgOf(fn);
+ document.getElementById("ovcap").textContent="Shot "+dispId(s.sid)+" · "+fmtT(k.timestamp_seconds)+" · 帧 "+(OV.j+1)+"/"+s.fns.length}
+function stepOv(dd){if(!OV)return;var s=MODEL[idxOf(OV.sid)];if(!s)return;OV.j=Math.max(0,Math.min(s.fns.length-1,OV.j+dd));renderOv()}
+function delOv(){if(!OV)return;var s=MODEL[idxOf(OV.sid)];if(!s)return;var fn=s.fns[OV.j];if(!fn)return;delFrame(s.sid,fn);
+ var s2=MODEL[idxOf(OV.sid)];if(!s2||!s2.fns.length)closeOv();else{OV.j=Math.min(OV.j,s2.fns.length-1);renderOv()}}
+function closeOv(){OV=null;document.getElementById("ov").className=""}
+document.addEventListener("dragstart",function(e){e.preventDefault()});
+document.addEventListener("keydown",function(e){
+ if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;
+ if(e.key==="Escape"){closeOv();return}
+ if(OV){if(e.key==="ArrowLeft")stepOv(-1);if(e.key==="ArrowRight")stepOv(1);return}
+ if((e.key==="Delete"||e.key==="Backspace")&&selIds().length){e.preventDefault();delShots(selIds());return}
+ if((e.metaKey||e.ctrlKey)&&e.shiftKey&&e.key.toLowerCase()==="z"){e.preventDefault();redo();return}
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();undo();return}
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="y"){e.preventDefault();redo();return}
+});
+/* ── 启动 ── */
+function boot(){
+ function show(j){document.getElementById("restoreBtn").style.display=j.edited?"inline-block":"none";
+  var B=j.blocklist||{},M=B.meta||{};
+  BLK=B.items||{};SV=M.shots||B.shots||{};WM=M.windows||{};ORIG=j.data;buildModel();sel={};expanded=null;OPS=[];REDO=[];NID=1000000;render()}
+ fetch("/api/fenjing_data").then(function(r){return r.json()}).then(function(j){
+  if(j.err){document.getElementById("empty").textContent=j.err;document.getElementById("stats").textContent="";return}
+  if(j.stale)  // 修订之后又重跑过抽帧：旧修订已不被任何环节使用 → 静默归档，只保留 原始+最新 两态
+   return fetch("/api/fenjing_reset",{method:"POST",body:"{}"}).then(function(){return fetch("/api/fenjing_data")}).then(function(r){return r.json()}).then(show);
+  show(j);
+ }).catch(function(e){document.getElementById("empty").textContent="读取失败："+e});
+}
+function restoreOrig(){
+ askConfirm({title:"复原为原始分镜",msg:"分镜墙将回到未编辑时的状态。\n你当前的调整会自动归档，需要时仍可找回。",ok:"复原",cancel:"取消"},function(){
+ fetch("/api/fenjing_reset",{method:"POST",body:"{}"}).then(function(r){return r.json()}).then(function(j){
+  if(j.err){toast("复原失败："+j.err);return}
+  toast(j.none?"本来就是原始分镜":"已复原为原始分镜");boot();
+ }).catch(function(e){toast("复原失败："+e)});});
+}
+try{var _d=localStorage.getItem("fj_dens");if(_d)document.getElementById("density").value=_d}catch(e){}
+boot();
+</script></body></html>

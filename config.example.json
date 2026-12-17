@@ -1,0 +1,17 @@
+{
+  "_comment": "项目档案 profile.json 的字段骨架。新建项目时由 创作台 生成；这是示例，不含真实路径/密钥。",
+  "name": "示例影片",
+  "film": "示例",
+  "year": "0000",
+  "ver": "v23",
+  "src_video": "projects/<id>/素材/视频/<片名>.mp4",
+  "script_marked": "projects/<id>/产物/剧本/run_<ts>/raw_plot/combined/raw_plot_combined_marked.txt",
+  "script_json": "projects/<id>/产物/剧本/run_<ts>/raw_plot/combined/studio_view.json",
+  "fused": "（可选）原声台词本 fused 路径，缺失自动降级",
+  "draft": "projects/<id>/产物/解说稿/studio_<ts>/解说稿_<片名>.md",
+  "out_dir": "projects/<id>/产物/成片",
+  "film_end": 0.0,
+  "voice": "zh-CN-YunxiNeural",
+  "rate": "+18%",
+  "gap": 0.08
+}

@@ -1,0 +1,14 @@
+name: 🐞 Bug 报告
+description: 报告一个问题
+body:
+  - type: textarea
+    id: desc
+    attributes: { label: 问题描述, value: "发生了什么？" }
+    validations: { required: true }
+  - type: textarea
+    id: repro
+    attributes: { label: 复现步骤 }
+    validations: { required: true }
+  - type: textarea
+    id: env
+    attributes: { label: 环境(系统/Python/ffmpeg 版本) }

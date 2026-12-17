@@ -1,0 +1,45 @@
+视频转剧本 · 第三方归属与许可声明 (Third-Party Notices)
+================================================================
+
+本仓库自研代码以 MIT License 授权（见根目录 LICENSE，Copyright (c) 2026 shuying）。
+本文件仅用于声明：项目中【内嵌或引用的第三方内容】仍归其原权利人所有、受各自上游许可约束；
+本仓库 MIT 许可【不】对这些第三方内容或受限素材进行重新授权。
+
+--------------------------------------------------------------------------
+1) 内嵌数据：繁简映射  —— 文件 t2s.py
+--------------------------------------------------------------------------
+  · 内容：t2s.py 中的 _TRAD/_SIMP 单字映射（约 4057 条，繁→简）。
+  · 来源：OpenCC 字典 dictionary/STCharacters.txt（本项目将其反转使用）。
+  · 上游项目：https://github.com/BYVoid/OpenCC
+  · 上游许可：Apache License, Version 2.0（© OpenCC contributors）。
+  · 兼容性：Apache-2.0 与本仓库的 MIT 兼容；此处保留来源与许可声明以满足 Apache 要求。
+
+--------------------------------------------------------------------------
+2) 图标素材：UI 图标精灵  —— 文件 创作台/icons.spr
+--------------------------------------------------------------------------
+  · 内容：14 个界面图标（play/pause/maximize/chevron/undo/redo/pencil/check/
+          upload/download/plus/x/square/trash）。
+  · 来源：Lucide Icons（Lucide 为 Feather Icons 的社区维护 fork）。
+  · 上游项目：https://lucide.dev  |  https://github.com/lucide-icons/lucide
+  · 上游许可：ISC License（Copyright (c) 2026 Lucide Icons and Contributors）；
+              部分图标继承自 Feather Icons（MIT License）。
+  · 说明：图标 path 与 Lucide 官方一致，本仓库不主张对这些图标的原创版权。
+
+--------------------------------------------------------------------------
+3) 外部依赖（未纳入本仓库版本库，需自行安装，不在 MIT 范围内）
+--------------------------------------------------------------------------
+  · 第三方/Video-Subtitle-OCR —— 字幕 OCR 后端。MIT License（© BootTrace and
+    Video Subtitle OCR contributors）。以子进程方式调用，未修改上游代码。
+    （原样内置于本机，已在 .gitignore 中排除，不随本仓库发布。）
+  · 第三方/lightocr-sidecar —— OCR sidecar（Node.js）。其依赖见其 package.json。
+    （同样被 .gitignore 排除，不随本仓库发布。）
+  · Python/系统运行依赖（numpy、opencv-python、scenedetect、edge-tts、playwright、
+    av、requests、beautifulsoup4、pypinyin、ffmpeg/ffprobe 等）经 pip/系统安装，
+    各自受其上游许可约束，不属本仓库发布的代码，本 MIT 许可不覆盖。
+
+--------------------------------------------------------------------------
+4) 数据与产物（版权不受本工具许可影响）
+--------------------------------------------------------------------------
+  · projects/ 内的影片素材、OCR 字幕、台词本、剧本、解说稿、成片等，
+    版权归各自原权利人所有。本仓库工具【不】附带任何上述素材内容的使用许可。
+    （projects/ 已被 .gitignore 排除，不随本仓库发布。）

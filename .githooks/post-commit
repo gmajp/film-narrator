@@ -1,0 +1,6 @@
+#!/bin/sh
+# 示例：提交后异步推送到本地裸镜像（路径由环境变量 VZB_MIRROR_LOG 决定，避免个人绝对路径入库）。
+# 未设置 VZB_MIRROR_LOG 则跳过。
+if [ -n "${VZB_MIRROR_LOG:-}" ]; then
+  { git push backup --all --quiet && git push backup --tags --quiet; } >> "$VZB_MIRROR_LOG" 2>&1 &
+fi

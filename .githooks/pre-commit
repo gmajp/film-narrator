@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# 公开发布防泄漏钩子：扫描暂存内容，命中密钥/PII 特征即拦截提交。
+# 真值密钥应只放仓库外 ~/.codex/secrets.env；本仓库只发布代码。
+set -uo pipefail
+staged=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)
+[ -z "$staged" ] && exit 0
+fail=0
+
+# 1) 已知密钥格式（大小写敏感：厂商 token 前缀）
+key_pat='AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20}|gho_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|tvly-[A-Za-z0-9]{16,}|ark-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|-----BEGIN[ A-Z]*PRIVATE KEY|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}'
+# 2) 本机绝对路径 / 个人用户名 / 明文赋值密钥
+pii_pat='[A-Za-z0-9._%+-]+@(qq|163|gmail|outlook|126|foxmail)\.com|C:\\Users\\[A-Za-z0-9._-]+\\|/home/[a-z0-9._-]{2,}/|/Users/[a-z0-9._-]{2,}/Desktop'
+# 3) 疑似硬编码密钥赋值（= 或 : 后跟较长非空字符串，排除占位/示例）
+assign_pat='(api[_-]?key|secret|token|passwd|password|access[_-]?key)[[:space:]]*[:=][[:space:]]*["'"'"'][A-Za-z0-9._/-]{16,}["'"'"']'
+
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  case "$f" in
+    *.md|*.example|*.sample|LICENSE|.gitignore|.env.example|*example*) continue ;;  # 文档/模板放宽
+  esac
+  content=$(git show ":$f" 2>/dev/null) || continue
+  if echo "$content" | grep -nEa "$key_pat" >/tmp/pc_key 2>/dev/null && [ -s /tmp/pc_key ]; then
+    echo "❌ [$f] 疑似密钥:"; sed 's/^/    /' /tmp/pc_key | head -5; fail=1
+  fi
+  if echo "$content" | grep -nEa "$assign_pat" -i >/tmp/pc_as 2>/dev/null && [ -s /tmp/pc_as ]; then
+    echo "❌ [$f] 疑似硬编码密钥赋值:"; sed 's/^/    /' /tmp/pc_as | head -5; fail=1
+  fi
+  if echo "$content" | grep -nEa "$pii_pat" >/tmp/pc_pii 2>/dev/null && [ -s /tmp/pc_pii ]; then
+    echo "❌ [$f] 个人路径/PII:"; sed 's/^/    /' /tmp/pc_pii | head -5; fail=1
+  fi
+done <<< "$staged"
+
+if [ "$fail" -ne 0 ]; then
+  echo ""
+  echo "🚫 提交被拦截：发现可能泄漏的密钥/PII。"
+  echo "   · 真值密钥请放仓库外 ~/.codex/secrets.env（勿写进代码/配置）"
+  echo "   · 绝对路径请改用环境变量 / Path.home() / 相对路径"
+  echo "   · 确认误报可用: git commit --no-verify 绕过"
+  exit 1
+fi
+exit 0
