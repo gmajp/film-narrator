@@ -26,6 +26,19 @@ def _repo_root():
         if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir(): return _a
     raise SystemExit("找不到 film-narrator 仓库根")
 ROOT=_repo_root()
+def _pipeline_py(names):
+    """流水线子进程解释器：按名找环境变量 → FILM_NARRATOR_PYTHON → 仓库 .venv → 当前解释器。
+
+    默认值不含任何个人目录——本机请用环境变量或仓库外配置指定带 opencv/scenedetect 的环境。
+    """
+    for n in names + ("FILM_NARRATOR_PYTHON",):
+        v = (os.environ.get(n) or "").strip()
+        if v:
+            return v
+    venv = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    return str(venv) if venv.is_file() else sys.executable
+
+
 # 网关按 pid 拉起的"钉死 worker"：VZB_PROJECT 存在 → 本进程只服务这一个项目，绝不切项目/写 current
 PINNED=(os.environ.get("VZB_PROJECT") or "").strip()
 # studio→editor 内部调用端口：钉死模式用网关分配的 EDITOR_PORT，单实例模式回落 8765
@@ -177,7 +190,7 @@ def _cast_parse(fp):
     return rows
 ROLE_DIR=ROOT/"src/film_narrator/scriptgen/角色表"; ROLE_SH=ROLE_DIR/"scripts/run_role_table_pipeline.sh"
 ROLE_OUT_DIR=ROOT/"output/04_角色表"; ROLEUP_DIR=ROLE_OUT_DIR/"上传"   # 旧全局池：写侧已改 src_write("角色表资料")
-ROLE_PY=os.environ.get("ROLE_PY") or os.path.expanduser("~/opt/anaconda3/envs/cv_env/bin/python")
+ROLE_PY=_pipeline_py(("ROLE_PY",))
 ROLE_PROC=None
 ROLE={"running":False,"step":"","err":"","out":"","log":[],"rows":0,"cov":None,"done":0,"stopped":False,
       "started":0,"vv":"","slug":"","stopreq":False}
@@ -308,7 +321,7 @@ def _apply_material():
 FENJING={"running":False,"done":False,"pct":0,"det_pct":0,"samp_pct":0,"phase":"","keyframes":0,"duration":0,"err":"","out":"","started":0,"video":"","outdir":""}
 FJ_PROC=None   # 当前分镜子进程句柄（含其 ffmpeg 子孙，同进程组）
 _FJ_LOCK=threading.Lock()
-_EXTRACT_PY=os.environ.get("_EXTRACT_PY") or os.path.expanduser("~/opt/anaconda3/envs/cv_env/bin/python")
+_EXTRACT_PY=_pipeline_py(("_EXTRACT_PY",))
 _EXTRACT_SCRIPT=ROOT/"src/film_narrator/storyboard/scripts/extract_keyframes.py"
 FJ_DIR=SRC_LEGACY["分镜"][0]
 def fj_dir(video,pid=None):
@@ -565,8 +578,8 @@ PROMPT_LISTEN=SCRIPT_DIR/"提示词/plot_prompt_听写版.md"   # 无字幕片�
 WINDOW_TOOL=ROOT/"src/film_narrator/scriptgen/窗口工具/make_windows.py"
 WINDOW_MAX_UNITS=100   # 台词闸（句/窗）：抬到≥100→退化为按帧切(约32窗，回到没喂字幕那次的量级)；调小→窗更多、台词更碎。帧闸仍170。0=沿用脚本默认40
 PROBE_PY=ROOT/"src/film_narrator/scriptgen/窗口工具/probe_moderation.py"   # 输入侧违规帧探测（B类自动补救用）
-SCRIPT_PY=os.environ.get("SCRIPT_PY") or os.path.expanduser("~/opt/anaconda3/envs/cv_env/bin/python")
-# ── 目录规范（261209 改两层；业界标准＝共享素材池 ＋ 项目工作区，见 管线总览.md）────────────
+SCRIPT_PY=_pipeline_py(("SCRIPT_PY",))
+# ── 目录规范（261209 改两层；业界标准＝共享素材池 ＋ 项目工作区，见 docs/pipeline.md）────────────
 #   共享层：按"片"归置、跨项目复用、重算代价高 → 留在 output/（绝不进项目目录，避免同片重复 2G 视频＋300M 帧）
 #     output/01_预处理/上传素材/<片名>.mp4 · output/03_分镜/<片名>/keyframes · output/04_角色表/资料 · input/OCR字幕
 #   项目层：某项目的一次次产出 → projects/<id>/产物/{剧本,定稿,角色表,解说稿,成片}（可整体打包/删除/迁移）
@@ -3547,7 +3560,7 @@ class H(BaseHTTPRequestHandler):
             cid=(b.get("id") or "").strip()
             if not (PROJECTS/cid).is_dir(): self._j({"ok":False,"err":"项目不存在"}); return
             import shutil,time as _tm
-            hist=Path.home()/"Desktop/历史/项目存档"; hist.mkdir(parents=True,exist_ok=True)
+            hist=Path(os.environ.get("FILM_NARRATOR_ARCHIVE") or Path.home()/".local/share/film-narrator/archive")/"项目存档"; hist.mkdir(parents=True,exist_ok=True)
             shutil.move(str(PROJECTS/cid), str(hist/(cid+"_"+_tm.strftime("%y%m%d_%H%M%S"))))
             lst=[x for x in _projects_load() if x.get("id")!=cid]; savej(PROJECTS/"index.json",lst)
             if _cur_id()==cid:

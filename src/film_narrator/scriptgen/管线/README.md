@@ -84,7 +84,7 @@ python3 probe_moderation.py --run ... --scene-ids W06,W07   # 镜级粗筛→命
 ## 用法
 日常入口＝创作台（自动切窗→分波并行→合并→写回）。命令行单窗：
 `zsh -c 'export QWEN_API_KEY=... && python3 single_pass_plot.py --scene-ids W07 --output-dir ../../projects/<项目id>/产物/剧本/run_manual'`
-（run/并行 shell 入口与 replay 已归档 ~/Desktop/历史/。）
+（run/并行 shell 入口与 replay 已归档，不在仓库内。）
 
 ## 成本注意（261206）
 - 消息拼装：固定块（prompt+角色表）置顶吃前缀缓存，可变块（帧数/秒数/字幕清单/前情）后置。

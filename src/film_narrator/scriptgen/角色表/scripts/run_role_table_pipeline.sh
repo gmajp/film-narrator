@@ -5,7 +5,7 @@ set -e
 HERE=$(dirname "$0")                     # 角色表/scripts
 BASE=$(cd "$HERE/../.." && pwd)          # 剧本生成
 PIPE_ROOT=$(cd "$BASE/.." && pwd)        # 视频转剧本
-PY=${PY:-$HOME/opt/anaconda3/envs/cv_env/bin/python}
+PY=${PY:-python3}   # 需 opencv/scenedetect 的环境请用 PY= 或 FILM_NARRATOR_PYTHON 指定
 VV=${1:-v25}; MODEL=${2:-qwen-plus}
 MOVIE=${MOVIE:?请先指定 MOVIE=片名（本管线为通用工具，不预设任何影片）}
 YEAR=${YEAR:-}

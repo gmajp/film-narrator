@@ -5,4 +5,4 @@
 ```
 - 全链时间坐标：`g 帧号 ↔ t 秒`。
 - 数据按项目独立存放于 `projects/<id>/`；脚本与提示词跨项目共用。
-- 详见 `docs/管线总览.md`。
+- 详见 [pipeline.md](pipeline.md)。

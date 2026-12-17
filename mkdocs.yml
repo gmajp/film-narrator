@@ -6,3 +6,4 @@ nav:
   - 首页: index.md
   - 快速开始: getting-started.md
   - 架构: architecture.md
+  - 管线总览: pipeline.md

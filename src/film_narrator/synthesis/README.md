@@ -13,7 +13,7 @@
 │   ├── scene_match.py         LLM 场匹配：解说句→剪辑表(帧段)。env: LINES/TABOUT
 │   └── match_from_table.py    剪辑表→anchors+报告+验收清单。env: TAB/VER/RSV
 │      （历史脚本 build_subs.py / tts_prefetch.py / render.py / build_global_desc_index.py
-│        已于 261206 清理归档至 ~/Desktop/历史/…/视频合成/脚本/，其功能并入 editor_server.py）
+│        已于 261206 归档，其功能并入 editor_server.py
 ├── config/matching_spec.md    匹配方法论
 ├── 提示词/match_table.md  场匹配提示词
 ├── 剪辑工作台/                 人工修表 + TTS + 句级字幕 + 渲染（http://localhost:8765）
@@ -27,7 +27,7 @@
 ```
 
 影片档案：脚本不再写死片名——所有路径/参数读 config/影片.json（ver 字段决定中间产物文件名前缀）
-历史归档：旧版本zip/工作台backups/undo快照 已移至 `~/Desktop/历史/视频合成/`
+历史归档：旧版本 zip / 工作台 backups / undo 快照不入库，仅本机留存
 解说稿定稿：属解说稿生成环节产物，存放 `../projects/<id>/产物/定稿/`（旧 06_解说稿 定稿已归档）
 
 ## 标准流程
@@ -52,8 +52,10 @@ python3 剪辑工作台/editor_server.py 8765                               # �
 源片: ../projects/<项目id>/素材/视频/<片名>.mp4 (时长, 帧率类型按实探测)
 
 ## 历史
-v18~v22 及 V1 管线文件已归档 `~/Desktop/历史/视频合成/旧版本_20261117.zip`；v23 为现行版本(297行=289解说+8原声)。
+v18~v22 及 V1 管线文件已归档（不入库）；v23 为现行版本(297行=289解说+8原声)。
 
 ## 已知现状（2026-11-17）
-- 原 `output/02_台词本/` 已在目录重组中移除；有效台词本副本在 `~/Desktop/历史/角色表_历史/包内重复/台词本_sixthsense_fused.txt`，config/影片.json 已指向它
+- 原 `output/02_台词本/` 已在目录重组中移除；台词本（fused）属**本地数据**，不入库。
+  缺失时自动降级用剧本窗口的秒点（精度略降，有警告）；
+  如需精确原声秒点，把 fused 台词本路径填进 `projects/<id>/profile.json` 的 `fused` 字段。
 - 若该副本也缺失：build_sentences 与工作台字幕会降级为剧本窗口（精度略降）并打印警告，不会崩

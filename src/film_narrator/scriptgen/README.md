@@ -1,7 +1,7 @@
 # 剧本生成包（导览 · 2026-12-06）
 
 定版主线＝ `管线/`（三层票方法；有字幕走 plot_prompt，无字幕弹窗确认后走 plot_prompt_听写版）。
-日常使用经 **创作台（studio_server.py）** 触发，包内不再自带 run/并行 shell 入口（已归档 ~/Desktop/历史/）。
+日常使用经 **创作台（studio_server.py）** 触发；早期的 run/并行 shell 入口已归档，不在仓库内。
 
 | 目录 | 作用 |
 |---|---|
@@ -22,4 +22,4 @@ prompt 任务口径与 v18 一致（仅区间写法示例微调）；新增程�
 - 切窗清单：随每次运行落在 `projects/<id>/产物/剧本/run_*/window_segments.json`（旧的 dedup7 全局清单已退役）
 - 字幕：`projects/<id>/素材/字幕/*.srt`（旧 input/OCR字幕 已退役）
 
-历史通道 v17m/v18/v19 及实验 run 已归档 ~/Desktop/历史/。
+历史通道 v17m/v18/v19 及实验 run 已归档，不在仓库内。
