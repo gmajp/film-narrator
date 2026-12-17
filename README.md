@@ -45,15 +45,17 @@ film-narrator studio     # → http://localhost:8800
 
 ## 🤖 模型与密钥
 
-| 用途 | 需要配置的变量 | 供应商 |
-|---|---|---|
-| ① 剧本生成、③ 画面匹配、角色表 | `SCRIPT_API_KEY` / `QWEN_API_KEY` / `DASHSCOPE_API_KEY` / `LLM_API_KEY`（任一，按此优先级取） | 通义千问 / DashScope |
-| ② 解说稿 | `ARK_API_KEY` | 火山方舟 Doubao |
-| ③ 配音 | 留空即用免费 `edge-tts`；或 `BAIDU_API_KEY` + `BAIDU_SECRET_KEY`；或 `MOSS_API_KEY` | 百度 / MOSS |
-| 角色表联网资料（可选） | `TAVILY_API_KEY` | Tavily |
+跑通全链最少只需两个 Key：一个 Qwen/DashScope 系（① 剧本、③ 画面匹配、角色表）
+＋ 一个火山方舟 `ARK_API_KEY`（② 解说稿）。配音默认走免费的 `edge-tts`，不配也能出片。
 
-跑通整条链路最少只需两个：一个 Qwen/DashScope 系（覆盖 ①③ 与角色表）＋ `ARK_API_KEY`（②）；
-配音默认免费、联网资料可选。全部写进仓库外的 `~/.codex/secrets.env`，完整清单见 [.env.example](.env.example)。
+```bash
+# ~/.codex/secrets.env（仓库外，0600）
+QWEN_API_KEY=<你的通义千问 Key>   # ① 剧本 / ③ 画面匹配 / 角色表
+ARK_API_KEY=<你的火山方舟 Key>    # ② 解说稿
+```
+
+可选后端（百度／MOSS 配音、Tavily 联网资料、多供应商兜底）与缺失时的行为，
+见 [docs/providers.md](docs/providers.md) 和 [.env.example](.env.example)。
 
 ## ⚙️ 环境
 

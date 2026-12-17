@@ -45,16 +45,17 @@ Open the studio in a browser and follow **upload → ① understand → ② narr
 
 ## 🤖 Models & keys
 
-| Purpose | Variables to set | Provider |
-|---|---|---|
-| ① Script, ③ shot matching, cast sheet | `SCRIPT_API_KEY` / `QWEN_API_KEY` / `DASHSCOPE_API_KEY` / `LLM_API_KEY` (any one, tried in this order) | Qwen / DashScope |
-| ② Narration script | `ARK_API_KEY` | Volcengine Doubao |
-| ③ Voiceover | leave empty for free `edge-tts`; or `BAIDU_API_KEY` + `BAIDU_SECRET_KEY`; or `MOSS_API_KEY` | Baidu / MOSS |
-| Cast web references (optional) | `TAVILY_API_KEY` | Tavily |
+Two keys are enough for the whole chain: one Qwen/DashScope key (① script, ③ shot matching,
+cast sheet) plus Volcengine's `ARK_API_KEY` (② narration). Voiceover defaults to free `edge-tts`.
 
-Two keys are enough to run the whole chain: one Qwen/DashScope key (covers ①③ and the cast sheet) plus
-`ARK_API_KEY` (②) — voiceover is free by default and web lookups are optional.
-Put them in `~/.codex/secrets.env` (outside the repo); full list in [.env.example](.env.example).
+```bash
+# ~/.codex/secrets.env (outside the repo, 0600)
+QWEN_API_KEY=<your Qwen key>   # ① script / ③ matching / cast sheet
+ARK_API_KEY=<your Ark key>     # ② narration
+```
+
+Optional backends (Baidu/MOSS TTS, Tavily lookups, provider fallbacks) and what happens when a
+key is missing are covered in [docs/providers.md](docs/providers.md) and [.env.example](.env.example).
 
 ## ⚙️ Requirements
 

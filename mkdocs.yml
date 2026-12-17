@@ -5,5 +5,6 @@ theme:
 nav:
   - 首页: index.md
   - 快速开始: getting-started.md
+  - 模型与密钥: providers.md
   - 架构: architecture.md
   - 管线总览: pipeline.md
