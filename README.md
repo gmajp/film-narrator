@@ -26,7 +26,7 @@
 
 ## 🚀 快速开始
 
-需自备模型与 TTS 的 API Key（会产生调用费用），变量见 [.env.example](.env.example)。
+需自备模型 API Key（会产生调用费用），对应关系见下方「模型与密钥」。
 
 ```bash
 # 1. 安装
@@ -43,9 +43,16 @@ film-narrator studio     # → http://localhost:8800
 
 在浏览器打开创作台，依次完成 **材料上传 → ① 内容理解 → ② 解说稿 → ③ 视频合成**（左上 `←` 回项目库新建或切换）。
 
-## 🤖 模型供应商
+## 🤖 模型与密钥
 
-支持 **通义千问 (Qwen) / 火山方舟 (Doubao) / DashScope** 等，按需配置对应 Key（留空即不启用该后端）。
+| 用途 | 需要配置的变量 | 供应商 |
+|---|---|---|
+| ① 剧本生成、③ 画面匹配、角色表 | `SCRIPT_API_KEY` / `QWEN_API_KEY` / `DASHSCOPE_API_KEY` / `LLM_API_KEY`（任一，按此优先级取） | 通义千问 / DashScope |
+| ② 解说稿 | `ARK_API_KEY` | 火山方舟 Doubao |
+| ③ 配音 | 留空即用免费 `edge-tts`；或 `BAIDU_API_KEY` + `BAIDU_SECRET_KEY`；或 `MOSS_API_KEY` | 百度 / MOSS |
+| 角色表联网资料（可选） | `TAVILY_API_KEY` | Tavily |
+
+全部写进仓库外的 `~/.codex/secrets.env`；完整变量清单见 [.env.example](.env.example)。
 
 ## ⚙️ 环境
 

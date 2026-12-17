@@ -26,7 +26,7 @@ Turn one film into a narrated recap with voiceover and subtitles: **source check
 
 ## 🚀 Quick start
 
-Bring your own API keys for models and TTS (metered cost); variable names in [.env.example](.env.example).
+Bring your own model API keys (metered cost); see the table below.
 
 ```bash
 # 1. Install
@@ -43,9 +43,16 @@ film-narrator studio     # → http://localhost:8800
 
 Open the studio in a browser and follow **upload → ① understand → ② narration → ③ synthesis** (`←` at the top-left goes back to the library).
 
-## 🤖 LLM providers
+## 🤖 Models & keys
 
-Works with **Qwen / Volcengine Doubao / DashScope** and more; set the matching key (empty = backend disabled).
+| Purpose | Variables to set | Provider |
+|---|---|---|
+| ① Script, ③ shot matching, cast sheet | `SCRIPT_API_KEY` / `QWEN_API_KEY` / `DASHSCOPE_API_KEY` / `LLM_API_KEY` (any one, tried in this order) | Qwen / DashScope |
+| ② Narration script | `ARK_API_KEY` | Volcengine Doubao |
+| ③ Voiceover | leave empty for free `edge-tts`; or `BAIDU_API_KEY` + `BAIDU_SECRET_KEY`; or `MOSS_API_KEY` | Baidu / MOSS |
+| Cast web references (optional) | `TAVILY_API_KEY` | Tavily |
+
+Put them in `~/.codex/secrets.env` (outside the repo); full list in [.env.example](.env.example).
 
 ## ⚙️ Requirements
 
