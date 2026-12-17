@@ -262,8 +262,12 @@ def load():
                     _raw=t
                 except Exception as e: print("[load-自愈] 异常:",str(e)[:120])
             else:
-                print("[load-自愈] 磁盘表全零且无可恢复快照，保留内存现状不覆盖")
-                return
+                # 仅当内存已有数据时才"保留不覆盖"(防误清零的坏盘盖掉好内存);
+                # 内存为空时,磁盘全零表=刚载入的新草稿(时间待音频生成),应照常载入。
+                if L:
+                    print("[load-自愈] 磁盘表全零且无可恢复快照，保留内存现状不覆盖")
+                    return
+                print("[load-自愈] 内存为空，直接载入磁盘全零表(新草稿正常态)")
         L=_ops.parse_rows(_raw)   # 去重：rows.tsv 解析唯一真源在 timeline_ops
     else: seed()
 def seed():
