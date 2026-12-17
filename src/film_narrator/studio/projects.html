@@ -13,6 +13,14 @@
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;transition:.15s;position:relative}
 .card:hover{border-color:#3a4a63;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+/* 拖拽排序（自定义顺序）：被拖的卡片跟手，其余用 FLIP 让位——手机挪 app 图标的手感。
+   touch-action:pan-y 保住竖向滚动；触屏需长按 200ms 才进入拖拽，避免误触。 */
+.card{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.card img{-webkit-user-drag:none;user-drag:none;pointer-events:none}
+.card.dragging{pointer-events:none;z-index:6;cursor:grabbing;box-shadow:0 22px 50px rgba(0,0,0,.62);transition:none;will-change:transform}
+body.dragging,body.dragging .card{cursor:grabbing;-webkit-user-select:none;user-select:none}
+.grid.hint .card::after{content:"⠿";position:absolute;right:10px;bottom:10px;font-size:13px;color:var(--dim);opacity:0;transition:opacity .15s;pointer-events:none}
+.grid.hint .card:hover::after{opacity:.6}
 .card.cur{border-color:#2c4a7a}
 .cover{aspect-ratio:16/9;background:radial-gradient(120% 120% at 30% 20%,#1a2230,#05070b);position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .cover img{width:100%;height:100%;object-fit:cover}
@@ -49,7 +57,7 @@
 .dlg>label{margin-top:16px}
 .dlg input[type=text],.dlg textarea{width:100%;background:#0d1218;border:1px solid var(--line);color:var(--txt);outline:none;font-family:inherit}
 .dlg input[type=text]{padding:0 12px!important}
-.dlg textarea{min-height:60px;padding:9px 12px;font-size:13px;line-height:1.6;border-radius:8px;resize:vertical}
+.dlg textarea{min-height:40px;padding:8px 12px;font-size:13px;line-height:1.6;border-radius:8px;resize:vertical}
 .dlg input[type=text]:focus,.dlg textarea:focus{border-color:rgba(122,165,255,.55)}
 .dlg .drop{padding:14px}
 .frow{display:flex;gap:12px}.frow .g1{flex:1}.frow .g2{width:120px}
@@ -83,7 +91,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 <div class=wrap>
  <div class=bar>
   <input class=search id=q placeholder="🔍 搜索项目…" oninput=draw()>
-  <select class=sort id=srt onchange=draw()><option value=recent>最近打开</option><option value=name>名称</option></select>
+  <select class=sort id=srt onchange="onSort()"><option value=custom>自定义顺序</option><option value=recent>最近打开</option><option value=name>名称</option></select>
   <span class=spacer></span><button class=newbtn onclick=openNew()>＋ 新建项目</button>
  </div>
  <div class=grid id=grid></div>
@@ -97,7 +105,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   <div class=g1><label>导演</label><input type=text id=npDir autocomplete=off></div>
  </div>
  <div class=frow><div class=g1><label>项目名</label><input type=text id=npName placeholder="默认同电影名称" autocomplete=off onkeydown="if(event.key=='Enter')doCreate()"></div></div>
- <div class=frow><div class=g1><label>备注</label><textarea id=npNote rows=3></textarea></div></div>
+ <div class=frow><div class=g1><label>备注</label><textarea id=npNote rows=1 placeholder="可选"></textarea></div></div>
  <div class=frow id=vsec><div class=g1><label>源视频（可选）</label>
  <div class=drop id=drop onclick="$('npVideo').click()"><div class=dm id=dropMain>点击选择或拖入视频</div><div class=ds id=dropSub></div></div>
  <input type=file id=npVideo accept="video/*" hidden onchange=onPick()></div></div>
@@ -108,7 +116,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  <h3>复制项目</h3>
  <div class=srcinfo id=cSrc></div>
  <div class=frow><div class=g1><label>新项目名</label><input type=text id=cpName autocomplete=off onkeydown="if(event.key=='Enter')doCopy()"></div></div>
- <div class=frow><div class=g1><label>备注</label><textarea id=cpNote rows=3 placeholder="可选"></textarea></div></div>
+ <div class=frow><div class=g1><label>备注</label><textarea id=cpNote rows=1 placeholder="可选"></textarea></div></div>
  <div class=row><button onclick=closeCopy()>取消</button><button class=go onclick=doCopy()>复制并进入</button></div>
 </div></div>
 
@@ -123,17 +131,127 @@ function esc(t){return (t||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">"
 function findP(id){return (DATA.projects||[]).find(p=>p.id===id)||{};}
 function draw(){let ps=(DATA.projects||[]).slice();const q=$("q").value.trim().toLowerCase();
  if(q)ps=ps.filter(p=>((p.name||"")+(p.film||"")+(p.note||"")).toLowerCase().includes(q));
- if($("srt").value==="name")ps.sort((a,b)=>(a.name||"").localeCompare(b.name||"","zh"));else ps.sort((a,b)=>b.created-a.created);
+ if($("srt").value==="name")ps.sort((a,b)=>(a.name||"").localeCompare(b.name||"","zh"));
+ else if($("srt").value==="recent")ps.sort((a,b)=>b.created-a.created);   // custom：不动，沿用 index.json 顺序
  const g=$("grid");
  if(!ps.length){g.className="";g.innerHTML='<div class=empty style="grid-column:1/-1"><div class=big>🎬</div><div>还没有项目</div><div style="margin-top:8px"><button class=newbtn onclick=openNew()>＋ 新建第一个项目</button></div></div>';return;}
- g.className="grid";g.innerHTML=ps.map(p=>{const done=p.stage==="已完成";const cls=done?"done":(p.steps[0]?"run":"new");const cur=p.id===DATA.current?" cur":"";
-  return '<div class="card'+cur+'" onclick="openProj(\''+p.id+'\')">'
+ g.className="grid"+(($("srt").value==="custom"&&!q)?" hint":"");g.innerHTML=ps.map(p=>{const done=p.stage==="已完成";const cls=done?"done":(p.steps[0]?"run":"new");const cur=p.id===DATA.current?" cur":"";
+  return '<div class="card'+cur+'" data-id="'+p.id+'" tabindex=0 onclick="tapProj(\''+p.id+'\')" onkeydown="if(event.key==\'Enter\')tapProj(\''+p.id+'\')">'
    +'<div class=cover>'+(p.src_video?'<img src="/api/thumb?id='+encodeURIComponent(p.id)+'" onerror="this.remove()">':'')+'<span class=menu onclick="event.stopPropagation();menu(\''+p.id+'\',event)">⋯</span></div>'
    +'<div class=body><div class=name>'+esc(p.name||p.id)+'</div>'
    +(p.note?'<div class=film>'+esc(p.note)+'</div>':'<div style="height:9px"></div>')
    +'<div class=steps>'+p.steps.map((v,i)=>'<i class="st '+(v?"full":(i===p.steps.indexOf(false)?"on":""))+'"></i>').join("")+'</div>'
    +'<div class=meta>'+rel(p.created)+' 创建</div></div></div>';}).join("");}
 async function openProj(id){await fetch("/api/project_open",{method:"POST",body:JSON.stringify({id:id})});location.href="/upload?project="+encodeURIComponent(id);}
+// ---- 拖拽排序（仅「自定义顺序」生效）----
+// 手感目标＝手机挪 app 图标：被拖卡片严格跟手，其余卡片用 FLIP 让位。
+// 关键：换位判定一律读「未加 transform 的基线矩形」，否则会被正在跑的让位动画污染，导致判定抖动。
+let DRAG=null,SUPPRESS=0;
+function tapProj(id){if(SUPPRESS)return;openProj(id);}
+function onSort(){if(DRAG)onDragEnd();draw();}
+function dragOK(){
+  if($("srt").value!=="custom"){toast("切到「自定义顺序」才能拖动排列");return false;}
+  if($("q").value.trim()){toast("搜索状态下无法排序，请先清空搜索");return false;}
+  return true;
+}
+function brect(el){                       // 基线矩形：临时摘掉 transform/transition 再量
+  const s=el.style.transform,tr=el.style.transition;
+  el.style.transition="none";el.style.transform="none";
+  const r=el.getBoundingClientRect();
+  el.style.transform=s;el.style.transition=tr;
+  return {left:r.left,top:r.top,width:r.width,height:r.height};
+}
+function cells(){const m=new Map();for(const k of $("grid").children)m.set(k,brect(k));return m;}
+function applyFlip(prev,now,except){      // 其余卡片：从旧基线位移动到新基线位
+  for(const [k,b] of prev){
+    if(!k.isConnected||k===except)continue;
+    const a=now.get(k);if(!a)continue;
+    const dx=b.left-a.left,dy=b.top-a.top;
+    if(!dx&&!dy)continue;
+    k.style.transition="none";k.style.transform="translate("+dx+"px,"+dy+"px)";
+    void k.offsetWidth;
+    k.style.transition="transform .18s cubic-bezier(.2,.7,.3,1)";k.style.transform="";
+  }
+}
+function stick(e){                        // 让被拖卡片贴住指针（减去抓取偏移）
+  const b=DRAG.base;
+  DRAG.el.style.transform="translate("+(e.clientX-DRAG.gx-b.left)+"px,"+(e.clientY-DRAG.gy-b.top)+"px) scale(1.03)";
+}
+function reflowTo(x,y){                   // 网格阅读序（先比行、再比列）求插入位并换位
+  const order=[...$("grid").children],cur=order.indexOf(DRAG.el);
+  const kids=order.filter(k=>k!==DRAG.el);
+  let idx=kids.length;
+  for(let i=0;i<kids.length;i++){
+    const r=DRAG.cells.get(kids[i]);if(!r)continue;
+    const cy=r.top+r.height/2;
+    if(y<cy-2||(Math.abs(y-cy)<=r.height/2&&x<r.left+r.width/2)){idx=i;break;}
+  }
+  if(idx===cur)return;
+  const prev=DRAG.cells;
+  if(idx>=kids.length)kids[kids.length-1].after(DRAG.el);else kids[idx].before(DRAG.el);
+  DRAG.cells=cells();DRAG.base=DRAG.cells.get(DRAG.el);
+  applyFlip(prev,DRAG.cells,DRAG.el);stick({clientX:x,clientY:y});
+}
+function saveOrder(){
+  const ids=[...$("grid").children].map(k=>k.dataset.id),before=(DATA.projects||[]).map(x=>x.id);
+  if(ids.join()===before.join())return;
+  const map={};(DATA.projects||[]).forEach(x=>map[x.id]=x);
+  DATA.projects=ids.map(i=>map[i]).filter(Boolean);
+  fetch("/api/project_order",{method:"POST",body:JSON.stringify({ids:ids})})
+    .then(r=>r.json())
+    .then(j=>{if(!j.ok){toast("保存顺序失败："+(j.err||"已还原"));load();}else toast("已保存顺序");})
+    .catch(()=>{toast("保存顺序失败（网络），已还原");load();});
+}
+$("grid").addEventListener("pointerdown",e=>{
+  if(e.button)return;
+  const el=e.target.closest(".card");if(!el||e.target.closest(".menu"))return;
+  if(!dragOK())return;
+  e.preventDefault();                     // 不阻止默认，浏览器会起原生图片拖拽并回发 pointercancel
+  const b=brect(el);
+  DRAG={el,base:b,cells:cells(),sx:e.clientX,sy:e.clientY,gx:e.clientX-b.left,gy:e.clientY-b.top,moved:false,
+        armed:e.pointerType!=="touch"};
+  if(!DRAG.armed)DRAG.timer=setTimeout(()=>{if(DRAG)DRAG.armed=true;},200);   // 触屏：长按才进入拖拽
+  window.addEventListener("pointermove",onDragMove);
+  window.addEventListener("pointerup",onDragEnd);
+  window.addEventListener("pointercancel",onDragEnd);
+});
+function onDragMove(e){
+  if(!DRAG)return;
+  const dx=e.clientX-DRAG.sx,dy=e.clientY-DRAG.sy;
+  if(!DRAG.armed){if(Math.abs(dx)+Math.abs(dy)>8)onDragEnd();return;}         // 触屏未长按就滑动 → 交还页面滚动
+  if(!DRAG.moved){
+    if(Math.abs(dx)+Math.abs(dy)<6)return;
+    DRAG.moved=true;SUPPRESS=1;clearTimeout(DRAG.timer);
+    DRAG.el.classList.add("dragging");document.body.classList.add("dragging");
+  }
+  e.preventDefault();stick(e);reflowTo(e.clientX,e.clientY);
+}
+function onDragEnd(ev){
+  window.removeEventListener("pointermove",onDragMove);
+  window.removeEventListener("pointerup",onDragEnd);
+  window.removeEventListener("pointercancel",onDragEnd);
+  const d=DRAG;DRAG=null;if(!d)return;
+  clearTimeout(d.timer);
+  if(ev&&ev.type==="pointercancel"){       // 手势被浏览器接管：还原视图，不写顺序
+    d.el.classList.remove("dragging");d.el.style.transform="";document.body.classList.remove("dragging");
+    setTimeout(()=>{SUPPRESS=0;},80);draw();return;
+  }
+  if(!d.moved)return;
+  d.el.classList.remove("dragging");document.body.classList.remove("dragging");
+  d.el.style.transition="transform .16s cubic-bezier(.2,.7,.3,1)";d.el.style.transform="";
+  setTimeout(()=>{if(d.el)d.el.style.transition="";},220);
+  saveOrder();
+  setTimeout(()=>{SUPPRESS=0;},80);
+}
+$("grid").addEventListener("keydown",e=>{        // 无障碍：Alt+←/→ 移动当前卡片
+  if(!e.altKey||(e.key!=="ArrowLeft"&&e.key!=="ArrowRight"))return;
+  const el=e.target.closest(".card");if(!el||!dragOK())return;
+  e.preventDefault();
+  const prev=cells(),nb=e.key==="ArrowLeft"?el.previousElementSibling:el.nextElementSibling;
+  if(!nb)return;
+  if(e.key==="ArrowLeft")nb.before(el);else nb.after(el);
+  applyFlip(prev,cells(),null);el.focus();saveOrder();
+});
 // ---- create ----
 function stem(f){return (f||"").replace(/\.[^.]+$/,'').replace(/\s+/g,' ').trim();}
 function syncName(){if(!$("npName").value.trim())$("npName").placeholder=$("npFilm").value.trim()?"同「"+$("npFilm").value.trim()+"」":"默认同电影名称";}

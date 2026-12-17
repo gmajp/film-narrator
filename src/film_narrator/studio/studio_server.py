@@ -3493,6 +3493,15 @@ class H(BaseHTTPRequestHandler):
             if not (PROJECTS/cid/"profile.json").is_file(): self._j({"ok":False,"err":"项目不存在"}); return
             (PROJECTS/"current").write_text(cid,encoding="utf-8"); _resolve_ctx(); _editor_switch()
             self._j({"ok":True,"id":cid})
+        elif u=="/api/project_order":
+            # 手动拖拽排序：整表重写，避免与新建/删除并发时写坏顺序
+            ids=[str(x) for x in (b.get("ids") or []) if str(x)]
+            lst=_projects_load(); have=[x.get("id") for x in lst]
+            if not ids or sorted(ids)!=sorted(have):
+                self._j({"ok":False,"err":"顺序表与项目列表不一致，请刷新重试"}); return
+            idx={x["id"]:x for x in lst}
+            savej(PROJECTS/"index.json",[idx[i] for i in ids])
+            self._j({"ok":True,"ids":ids})
         elif u=="/api/project_copy":
             sid=(b.get("id") or "").strip(); sp=PROJECTS/sid/"profile.json"
             if not sp.is_file(): self._j({"ok":False,"err":"源项目不存在"}); return
