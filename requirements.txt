@@ -1,0 +1,11 @@
+# 电影解说工具 · Python 依赖（不含系统级 ffmpeg / OCR 大环境，见 README「安装」）
+numpy
+Pillow
+opencv-python
+av            # PyAV，抽帧/容器解析
+requests
+beautifulsoup4
+pypinyin
+edge-tts      # 免费 TTS 兜底（可切换方舟/百度，见 创作台/state 配置）
+scenedetect   # 镜头切分
+playwright    # 角色表抓取网站资料（需 `playwright install chromium`）

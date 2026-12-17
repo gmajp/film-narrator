@@ -1,0 +1,15 @@
+{
+ "name": "示例影片",
+ "ver": "v23",
+ "src_video": "projects/<id>/素材/视频/<片名>.mp4",
+ "script_marked": "projects/<id>/产物/剧本/run_<ts>/raw_plot/combined/raw_plot_combined_marked.txt",
+ "fused": "",
+ "draft": "projects/<id>/产物/解说稿/studio_<ts>/解说稿_<片名>.md",
+ "out_dir": "projects/<id>/产物/成片",
+ "film_end": 0.0,
+ "voice": "zh-CN-YunxiNeural",
+ "rate": "+18%",
+ "gap": 0.08,
+ "script_json": "projects/<id>/产物/剧本/run_<ts>/raw_plot/combined/studio_view.json",
+ "_note": "无项目系统时的兜底模板；启用项目时一切以 projects/<id>/profile.json 为准。字段骨架见 config.example.json。"
+}
