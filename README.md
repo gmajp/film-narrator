@@ -5,6 +5,14 @@
 
 把一部电影端到端做成带配音、字幕的解说成片：**片源体检 → 分镜/OCR → 角色表 → 多模态剧本 → 解说稿 → 视频合成**。全本地运行，密钥只存仓库外。
 
+## 🎬 界面预览
+
+| ① 内容理解 | 材料上传 |
+|:--:|:--:|
+| ![内容理解](docs/screenshots/studio.png) | ![材料上传](docs/screenshots/upload.png) |
+| **② 解说稿** | **③ 视频合成（剪辑工作台）** |
+| ![解说稿](docs/screenshots/step2.png) | ![剪辑工作台](docs/screenshots/step3.png) |
+
 ## 🚀 快速开始
 
 ```bash

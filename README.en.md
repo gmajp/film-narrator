@@ -5,6 +5,14 @@
 
 Turn a single film into a narrated recap video with voiceover and subtitles: **source check → shots/OCR → cast → multimodal script → narration → synthesis**. Fully local; secrets stay outside the repo.
 
+## 🎬 Preview
+
+| ① Content | Upload |
+|:--:|:--:|
+| ![content](docs/screenshots/studio.png) | ![upload](docs/screenshots/upload.png) |
+| **② Narration** | **③ Synthesis (editor)** |
+| ![narration](docs/screenshots/step2.png) | ![editor](docs/screenshots/step3.png) |
+
 ## 🚀 Quick start
 
 ```bash
