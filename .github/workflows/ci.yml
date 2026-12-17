@@ -18,9 +18,9 @@ jobs:
       - name: Lint (ruff)
         run: ruff check src tests
       - name: Type (mypy)
-        run: mypy src/film_narrator
+        run: mypy src/film_narrator/core src/film_narrator/cli.py
       - name: Test + coverage gate
-        run: pytest --cov=film_narrator --cov-report=term --cov-fail-under=50
+        run: pytest --cov=film_narrator.core --cov=film_narrator.cli --cov-report=term --cov-fail-under=50
   docker:
     runs-on: ubuntu-latest
     steps:

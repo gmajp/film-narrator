@@ -13,8 +13,8 @@ import sys
 
 from film_narrator.paths import find_repo_root
 
-_STUDIO = "创作台/studio_server.py"
-_EDITOR = "视频合成/剪辑工作台/editor_server.py"
+_STUDIO = "src/film_narrator/studio/studio_server.py"
+_EDITOR = "src/film_narrator/synthesis/剪辑工作台/editor_server.py"
 
 
 def _script(root, rel: str):

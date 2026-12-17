@@ -9,8 +9,11 @@
   原声行不参与判定、并隔断解说行的相邻关系；缺画面(start<=0)行同样隔断。
 常量（定稿：写死，不做面板参数）："""
 import json,re,sys,glob,bisect,pathlib
-import timeline_ops as _ops
-import media_probe as _mp
+import pathlib as _pl, sys as _sy
+for _a in [_pl.Path(__file__).resolve(),*_pl.Path(__file__).resolve().parents]:
+    if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir(): _sy.path.insert(0,str(_a/"src")); break
+from film_narrator.services import timeline as _ops
+from film_narrator.capabilities import media as _mp
 
 FRAG=0.4          # 碎片闪时长阈值(s)
 OVL=0.15          # 重播闪重叠容差(s)

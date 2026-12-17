@@ -1,6 +1,6 @@
-# -*- coding: utf-8 -*-
 """媒体探测：唯一的 ffprobe 封装（帧率/宽高）。editor_server 与 qc_flash 共用，避免重复解析。"""
 import subprocess
+
 
 def src_fps(src, default=23.976):
     try:

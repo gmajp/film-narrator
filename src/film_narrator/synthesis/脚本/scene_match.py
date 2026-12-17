@@ -5,7 +5,7 @@
 import json,re,time,sys,urllib.request,pathlib,concurrent.futures as cf
 BASE=pathlib.Path(__file__).resolve().parent.parent
 EP="https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
-_root=pathlib.Path(__file__).resolve().parent.parent.parent
+_root=next(_a for _a in [pathlib.Path(__file__).resolve(),*pathlib.Path(__file__).resolve().parents] if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir())
 import sys as _s; _s.path.insert(0,str(_root))
 try:
     import keysrc as _ks

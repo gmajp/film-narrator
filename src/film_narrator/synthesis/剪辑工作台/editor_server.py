@@ -10,18 +10,24 @@ try:
     import edge_tts
 except ImportError:
     edge_tts=None
-BASE=Path(__file__).resolve().parent; GEN=BASE.parent
+BASE=Path(__file__).resolve().parent
+def _repo_root():
+    for _a in [Path(__file__).resolve(), *Path(__file__).resolve().parents]:
+        if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir(): return _a
+    raise SystemExit("找不到 film-narrator 仓库根")
+ROOT=_repo_root(); GEN=ROOT/"src/film_narrator/synthesis"
+import sys as _sp; _sp.path.insert(0,str(ROOT/"src"))
 MATCH_PROMPT_FP=GEN/"提示词"/"match_table.md"   # 匹配提示词唯一真源（含 {{SCRIPT}}/{{DRAFT}} 占位）
 PINNED=(os.environ.get("VZB_PROJECT") or "").strip()   # 网关拉起的钉死 worker：只服务本项目，use_project 不再切项目
-sys.path.insert(0,str(GEN.parent))
+sys.path.insert(0,str(ROOT))
 try:
     import keysrc
 except Exception:
     keysrc=None
 import sys as _ps;_ps.path.insert(0,str(GEN/"脚本"))
 import profile as _pf
-import timeline_ops as _ops
-import media_probe as _mp
+from film_narrator.services import timeline as _ops
+from film_narrator.capabilities import media as _mp
 import glob as _glob
 try:
     import qc_flash as _qf
@@ -55,7 +61,7 @@ def _paths():
         _g=_glob.glob(str(_pf.ROOT/"projects"/_pf.active_id()/"素材/字幕/*.srt"))
         SRT_FP=(_g[0] if _g else "")
     if not SRT_FP or not pathlib.Path(SRT_FP).is_file():
-        SRT_FP=((_glob.glob(str(GEN.parent/"input/OCR字幕/*_发声秒.srt")) or _glob.glob(str(GEN.parent/"input/OCR字幕/*.srt")) or [""])[0])
+        SRT_FP=((_glob.glob(str(ROOT/"input/OCR字幕/*_发声秒.srt")) or _glob.glob(str(ROOT/"input/OCR字幕/*.srt")) or [""])[0])
     for d in (AUD,PNG,CLIPS,OUT,PREVIEW,UND,RED): pathlib.Path(d).mkdir(parents=True,exist_ok=True)
 try: _paths()
 except Exception as _e: print("[startup] _paths 失败:", str(_e)[:120])
@@ -81,7 +87,7 @@ def cues_for(st,en):
 load_cues()
 
 # ── 配音音色选择：旁白(edge_tts) / 克隆(MOSS) ──
-TTS_CFG=GEN.parent/"创作台"/"state"/"tts_config.json"
+TTS_CFG=ROOT/"src/film_narrator/studio"/"state"/"tts_config.json"
 def _vj(fp,d):
     try: return json.loads(Path(fp).read_text(encoding="utf-8"))
     except Exception: return d
@@ -1126,7 +1132,7 @@ def load_shotmap():
         if SHOTMAP: return True
     except Exception: pass
     import glob as _gl
-    for cand in sorted(_gl.glob(str(GEN.parent/"output/05_剧本/window_segments_*校准*.json")),key=lambda p:-os.path.getmtime(p)):
+    for cand in sorted(_gl.glob(str(ROOT/"output/05_剧本/window_segments_*校准*.json")),key=lambda p:-os.path.getmtime(p)):
         try:
             m={}
             for sc in json.load(open(cand,encoding="utf-8")).get("sceneSegments",[]):

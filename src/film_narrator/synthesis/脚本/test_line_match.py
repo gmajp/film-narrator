@@ -20,7 +20,8 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import profile as _pf
 
-STUDIO = pathlib.Path(__file__).resolve().parents[2] / "创作台" / "studio_server.py"
+_rr=next(_a for _a in [pathlib.Path(__file__).resolve(),*pathlib.Path(__file__).resolve().parents] if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir())
+STUDIO = _rr / "src/film_narrator/studio" / "studio_server.py"
 _pipe = None
 
 

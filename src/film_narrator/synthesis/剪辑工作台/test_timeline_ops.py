@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """timeline_ops 单元测试：时间轴吸附五规则"""
-import unittest, timeline_ops as T
+import unittest, pathlib as _pl, sys as _sy
+for _a in [_pl.Path(__file__).resolve(),*_pl.Path(__file__).resolve().parents]:
+    if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir(): _sy.path.insert(0,str(_a/"src")); break
+from film_narrator.services import timeline as T
 
 def row(i,txt,start,end): return {"idx":i,"cid":i,"text":txt,"start":start,"end":end}
 

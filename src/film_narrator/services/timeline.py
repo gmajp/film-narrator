@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """时间轴核心纯函数（自 editor_server.py 抽出，261207，行为逐字一致）。
 约定：不读全局、不碰磁盘/网络；状态(GTIME/BMAP/resmap/GAP/SNAPTOL)全部显式传参；
 行 dict 就地修改(start/end/_snapf/mtxt)。editor_server 侧以薄包装注入全局状态。"""

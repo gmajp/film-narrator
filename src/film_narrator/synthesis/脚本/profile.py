@@ -4,8 +4,11 @@
    所有管线脚本（分场/匹配/剪辑/工作台）从这里取「当前项目」的路径与参数，
    产物隔离到 projects/<id>/合成/；无项目系统时回退旧的全局 视频合成 目录。"""
 import json,pathlib,os,contextvars,re,unicodedata
-BASE=pathlib.Path(__file__).resolve().parent.parent   # 视频合成
-ROOT=BASE.parent                                        # 视频转剧本
+def _repo_root():
+    for _a in [pathlib.Path(__file__).resolve(), *pathlib.Path(__file__).resolve().parents]:
+        if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir(): return _a
+    raise SystemExit("找不到 film-narrator 仓库根")
+ROOT=_repo_root(); BASE=ROOT/"视频合成"
 
 # A方案：项目上下文单一事实来源。优先级 = 线程/请求上下文 > 子进程环境变量 > 全局 current 文件。
 # 这样多标签页并发、后台线程、pipe_run 子进程都各自绑定自己的项目，不再互相改写 current。

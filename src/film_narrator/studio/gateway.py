@@ -14,10 +14,10 @@ import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = pathlib.Path(__file__).resolve().parent
-ROOT = HERE.parent
+ROOT = next(_a for _a in [HERE, *HERE.parents] if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir())
 PY = sys.executable
 STUDIO_PY = HERE / "studio_server.py"
-EDITOR_PY = ROOT / "视频合成" / "剪辑工作台" / "editor_server.py"
+EDITOR_PY = ROOT / "src/film_narrator/synthesis" / "剪辑工作台" / "editor_server.py"
 STUDIO_CWD = str(HERE)
 EDITOR_CWD = str(EDITOR_PY.parent)
 IDLE_TTL = 20 * 60          # 闲置 20 分钟回收 worker

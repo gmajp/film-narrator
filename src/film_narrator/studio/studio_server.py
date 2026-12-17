@@ -20,7 +20,12 @@ _TH=threading   # 模块级别名：do_POST 函数体内有若干 `import thread
               # 新代码一律用 _TH，彻底免疫（见 备份/OCR替换前_* 的原始实现）。
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-BASE=Path(__file__).resolve().parent; ROOT=BASE.parent
+BASE=Path(__file__).resolve().parent
+def _repo_root():
+    for _a in [Path(__file__).resolve(), *Path(__file__).resolve().parents]:
+        if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir(): return _a
+    raise SystemExit("找不到 film-narrator 仓库根")
+ROOT=_repo_root()
 # 网关按 pid 拉起的"钉死 worker"：VZB_PROJECT 存在 → 本进程只服务这一个项目，绝不切项目/写 current
 PINNED=(os.environ.get("VZB_PROJECT") or "").strip()
 # studio→editor 内部调用端口：钉死模式用网关分配的 EDITOR_PORT，单实例模式回落 8765
@@ -47,7 +52,7 @@ except Exception:
     keysrc=None
 def _sec(*n):
     return keysrc.key(*n) if keysrc else ""
-sys.path.insert(0,str(ROOT/"视频合成/脚本"))
+sys.path.insert(0,str(ROOT/"src/film_narrator/synthesis/脚本"))
 import profile as _pf; PR=_pf.load()
 EDITS=BASE/"state/edits.json"; RSTATE=BASE/"state/review_state.json"
 MAT=BASE/"state/material.json"
@@ -57,7 +62,7 @@ SRC_LEGACY={"视频":[ROOT/"output/01_预处理/上传素材",ROOT/"output/01_�
             "分镜":[ROOT/"output/03_分镜"],
             "角色表资料":[ROOT/"output/04_角色表/资料"]}
 UPV_DIR=SRC_LEGACY["视频"][0]; UPS_DIR=SRC_LEGACY["字幕"][0]
-CHECK_PY=ROOT/"片源体检/scripts/check_source.py"
+CHECK_PY=ROOT/"src/film_narrator/sourcecheck/scripts/check_source.py"
 _BASE_VIDEO=PR.get("src_video","")
 OCR_STOP=False
 # —— OCR 并发：与开源项目保持一致的口径 ——
@@ -170,7 +175,7 @@ def _cast_parse(fp):
             role=m2[0].strip(); actor=m2[1].strip() if len(m2)>1 else ''
         if role: rows.append((role,actor))
     return rows
-ROLE_DIR=ROOT/"剧本生成/角色表"; ROLE_SH=ROLE_DIR/"scripts/run_role_table_pipeline.sh"
+ROLE_DIR=ROOT/"src/film_narrator/scriptgen/角色表"; ROLE_SH=ROLE_DIR/"scripts/run_role_table_pipeline.sh"
 ROLE_OUT_DIR=ROOT/"output/04_角色表"; ROLEUP_DIR=ROLE_OUT_DIR/"上传"   # 旧全局池：写侧已改 src_write("角色表资料")
 ROLE_PY=os.environ.get("ROLE_PY") or os.path.expanduser("~/opt/anaconda3/envs/cv_env/bin/python")
 ROLE_PROC=None
@@ -304,7 +309,7 @@ FENJING={"running":False,"done":False,"pct":0,"det_pct":0,"samp_pct":0,"phase":"
 FJ_PROC=None   # 当前分镜子进程句柄（含其 ffmpeg 子孙，同进程组）
 _FJ_LOCK=threading.Lock()
 _EXTRACT_PY=os.environ.get("_EXTRACT_PY") or os.path.expanduser("~/opt/anaconda3/envs/cv_env/bin/python")
-_EXTRACT_SCRIPT=ROOT/"分镜/scripts/extract_keyframes.py"
+_EXTRACT_SCRIPT=ROOT/"src/film_narrator/storyboard/scripts/extract_keyframes.py"
 FJ_DIR=SRC_LEGACY["分镜"][0]
 def fj_dir(video,pid=None):
     """分镜产物目录：本项目 素材/分镜/<stem> 优先，回落旧 output/03_分镜/<stem>；都没有→项目新位置（首次抽帧写这里）。"""
@@ -552,14 +557,14 @@ def _fj_pick(od):
 
 
 # ── 剧本生成（通道 v20）：材料齐后点「生成剧本」→ 自动切窗 + 并行全片 + 合并 + 写回① ──
-SCRIPT_DIR=ROOT/"剧本生成/管线"
+SCRIPT_DIR=ROOT/"src/film_narrator/scriptgen/管线"
 SP_SCRIPT=SCRIPT_DIR/"single_pass_plot.py"
 COMBINE=SCRIPT_DIR/"combine_plots.py"
 PROMPT_MAIN=SCRIPT_DIR/"提示词/plot_prompt.md"
 PROMPT_LISTEN=SCRIPT_DIR/"提示词/plot_prompt_听写版.md"   # 无字幕片：台词逐句听写＋自报时间戳（261210 实装）
-WINDOW_TOOL=ROOT/"剧本生成/窗口工具/make_windows.py"
+WINDOW_TOOL=ROOT/"src/film_narrator/scriptgen/窗口工具/make_windows.py"
 WINDOW_MAX_UNITS=100   # 台词闸（句/窗）：抬到≥100→退化为按帧切(约32窗，回到没喂字幕那次的量级)；调小→窗更多、台词更碎。帧闸仍170。0=沿用脚本默认40
-PROBE_PY=ROOT/"剧本生成/窗口工具/probe_moderation.py"   # 输入侧违规帧探测（B类自动补救用）
+PROBE_PY=ROOT/"src/film_narrator/scriptgen/窗口工具/probe_moderation.py"   # 输入侧违规帧探测（B类自动补救用）
 SCRIPT_PY=os.environ.get("SCRIPT_PY") or os.path.expanduser("~/opt/anaconda3/envs/cv_env/bin/python")
 # ── 目录规范（261209 改两层；业界标准＝共享素材池 ＋ 项目工作区，见 管线总览.md）────────────
 #   共享层：按"片"归置、跨项目复用、重算代价高 → 留在 output/（绝不进项目目录，避免同片重复 2G 视频＋300M 帧）
@@ -1435,10 +1440,10 @@ def pipe_run():
         try:
             cfg2=dict(cfg); cfg2["script_marked"]=str(f)
             savej(CFG_FP,cfg2)
-            steps=[("① 句子表",[sys.executable,str(ROOT/"视频合成/脚本/build_sentences.py")],{}),
-                   ("② 场匹配 LLM",[sys.executable,str(ROOT/"视频合成/脚本/scene_match.py")],
+            steps=[("① 句子表",[sys.executable,str(ROOT/"src/film_narrator/synthesis/脚本/build_sentences.py")],{}),
+                   ("② 场匹配 LLM",[sys.executable,str(ROOT/"src/film_narrator/synthesis/脚本/scene_match.py")],
                     {"LINES":"%s_lines.tsv"%ver,"TABOUT":"剪辑表_%s.tsv"%ver}),
-                   ("③ 剪辑表→anchors",[sys.executable,str(ROOT/"视频合成/脚本/match_from_table.py")],
+                   ("③ 剪辑表→anchors",[sys.executable,str(ROOT/"src/film_narrator/synthesis/脚本/match_from_table.py")],
                     {"TAB":"剪辑表_%s.tsv"%ver,"VER":ver,"RSV":"%s_R.tsv"%ver})]
             import shutil
             mid=_pf.mid_dir(); hist=_pf.hist_dir()
@@ -1454,7 +1459,7 @@ def pipe_run():
             for name,cmd,env in steps:
                 PIPE["step"]=name
                 e=dict(os.environ); e.update(env); e["PYTHONUNBUFFERED"]="1"; e["VZB_PROJECT"]=_cur_id()
-                r=subprocess.run(cmd,cwd=str(ROOT/"视频合成"),capture_output=True,text=True,timeout=5400,env=e)
+                r=subprocess.run(cmd,cwd=str(ROOT/"src/film_narrator/synthesis"),capture_output=True,text=True,timeout=5400,env=e)
                 PIPE["log"]+="\n══ %s ══\n"%name+(r.stdout or "")[-2500:]
                 if r.returncode!=0:
                     PIPE["log"]+="\n✗ 失败："+(r.stderr or "")[-2500:]
@@ -1553,7 +1558,7 @@ def _exp_tail(d,fp,jfp,outdir,tag,txt):
     cfp=outdir/(fp.stem+"_干净版.txt"); cfp.write_text(clean,encoding="utf-8")
     jfp.write_text(json.dumps(d,ensure_ascii=False,indent=1),encoding="utf-8")
     cmd='cd "%s" && python3 generate.py --movie %s --input "%s" --out-dir "%s"'%(
-        ROOT/"解说稿生成",d["movie"],str(fp),str(out_write("解说稿")/("studio_"+tag)))
+        ROOT/"src/film_narrator/narration",d["movie"],str(fp),str(out_write("解说稿")/("studio_"+tag)))
     return {"ok":True,"txt":str(fp),"clean":str(cfp),"json":str(jfp),"cmd":cmd,"scenes":d["stats"]["scenes"],
             "beats":d["stats"]["lines"]+d["stats"]["shots"]+d["stats"]["sfx"]}
 GEN={"running":False,"done":False,"stopped":False,"log":"","out":""}
@@ -1563,9 +1568,9 @@ def gen_model(): return loadj(GENMODEL_FP,{"model":"kimi-k3.1-pro"}).get("model"
 GENSTYLE_FP=BASE/"state/gen_style.json"
 GENTHINK_FP=BASE/"state/gen_thinking.json"
 def gen_thinking(): return loadj(GENTHINK_FP,{"thinking":"on"}).get("thinking","on")
-GEN_STYLES={"第三人称顺叙":ROOT/"解说稿生成/提示词/第三人称顺叙.md",
-            "第一人称":ROOT/"解说稿生成/提示词/第一人称.md",
-            "第一人称简易版":ROOT/"解说稿生成/提示词/第一人称_简易版.md"}
+GEN_STYLES={"第三人称顺叙":ROOT/"src/film_narrator/narration/提示词/第三人称顺叙.md",
+            "第一人称":ROOT/"src/film_narrator/narration/提示词/第一人称.md",
+            "第一人称简易版":ROOT/"src/film_narrator/narration/提示词/第一人称_简易版.md"}
 def gen_style(): return loadj(GENSTYLE_FP,{"style":"第三人称顺叙"}).get("style","第三人称顺叙")
 # ── 第一人称：叙述者(我)锁定 + MOSS 音色克隆 ──
 GEN_NARRATOR_FP=BASE/"state/gen_narrator.json"
@@ -2086,7 +2091,7 @@ def newest_final():
         except Exception: return 0
     fs=sorted({str(q) for q in fs}, key=_mt)          # 新位置＋旧位置合并，按时间取最新
     return Path(fs[-1]) if fs else None
-PROMPT_FP=ROOT/"解说稿生成/提示词/第三人称顺叙.md"
+PROMPT_FP=ROOT/"src/film_narrator/narration/提示词/第三人称顺叙.md"
 def _active_profile_fp():
     # 先认请求/进程级 pid（contextvar→VZB_PROJECT），再回落 current 文件；钉死 worker 由此锁在本项目
     cid=_pf.active_id()
@@ -2096,7 +2101,7 @@ def _active_profile_fp():
     if cid:
         f=ROOT/"projects"/cid/"profile.json"
         if f.is_file(): return f
-    return ROOT/"视频合成/config/影片.json"
+    return ROOT/"src/film_narrator/synthesis/config/影片.json"
 CFG_FP=_active_profile_fp()
 PROJECTS=ROOT/"projects"
 def _projects_load():
@@ -3597,13 +3602,13 @@ class H(BaseHTTPRequestHandler):
             if not k: self._j({"ok":False,"err":"nokey"}); return
             import subprocess,time as _tm
             outdir=out_write("解说稿")/("studio_"+_tm.strftime("%m%d_%H%M"))
-            stl=gen_style(); pf=str(GEN_STYLES.get(stl, ROOT/"解说稿生成/提示词/第三人称顺叙.md"))
+            stl=gen_style(); pf=str(GEN_STYLES.get(stl, ROOT/"src/film_narrator/narration/提示词/第三人称顺叙.md"))
             _ov=(_fp_lock_header() if stl in ("第一人称","第一人称简易版") else "")+gen_override_block()
             if _ov:
                 tmp=BASE/"state"/("gen_prompt_%s_%s.md"%(re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]","",stl),time.strftime("%y%m%d_%H%M%S")))
                 tmp.write_text(Path(pf).read_text(encoding="utf-8")+_ov,encoding="utf-8"); pf=str(tmp)
 
-            cmd=[sys.executable,str(ROOT/"解说稿生成/generate.py"),"--movie",(PR.get("film") or PR["name"]),"--input",str(f),"--out-dir",str(outdir),"--key",k,"--model",gen_model(),"--prompt",pf,"--thinking",gen_thinking()]
+            cmd=[sys.executable,str(ROOT/"src/film_narrator/narration/generate.py"),"--movie",(PR.get("film") or PR["name"]),"--input",str(f),"--out-dir",str(outdir),"--key",k,"--model",gen_model(),"--prompt",pf,"--thinking",gen_thinking()]
             def run():
                 global GENPROC
                 try:

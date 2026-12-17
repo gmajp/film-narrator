@@ -34,7 +34,7 @@ _DS_EXACT = {"kimi-k3.1-pro"}
 def _is_dashscope(m): return str(m).startswith(_DS_PREFIX) or m in _DS_EXACT
 def _has_keysrc():
     try:
-        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+        sys.path.insert(0, str(next(_a for _a in [pathlib.Path(__file__).resolve(),*pathlib.Path(__file__).resolve().parents] if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir())))
         import keysrc  # noqa: F401
         return True
     except Exception:
@@ -45,7 +45,7 @@ def _ds_key():
     k = os.getenv("DASHSCOPE_API_KEY", "")
     if not k:
         try:
-            sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+            sys.path.insert(0, str(next(_a for _a in [pathlib.Path(__file__).resolve(),*pathlib.Path(__file__).resolve().parents] if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir())))
             import keysrc
             k = keysrc.key("DASHSCOPE_API_KEY", "QWEN_API_KEY", "LLM_API_KEY")
         except Exception:

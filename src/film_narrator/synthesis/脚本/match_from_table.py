@@ -7,8 +7,11 @@
    产出：中间产物/剪辑表_v2.tsv、中间产物/anchors_v2.txt、中间产物/验收清单.md。纯程序，无LLM。"""
 import re, wave, hashlib, os as _os
 from pathlib import Path
-BASE=Path(__file__).resolve().parent.parent
-ROOT=BASE.parent
+def _repo_root():
+    for _a in [Path(__file__).resolve(), *Path(__file__).resolve().parents]:
+        if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir(): return _a
+    raise SystemExit("找不到 film-narrator 仓库根")
+ROOT=_repo_root(); BASE=ROOT/"src/film_narrator/synthesis"
 import sys as _s3;_s3.path.insert(0,str(Path(__file__).resolve().parent))
 from profile import load as _pl3
 import profile as _pf

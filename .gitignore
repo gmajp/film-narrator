@@ -21,7 +21,7 @@ node_modules/
 .Rhistory
 
 # 百度/MOSS TTS 密钥，勿提交
-创作台/state/tts_config.json
+src/film_narrator/studio/state/tts_config.json
 
 # ── 261206 治理：运行环境/可再生大文件/滚动备份 不入库 ──
 第三方/
@@ -30,14 +30,10 @@ output/03_分镜/**/keyframes_*.json
 projects/*/合成/undo/
 *.bak
 *.tmp
-解说稿生成/*
-!解说稿生成/generate.py
-!解说稿生成/提示词/
-!解说稿生成/.gitignore
 
 # ── 261208 密钥治理：明文密钥不入版本库（真值在仓库外 ~/.codex/secrets.env）──
-创作台/state/llm_config.json
-创作台/state/ark_key.json
+src/film_narrator/studio/state/llm_config.json
+src/film_narrator/studio/state/ark_key.json
 *.bak_*
 
 # 分镜抽帧索引(可再生大文件,不进GitHub)
@@ -46,7 +42,7 @@ projects/*/素材/分镜/**/*.json
 # ===== 工具仓库化(261214): 只发布代码,数据/环境/运行态不进库 =====
 projects/
 output/
-创作台/state/
+src/film_narrator/studio/state/
 *.log
 
 
@@ -89,14 +85,14 @@ models/
 *.pickle
 
 # 运行态生成缓存目录（可再生；不含源码）
-视频合成/中间产物/
-创作台/state/
+src/film_narrator/synthesis/中间产物/
+src/film_narrator/studio/state/
 
 # 仓库内残留的历史/滚动备份快照：按约定不入库（README「备份与历史约定」），且内含 *_state 密钥副本，必须排除
 _backup*/
 备份_*/
 *_state/
-视频合成/剪辑工作台/历史/
+src/film_narrator/synthesis/剪辑工作台/历史/
 剧本生成/角色表/_backup*/
 
 # 测试/覆盖率产物

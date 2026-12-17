@@ -18,7 +18,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT))
 import studio_server as SS
-sys.path.insert(0, str(ROOT / "视频合成" / "脚本"))
+sys.path.insert(0, str(ROOT / "src/film_narrator/synthesis" / "脚本"))
 import profile as _realpf
 
 # 合成 combine：覆盖全部行形态，含 unit_id 与 t= 之间的额外属性、非数字 unit_id、文件头说明
