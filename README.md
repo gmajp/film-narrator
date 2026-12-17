@@ -1,8 +1,9 @@
 # 🎬 film-narrator
 
+[中文](README.md) · [English](README.en.md)
+
 [![CI](https://github.com/minnichfazzio-creator/film-narrator/actions/workflows/ci.yml/badge.svg)](https://github.com/minnichfazzio-creator/film-narrator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](pyproject.toml)
 
 把一部电影端到端做成带配音、字幕的解说成片：**片源体检 → 分镜/OCR → 角色表 → 多模态剧本 → 解说稿 → 视频合成**。全本地运行，密钥只存仓库外。
 
@@ -16,6 +17,8 @@
 
 ## 🚀 快速开始
 
+需自备模型与 TTS 的 API Key（会产生调用费用），变量见 [.env.example](.env.example)。
+
 ```bash
 # 1. 安装
 git clone https://github.com/minnichfazzio-creator/film-narrator.git
@@ -25,22 +28,22 @@ cd film-narrator && pip install -e ".[dev]"
 mkdir -p ~/.codex && cp .env.example ~/.codex/secrets.env && chmod 600 ~/.codex/secrets.env
 #    编辑 ~/.codex/secrets.env，填入你的 API Key
 
-# 3. 启动
-film-narrator studio     # 创作台 → http://localhost:8800
-film-narrator editor     # 剪辑台 → http://localhost:8765
+# 3. 启动（一条命令，剪辑台随创作台自动拉起）
+film-narrator studio     # → http://localhost:8800
 ```
 
-在浏览器打开创作台，依次完成 **材料上传 → 内容理解 → 解说稿 → 视频合成**。
+在浏览器打开创作台，依次完成 **材料上传 → ① 内容理解 → ② 解说稿 → ③ 视频合成**。
 
 ## 🤖 模型供应商
 
-支持 **通义千问 (Qwen) / 火山方舟 (Doubao) / DashScope** 等，按需配置对应 Key（变量见 `.env.example`）。
+支持 **通义千问 (Qwen) / 火山方舟 (Doubao) / DashScope** 等，按需配置对应 Key（留空即不启用该后端）。
 
 ## ⚙️ 环境
 
-- macOS / Linux
-- `ffmpeg` / `ffprobe`、Node.js
-- Python ≥ 3.9（Web 服务仅标准库；流水线需 `opencv` / `scenedetect` 独立环境）
+- macOS / Linux，Python ≥ 3.9（Web 服务仅标准库；CI 验证 3.10–3.12）
+- `ffmpeg` / `ffprobe` 在 PATH
+- 分镜、OCR、剧本需 `opencv` / `scenedetect` 等重依赖：`pip install -e ".[pipeline]"`
+- Node.js 仅字幕 OCR sidecar 需要（可选）
 
 ## 📄 许可 · 参考
 

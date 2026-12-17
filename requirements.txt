@@ -1,4 +1,4 @@
-# 电影解说工具 · Python 依赖（不含系统级 ffmpeg / OCR 大环境，见 README「安装」）
+# 电影解说工具 · Python 依赖（不含系统级 ffmpeg / OCR 大环境，见 README「快速开始」）
 numpy
 Pillow
 opencv-python
