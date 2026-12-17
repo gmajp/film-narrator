@@ -7,9 +7,9 @@
 
 ## 🎬 界面预览
 
-| ① 内容理解 | 材料上传 |
+| 材料上传 | ① 内容理解 |
 |:--:|:--:|
-| ![内容理解](docs/screenshots/studio.png) | ![材料上传](docs/screenshots/upload.png) |
+| ![材料上传](docs/screenshots/upload.png) | ![内容理解](docs/screenshots/studio.png) |
 | **② 解说稿** | **③ 视频合成（剪辑工作台）** |
 | ![解说稿](docs/screenshots/step2.png) | ![剪辑工作台](docs/screenshots/step3.png) |
 

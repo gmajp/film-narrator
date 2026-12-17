@@ -7,9 +7,9 @@ Turn a single film into a narrated recap video with voiceover and subtitles: **s
 
 ## 🎬 Preview
 
-| ① Content | Upload |
+| Upload | ① Content |
 |:--:|:--:|
-| ![content](docs/screenshots/studio.png) | ![upload](docs/screenshots/upload.png) |
+| ![upload](docs/screenshots/upload.png) | ![content](docs/screenshots/studio.png) |
 | **② Narration** | **③ Synthesis (editor)** |
 | ![narration](docs/screenshots/step2.png) | ![editor](docs/screenshots/step3.png) |
 
