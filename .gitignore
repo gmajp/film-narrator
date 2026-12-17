@@ -102,3 +102,6 @@ htmlcov/
 .pytest_cache/
 .mypy_cache/
 *.egg-info/
+
+# README 界面预览截图(允许入库)
+!docs/screenshots/*.png
