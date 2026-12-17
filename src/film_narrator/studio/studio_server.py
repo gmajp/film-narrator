@@ -1582,9 +1582,12 @@ GENSTYLE_FP=BASE/"state/gen_style.json"
 GENTHINK_FP=BASE/"state/gen_thinking.json"
 def gen_thinking(): return loadj(GENTHINK_FP,{"thinking":"on"}).get("thinking","on")
 GEN_STYLES={"第三人称顺叙":ROOT/"src/film_narrator/narration/提示词/第三人称顺叙.md",
-            "第一人称":ROOT/"src/film_narrator/narration/提示词/第一人称.md",
-            "第一人称简易版":ROOT/"src/film_narrator/narration/提示词/第一人称_简易版.md"}
-def gen_style(): return loadj(GENSTYLE_FP,{"style":"第三人称顺叙"}).get("style","第三人称顺叙")
+            "第一人称":ROOT/"src/film_narrator/narration/提示词/第一人称.md"}
+def gen_style():
+    """持久化的风格可能是旧版本遗留的已删档位——未知值一律回落到默认档，
+    否则下拉框显示与实际生成用的提示词会不一致。"""
+    st=loadj(GENSTYLE_FP,{"style":"第三人称顺叙"}).get("style","第三人称顺叙")
+    return st if st in GEN_STYLES else "第三人称顺叙"
 # ── 第一人称：叙述者(我)锁定 + MOSS 音色克隆 ──
 GEN_NARRATOR_FP=BASE/"state/gen_narrator.json"
 TTS_CFG=BASE/"state/tts_config.json"
@@ -3616,7 +3619,7 @@ class H(BaseHTTPRequestHandler):
             import subprocess,time as _tm
             outdir=out_write("解说稿")/("studio_"+_tm.strftime("%m%d_%H%M"))
             stl=gen_style(); pf=str(GEN_STYLES.get(stl, ROOT/"src/film_narrator/narration/提示词/第三人称顺叙.md"))
-            _ov=(_fp_lock_header() if stl in ("第一人称","第一人称简易版") else "")+gen_override_block()
+            _ov=(_fp_lock_header() if stl=="第一人称" else "")+gen_override_block()
             if _ov:
                 tmp=BASE/"state"/("gen_prompt_%s_%s.md"%(re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]","",stl),time.strftime("%y%m%d_%H%M%S")))
                 tmp.write_text(Path(pf).read_text(encoding="utf-8")+_ov,encoding="utf-8"); pf=str(tmp)
