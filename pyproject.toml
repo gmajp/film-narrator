@@ -32,7 +32,7 @@ pipeline = [
 film-narrator = "film_narrator.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/minnichfazzio-creator/film-narrator"
+Homepage = "https://github.com/gmajp/film-narrator"
 
 [tool.setuptools.packages.find]
 where = ["src"]

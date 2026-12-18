@@ -2,7 +2,7 @@
 
 [中文](README.md) · [English](README.en.md)
 
-[![CI](https://github.com/minnichfazzio-creator/film-narrator/actions/workflows/ci.yml/badge.svg)](https://github.com/minnichfazzio-creator/film-narrator/actions/workflows/ci.yml)
+[![CI](https://github.com/gmajp/film-narrator/actions/workflows/ci.yml/badge.svg)](https://github.com/gmajp/film-narrator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 film-narrator 把一部电影端到端做成带配音、字幕的解说成片。
@@ -38,7 +38,7 @@ film-narrator 把一部电影端到端做成带配音、字幕的解说成片。
 **macOS / Linux**
 
 ```bash
-git clone https://github.com/minnichfazzio-creator/film-narrator.git
+git clone https://github.com/gmajp/film-narrator.git
 cd film-narrator
 python3 -m venv .venv
 source .venv/bin/activate
@@ -49,7 +49,7 @@ python -m playwright install chromium
 **Windows PowerShell**
 
 ```powershell
-git clone https://github.com/minnichfazzio-creator/film-narrator.git
+git clone https://github.com/gmajp/film-narrator.git
 Set-Location film-narrator
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[pipeline]"
@@ -94,6 +94,10 @@ film-narrator studio
 ```powershell
 .\.venv\Scripts\film-narrator.exe studio
 ```
+
+### 安全部署（容器 / 远程）
+
+创作台默认只监听 `127.0.0.1`，仅本机可访问。以容器或远程方式部署（环境变量 `FILM_NARRATOR_CONTAINER=1`，监听 `0.0.0.0`）时会**自动启用访问鉴权**：启动日志会打印一条带口令的一次性打开地址（口令通过地址栏 `token` 参数携带），浏览器打开一次后自动记住；API 调用请携带 `Authorization: Bearer <口令>` 请求头。也可用环境变量 `FILM_NARRATOR_TOKEN` 显式指定口令。`/healthz` 为探针豁免接口。**请勿把未启用鉴权的端口直接映射到公网。**
 
 ## 许可证
 

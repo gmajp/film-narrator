@@ -4,7 +4,7 @@
    数据源：config/影片.json → script_marked；编辑修订写 state/edits.json（覆盖层，不动原文件）
    编辑覆盖层：state/edits.json（改完直接可用，无审校闸门）
    启动：python3 studio_server.py 8800 → http://localhost:8800"""
-import json,re,os,sys,time,random,mimetypes,urllib.parse,urllib.request,threading,subprocess,signal
+import json,re,os,secrets,sys,time,random,mimetypes,urllib.parse,urllib.request,threading,subprocess,signal
 import contextvars
 _PID_CV=contextvars.ContextVar('pid', default=None)   # 请求/任务级项目上下文，取代环境全局 current
 def _spawn(pid, target, *a, **k):
@@ -2275,6 +2275,66 @@ def list_drafts():
 from film_narrator.synthesis.editor import routes as editor
 
 
+# ── 访问鉴权（261218）：远程/容器部署要求访问口令，本地单人使用不受影响 ─────────
+# 启用条件：FILM_NARRATOR_TOKEN 显式设置，或 FILM_NARRATOR_CONTAINER=1（自动生成口令并打印）。
+# 通过方式（三选一）：浏览器 ?token= 口令（GET 成功后种 Cookie 并 302 去参，此后自动携带）；
+# Cookie studio_auth=<口令>；API 调用 Authorization: Bearer <口令>。
+# /healthz 豁免（探针用，无敏感信息）。本地 127.0.0.1 直连模式默认不启用，行为不变。
+# Cookie 同 Site=Lax：跨站 POST 不携带，兼防 CSRF。
+AUTH_ENABLED=False
+AUTH_TOKEN=""
+AUTH_COOKIE="studio_auth"
+_AUTH_EXEMPT={"/healthz"}
+
+def _auth_init():
+    """启动时决定是否启用鉴权并取定口令；返回最终口令（未启用返回 ""）。"""
+    global AUTH_ENABLED, AUTH_TOKEN
+    tok=(os.getenv("FILM_NARRATOR_TOKEN") or "").strip()
+    if not tok and os.getenv("FILM_NARRATOR_CONTAINER")=="1":
+        tok=secrets.token_urlsafe(18)
+    AUTH_TOKEN=tok
+    AUTH_ENABLED=bool(tok)
+    return tok
+
+def _auth_401(h):
+    body=("<!doctype html><meta charset=utf-8><title>需要访问口令</title>"
+          "<p style=\"font-family:sans-serif\">创作台已启用访问鉴权。请用启动时打印的"
+          " <code>http://…/?token=…</code> 地址打开一次，浏览器会记住口令；"
+          "API 调用请携带 <code>Authorization: Bearer &lt;口令&gt;</code>。</p>").encode()
+    h.send_response(401)
+    h.send_header("Content-Type","text/html; charset=utf-8")
+    h.send_header("Content-Length",str(len(body)))
+    h.send_header("Cache-Control","no-store")
+    h.end_headers()
+    if h.command!="HEAD": h.wfile.write(body)      # HEAD 不携带响应体（协议要求）
+
+def _auth_tok_ok(tok):
+    return AUTH_ENABLED and bool(tok) and secrets.compare_digest(tok.encode("utf-8"), AUTH_TOKEN.encode("utf-8"))
+
+def _auth_gate(h):
+    """True=放行；False=已应答（401，或首次 ?token= 种 Cookie 后的 302）。"""
+    if not AUTH_ENABLED: return True
+    path,_,qs=h.path.partition("?")
+    if path in _AUTH_EXEMPT: return True
+    tok=(urllib.parse.parse_qs(qs).get("token",[None])[0] or "").strip()
+    if tok:                                   # URL 显式带口令：GET 种 Cookie 后 302 去参；POST 验证后直接放行
+        if not _auth_tok_ok(tok):
+            _auth_401(h); return False
+        if h.command=="GET":
+            h.send_response(302)
+            h.send_header("Location",path)
+            h.send_header("Set-Cookie","%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"%(AUTH_COOKIE,AUTH_TOKEN))
+            h.send_header("Content-Length","0")
+            h.send_header("Cache-Control","no-store")
+            h.end_headers()
+            return False
+        return True
+    auth=h.headers.get("Authorization") or ""
+    if auth.startswith("Bearer ") and _auth_tok_ok(auth[7:].strip()): return True
+    m=re.search(r"(?:^|;\s*)"+AUTH_COOKIE+r"=([A-Za-z0-9_\-%-]+)",h.headers.get("Cookie") or "")   # 口令字符集含 '-'（token_urlsafe）
+    if m and _auth_tok_ok(m.group(1)): return True
+    _auth_401(h); return False
+
 class H(editor.EditorRoutes, BaseHTTPRequestHandler):
     def _editor_route(self):
         if self.path.startswith("/editor/"):
@@ -2283,6 +2343,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
         return False
 
     def do_HEAD(self):
+        if not _auth_gate(self): return
         if self._editor_route():
             return self.editor_head()
         self.send_error(404)
@@ -2370,6 +2431,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             _resolve_ctx(); self._RESOLVED[0]=pid
 
     def do_GET(self):
+        if not _auth_gate(self): return
         with CTX_LOCK:
             if self._switch_blocked(): return
             self._pin()
@@ -2378,6 +2440,8 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             return self._handle_GET()
     def _handle_GET(self):
         u=self.path.split("?")[0]
+        if u=="/healthz":       # 探针豁免接口：容器健康检查用，不携带口令
+            return self._j({"ok":True})
         if u=="/api/model_settings":
             self._j(models.public()); return
         if u in _ROUTE:
@@ -2766,6 +2830,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 except Exception: pass
         self._j({"ok":True,"path":str(fp),"size_mb":round(fp.stat().st_size/1048576,1),"selected":bool(pick_key)})
     def do_POST(self):
+        if not _auth_gate(self): return
         with CTX_LOCK:            # 261214 整请求持锁：防两标签页并发时上下文被中途劫持
             if self._switch_blocked(): return
             self._pin()
@@ -3763,5 +3828,11 @@ if __name__=="__main__":
     port=int(sys.argv[1]) if len(sys.argv)>1 else 8800
     print("创作台: http://localhost:%d"%port)
     editor.initialize()
+    tok=_auth_init()
     host="0.0.0.0" if os.getenv("FILM_NARRATOR_CONTAINER")=="1" else "127.0.0.1"
+    if AUTH_ENABLED:
+        _src="FILM_NARRATOR_TOKEN 环境变量" if (os.getenv("FILM_NARRATOR_TOKEN") or "").strip() else "容器模式自动生成"
+        print("访问鉴权已启用（口令来源：%s）"%_src)
+        print("  浏览器请打开一次： http://localhost:%d/?token=%s  （打开后浏览器记住口令）"%(port,tok))
+        print("  API 调用请携带：   Authorization: Bearer <口令>；/healthz 豁免。")
     ThreadingHTTPServer((host,port),H).serve_forever()

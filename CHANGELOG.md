@@ -5,6 +5,7 @@
 
 ## [Unreleased]
 ### Added
+- 容器/远程部署访问鉴权：`FILM_NARRATOR_CONTAINER=1` 或显式 `FILM_NARRATOR_TOKEN` 时启用访问口令（地址栏一次性地址种 Cookie / `Authorization` Bearer 头均可），`/healthz` 探针豁免（Docker 健康检查与 CI 经探针或 `Authorization` 头访问）；本地 127.0.0.1 模式行为不变；
 - 项目页拖拽排序：默认「自定义顺序」档，像手机挪 app 图标一样拖动卡片，顺序持久化到 `projects/index.json`；
   支持键盘 `Alt+←/→` 调整，触屏长按 200ms 进入拖拽。
 

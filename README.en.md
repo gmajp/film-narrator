@@ -2,7 +2,7 @@
 
 [中文](README.md) · [English](README.en.md)
 
-[![CI](https://github.com/minnichfazzio-creator/film-narrator/actions/workflows/ci.yml/badge.svg)](https://github.com/minnichfazzio-creator/film-narrator/actions/workflows/ci.yml)
+[![CI](https://github.com/gmajp/film-narrator/actions/workflows/ci.yml/badge.svg)](https://github.com/gmajp/film-narrator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 film-narrator turns a film into an editable scene-by-scene script, drafts a voiceover and matches each line to footage from the film.
@@ -40,7 +40,7 @@ Supported platforms include Windows, macOS and Linux. We recommend Python 3.11. 
 **macOS / Linux**
 
 ```bash
-git clone https://github.com/minnichfazzio-creator/film-narrator.git
+git clone https://github.com/gmajp/film-narrator.git
 cd film-narrator
 python3 -m venv .venv
 source .venv/bin/activate
@@ -51,7 +51,7 @@ python -m playwright install chromium
 **Windows PowerShell**
 
 ```powershell
-git clone https://github.com/minnichfazzio-creator/film-narrator.git
+git clone https://github.com/gmajp/film-narrator.git
 Set-Location film-narrator
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[pipeline]"
@@ -97,6 +97,10 @@ film-narrator studio
 ```powershell
 .\.venv\Scripts\film-narrator.exe studio
 ```
+
+### Secure deployment (container / remote)
+
+By default the studio listens on `127.0.0.1` (local machine only). When deployed as a container or remotely (env `FILM_NARRATOR_CONTAINER=1`, listening on `0.0.0.0`), **access authentication is enabled automatically**: the startup log prints a one-time URL carrying an access token (passed via the `token` query parameter); opening it once makes the browser remember it via a cookie. API calls should carry the `Authorization: Bearer <token>` header. You can also set an explicit token via the `FILM_NARRATOR_TOKEN` env var. `/healthz` is exempt for probes. **Never map an unauthenticated port straight to the public internet.**
 
 ## License
 
