@@ -32,7 +32,7 @@
       python3 probe_moderation.py --run ../../../projects/p006/产物/剧本/run_web_261211_221522 \
               --scene-ids W06,W07 --dry-run          # 零网络看计划
       python3 probe_moderation.py --run <run目录> --scene-ids W06,W07
-      # 照常点"生成剧本"：只补缺窗，single_pass_plot.py 自动读 raw_plot/blocked.json 剔帧
+      # 照常点"生成剧本"：只补缺窗，generate_plot.py 自动读 raw_plot/blocked.json 剔帧
       # 该窗仍 400 → 再跑一次本脚本（不加 --resume）更新 blocked 后重跑；镜组全过＝图侧已穷尽
 """
 import argparse, base64, json, os, random, sys, time
@@ -552,7 +552,7 @@ def main():
     else:
         L.append("（无命中帧）")
     L += ["\n## 下一步",
-          "1. 照常点『生成剧本』：断点续跑只补跑缺窗；`single_pass_plot.py` 自动读同目录 blocked.json 剔帧（窗内留空洞，不重切窗、不影响别的窗；"
+          "1. 照常点『生成剧本』：断点续跑只补跑缺窗；`generate_plot.py` 自动读同目录 blocked.json 剔帧（窗内留空洞，不重切窗、不影响别的窗；"
           "被剔帧会在 logs/<窗>.log 里逐帧报告）。",
           "1b. 重跑后该窗**仍 400** → 视为『图侧已穷尽』，不再删帧：残余失败点是组合/批大小或审核非确定，"
           "转人工（原样重发一次排除限流 → 拆窗 → 提工单加白名单 / 换后端）。",

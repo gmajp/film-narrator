@@ -24,7 +24,7 @@
 cd 剧本生成/窗口工具
 python3 probe_moderation.py --run ../../../projects/<id>/产物/剧本/run_<tag> --scene-ids W06,W07 --dry-run   # 零网络看计划
 python3 probe_moderation.py --run ... --scene-ids W06,W07   # 镜级粗筛→命中镜逐帧，落 raw_plot/blocked.json
-# 然后照常点『生成剧本』：只补缺窗；single_pass_plot.py 自动读 raw_plot/blocked.json 剔帧（--blocked-frames / SP_BLOCKED_FRAMES 可显式指定）
+# 然后照常点『生成剧本』：只补缺窗；generate_plot.py 自动读 raw_plot/blocked.json 剔帧（--blocked-frames / SP_BLOCKED_FRAMES 可显式指定）
 ```
 
 ### 标识与人工标记（261212 加）
@@ -83,7 +83,7 @@ python3 probe_moderation.py --run ... --scene-ids W06,W07   # 镜级粗筛→命
 
 ## 用法
 日常入口＝创作台（自动切窗→分波并行→合并→写回）。命令行单窗：
-`zsh -c 'export QWEN_API_KEY=... && python3 single_pass_plot.py --scene-ids W07 --output-dir ../../projects/<项目id>/产物/剧本/run_manual'`
+`zsh -c 'export QWEN_API_KEY=... && python3 generate_plot.py --scene-ids W07 --output-dir ../../projects/<项目id>/产物/剧本/run_manual'`
 （run/并行 shell 入口与 replay 已归档，不在仓库内。）
 
 ## 成本注意（261206）

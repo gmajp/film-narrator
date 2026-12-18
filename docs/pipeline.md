@@ -37,7 +37,7 @@ storyboard/scripts · sourcecheck/scripts · synthesis/{脚本,剪辑工作台,�
    源片 .mp4 ──②a角色表──→ 产物/角色表/role_table_*.md ────────────────────────┤
                                                                             ▼
        ②b 剧本（每窗：帧+音频+带编号字幕清单 → 模型纯感知+末尾 subs 报号 → 程序发秒）
-            window_segments.json → single_pass_plot.py → combine_plots.py
+            window_segments.json → generate_plot.py → combine_plots.py
             → 产物/剧本/run_*/raw_plot/combined/studio_view.json（①创作台直读）+ _marked.txt + 序号待审.txt
                                                                             ▼
        ② 解说稿（generate.py：剧本 → 口播稿） → 产物/解说稿/studio_*/解说稿_<片>.md
@@ -56,17 +56,17 @@ storyboard/scripts · sourcecheck/scripts · synthesis/{脚本,剪辑工作台,�
 
 **②b 剧本生成**（`scriptgen/窗口工具/` + `scriptgen/管线/`）：
 - **切窗**：`窗口工具/make_windows.py --kf <keyframes_edited.json> --transcript <台词本> --out <run>/window_segments.json`（默认 120–170 帧/窗、≤40 镜、gap 20s；`--exclude blocked.json` 剔违规帧不重切窗）。
-- **单趟生成**：`管线/single_pass_plot.py`，子进程解释器由 `FILM_NARRATOR_PYTHON`/`SCRIPT_PY` 指定，模型 `qwen3.8-omni-flash`，`--dialogue-mode` 有字幕走 `subcopy`（模型分桶）、无字幕走 `copy`＋`plot_prompt_听写版.md`；`--max-output-tokens 32000 --thinking-budget 8192`。
+- **单趟生成**：`管线/generate_plot.py`，子进程解释器由 `FILM_NARRATOR_PYTHON`/`SCRIPT_PY` 指定，模型 `qwen3.8-omni-flash`，`--dialogue-mode` 有字幕走 `subcopy`（模型分桶）、无字幕走 `copy`＋`plot_prompt_听写版.md`；`--max-output-tokens 32000 --thinking-budget 8192`。
 - **模型分桶**（默认开，`--no-model-buckets` 退回程序分桶）：整窗一份带秒清单，模型对每条字幕四选一——台词→dialogue／画面文字→cards(仅供参考，不强制进正文)／乱码→noises／粘连→splits；`subtitle_manifest()` 编号、`absorb_subs_kind()` 守恒审计、`subtitle_lang_mode()` 自动判 mono/bilingual。
 - **报号发秒**：模型末尾回 `subs` 数组 → `absorb_subs_array()` **内容驱动对齐**（261213 改：按文字匹配游标绑号，不再纯位置 `zip`，位置只作兜底）→ `attach_sub_times()` 查字幕秒表写 `t_src=sub`；同号多行均分、无号才内插 `interp`。**VAD 吸附默认关闭**（`no_vad=True`；`--vad` 显式开回，实测吸附效果差）。
 - **硬门槛/取证**：`status≠completed` 或未闭合 → 不入库，落 `responses/<窗>.partial.txt`；所有失败写 `responses/<窗>.diag.json` 并追加 `responses/failures.jsonl`。
 - **合并**：`管线/combine_plots.py <run>/raw_plot --scenes <run>/window_segments.json` → `combined/{raw_plot_combined.txt,_marked.txt,_combined.json, studio_view.json, 序号待审.txt}`；`studio_view.json` 供 `:8800` 创作台结构化直读。
-- **零成本重算**：`single_pass_plot.py … --reprocess` 复用 `responses/*.json` 的已存正文、只重跑后处理（报号对齐/发秒），**不调模型、不计费**；改了后处理逻辑想刷新旧 run 的时间戳/分桶用它。
+- **零成本重算**：`generate_plot.py … --reprocess` 复用 `responses/*.json` 的已存正文、只重跑后处理（报号对齐/发秒），**不调模型、不计费**；改了后处理逻辑想刷新旧 run 的时间戳/分桶用它。
 - **红线**：并行禁 `--prev-from`；图片禁硬链接；并发 ≤6；行内 sub/自检义务已证伪勿复活（见 `管线/README.md`）。
 
-**输入侧内容风控**（`scriptgen/窗口工具/probe_moderation.py`，手动 CLI）：对判为 `B_input_block` 的窗，**按 shot 分组粗筛 → 命中镜逐帧下钻**（只发帧、默认不开思考），三态防误删，产 `blocked.json` + `blocked_frames.md` 并同步分镜墙；`--rounds 1`、`--verify` 默认关、`--max-drop-ratio 0.5`、`--resume`、`--dry-run`。名单落 **片级 `frame_blocklist.json`**（probe/人工标记），`single_pass_plot` 拼窗时据此**只剔帧、留空洞、不重切窗**；分镜墙帧角标「违规/人工判定违规」、镜徽标、`/api/fenjing_block`。
+**输入侧内容风控**（`scriptgen/窗口工具/probe_moderation.py`，手动 CLI）：对判为 `B_input_block` 的窗，**按 shot 分组粗筛 → 命中镜逐帧下钻**（只发帧、默认不开思考），三态防误删，产 `blocked.json` + `blocked_frames.md` 并同步分镜墙；`--rounds 1`、`--verify` 默认关、`--max-drop-ratio 0.5`、`--resume`、`--dry-run`。名单落 **片级 `frame_blocklist.json`**（probe/人工标记），`generate_plot` 拼窗时据此**只剔帧、留空洞、不重切窗**；分镜墙帧角标「违规/人工判定违规」、镜徽标、`/api/fenjing_block`。
 
-**输出侧风控分类**（`single_pass_plot.classify_failure()`，报文相同≠同类）：
+**输出侧风控分类**（`generate_plot.classify_failure()`，报文相同≠同类）：
 | 类 | 判据 | 处置 |
 |---|---|---|
 | `B_input_block` | 报文含 Input image/text data… | probe 定位违规帧 → 删帧重跑 |
@@ -122,7 +122,7 @@ storyboard/scripts · sourcecheck/scripts · synthesis/{脚本,剪辑工作台,�
 **主力＝web**：`film-narrator studio` → http://localhost:8800
 （选项目→材料上传→①生成剧本[自动切窗+并行全片+合并+写回]→审校→②解说稿→③视频合成）。
 剪辑台随创作台自动拉起，无需单独启动；常驻方式自选（launchd/systemd/前台进程均可），
-重启服务只需重跑该命令。改 `studio_server.py` 需重启服务，改 `single_pass_plot.py` 不需重启（子进程每次新起）。
+重启服务只需重跑该命令。改 `studio_server.py` 需重启服务，改 `generate_plot.py` 不需重启（子进程每次新起）。
 
 **CLI 备用（关键旗标）**：
 ```bash
@@ -131,12 +131,12 @@ RUN=projects/<id>/产物/剧本/run_<ts>; KF=projects/<id>/素材/分镜/<片>/k
 SRT=projects/<id>/素材/字幕/<片>_OCR.srt
 
 # 生成某窗（有字幕=subcopy，模型分桶+报号发秒默认开，VAD 默认关）
-$PY src/film_narrator/scriptgen/管线/single_pass_plot.py --scenes $RUN/window_segments.json --keyframes $KF \
+$PY src/film_narrator/scriptgen/管线/generate_plot.py --scenes $RUN/window_segments.json --keyframes $KF \
     --ocr-srt $SRT --dialogue-mode subcopy --role-reference <role_table.md> \
     --scene-ids W02,W03 --model qwen3.8-omni-flash --output-dir $RUN/raw_plot   # 需 QWEN_API_KEY
 
 # 零成本重算已存窗的后处理（报号对齐/发秒；不花额度）
-$PY src/film_narrator/scriptgen/管线/single_pass_plot.py --scenes $RUN/window_segments.json --keyframes $KF \
+$PY src/film_narrator/scriptgen/管线/generate_plot.py --scenes $RUN/window_segments.json --keyframes $KF \
     --ocr-srt $SRT --dialogue-mode subcopy --scene-ids W02,W03,W05,W06 --reprocess --output-dir $RUN/raw_plot
 
 # 合并 → studio_view.json

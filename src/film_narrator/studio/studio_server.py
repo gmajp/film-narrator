@@ -571,7 +571,7 @@ def _fj_pick(od):
 
 # ── 剧本生成（通道 v20）：材料齐后点「生成剧本」→ 自动切窗 + 并行全片 + 合并 + 写回① ──
 SCRIPT_DIR=ROOT/"src/film_narrator/scriptgen/管线"
-SP_SCRIPT=SCRIPT_DIR/"single_pass_plot.py"
+SP_SCRIPT=SCRIPT_DIR/"generate_plot.py"
 COMBINE=SCRIPT_DIR/"combine_plots.py"
 PROMPT_MAIN=SCRIPT_DIR/"提示词/plot_prompt.md"
 PROMPT_LISTEN=SCRIPT_DIR/"提示词/plot_prompt_听写版.md"   # 无字幕片：台词逐句听写＋自报时间戳（261210 实装）

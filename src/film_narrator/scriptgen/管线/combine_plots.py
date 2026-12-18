@@ -8,7 +8,7 @@ from pathlib import Path
 import importlib.util as iu
 
 HERE = Path(__file__).resolve().parent
-spec = iu.spec_from_file_location("core", str(HERE / "single_pass_plot.py"))
+spec = iu.spec_from_file_location("core", str(HERE / "generate_plot.py"))
 core = iu.module_from_spec(spec); spec.loader.exec_module(core)
 
 ap = argparse.ArgumentParser()
