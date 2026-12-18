@@ -234,7 +234,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   <div class=dd id=ddType><button class=ddbtn onclick="ddToggle(event,'ddType')">类型</button><div class=ddmenu></div></div>
   <input id=q placeholder="搜索台词 / 画面 / 角色…" oninput="draw();snapUI()">
   <label class=follow><input type=checkbox id=follow checked style="width:auto" onchange=snapUI()>跟随</label><span class=spacer></span><button class=undobtn onclick=undoEd() aria-label="撤回" title="撤回上一步修改"><svg class=ic aria-hidden=true><use href="#i-undo"></use></svg><span class=lbl> 撤回</span></button><input type=file id=impf accept=".txt,.md,text/plain" hidden>
-   <button class=undobtn onclick=importScript() title="导入剧本txt（本工作台导出的格式），作为①内容理解数据源；行号已变，原有修改会自动备份清空"><svg class=ic aria-hidden=true><use href="#i-upload"></use></svg><span class=lbl> 导入</span></button><button class=undobtn onclick=exportScript() title="导出干净版剧本txt（无时间标记），可用于任何AI工具"><svg class=ic aria-hidden=true><use href="#i-download"></use></svg><span class=lbl> 导出</span></button></div>
+   <button class=undobtn onclick=importScript() title="导入剧本txt（本工作台导出的格式），作为①内容理解数据源；行号已变，原有修改会自动备份清空"><svg class=ic aria-hidden=true><use href="#i-upload"></use></svg><span class=lbl> 导入</span></button><button class=undobtn onclick=exportScript() title="导出剧本txt（带时间标记，可重新导入本工作台）"><svg class=ic aria-hidden=true><use href="#i-download"></use></svg><span class=lbl> 导出</span></button></div>
  <div id=list></div>
 </div></div>
 <div id=toast role=status aria-live=polite></div>
@@ -626,8 +626,8 @@ async function importScript(){const f=$("impf");if(!f)return;
 async function exportScript(){
  const r=await api("/api/export",{});
  if(!r.ok){toast("导出失败");return;}
- location.href="/api/download?path="+encodeURIComponent(r.txt)+"&clean=1";
- toast("已导出并存盘："+r.clean.split("/").pop());}
+ location.href="/api/download?path="+encodeURIComponent(r.txt);
+ toast("已导出并存盘："+r.txt.split("/").pop());}
 function goStep3(){_pst.nav("/step3");}
 async function undoEd(){const r=await api("/api/undo",{});
  if(r.ok){loadEdit();toast("已撤回");}else toast("没有可撤回的操作");}
