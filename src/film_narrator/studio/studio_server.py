@@ -4,7 +4,7 @@
    数据源：config/影片.json → script_marked；编辑修订写 state/edits.json（覆盖层，不动原文件）
    编辑覆盖层：state/edits.json（改完直接可用，无审校闸门）
    启动：python3 studio_server.py 8800 → http://localhost:8800"""
-import json,re,os,secrets,sys,time,random,mimetypes,urllib.parse,urllib.request,threading,subprocess,signal
+import json,re,os,secrets,socketserver,sys,time,random,mimetypes,urllib.parse,urllib.request,threading,subprocess,signal
 import contextvars
 _PID_CV=contextvars.ContextVar('pid', default=None)   # 请求/任务级项目上下文，取代环境全局 current
 def _spawn(pid, target, *a, **k):
@@ -3824,6 +3824,16 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 savej(EDITS,HIST.pop()); self._j({"ok":True,"left":len(HIST)})
             else: self._j({"ok":False})
         else: self._j({"err":"404"},404)
+class _Server(ThreadingHTTPServer):
+    """HTTPServer.server_bind 会对监听地址做 getfqdn 反查；部分 macOS 网络下对
+       0.0.0.0 的反查需等待 DNS 超时（可达 30s+），导致容器模式启动期间端口无法连接。
+       跳过反查，直接填 server_name/server_port。"""
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
+
 if __name__=="__main__":
     port=int(sys.argv[1]) if len(sys.argv)>1 else 8800
     print("创作台: http://localhost:%d"%port)
@@ -3835,4 +3845,4 @@ if __name__=="__main__":
         print("访问鉴权已启用（口令来源：%s）"%_src)
         print("  浏览器请打开一次： http://localhost:%d/?token=%s  （打开后浏览器记住口令）"%(port,tok))
         print("  API 调用请携带：   Authorization: Bearer <口令>；/healthz 豁免。")
-    ThreadingHTTPServer((host,port),H).serve_forever()
+    _Server((host,port),H).serve_forever()
