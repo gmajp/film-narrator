@@ -7,7 +7,7 @@
 
 ## 报告漏洞
 请**不要**开公开 Issue。通过 GitHub 私有安全通告报告：
-https://github.com/minnichfazzio-creator/film-narrator/security/advisories/new
+https://github.com/gmajp/film-narrator/security/advisories/new
 
 我们会在 72 小时内确认。
 

@@ -1,5 +1,5 @@
 site_name: film-narrator
-repo_url: https://github.com/minnichfazzio-creator/film-narrator
+repo_url: https://github.com/gmajp/film-narrator
 theme:
   name: readthedocs
 nav:
