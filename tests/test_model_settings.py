@@ -1,5 +1,6 @@
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -29,9 +30,66 @@ def test_local_storage(profile):
     assert settings.read("cast")["model"] == "custom"
 
 
+def test_mimo_plot_profile():
+    p = {
+        "model": settings.MIMO_MODEL,
+        "base": "https://api.xiaomimimo.com/v1",
+        "thinking": "default",
+        "frames": 170,
+        "units": 100,
+        "output": 32000,
+        "concurrency": 6,
+        "budget": 8192,
+    }
+    args = settings.generation_args(p)
+    assert args[args.index("--model") + 1] == settings.MIMO_MODEL
+    assert settings.window_args(p)[0] == "--min-frames"
+
+
+def test_mimo_request_shapes_payload():
+    """单元加载脚本模块（stub 掉 requests），验证 MiMo 请求整形是纯函数。"""
+    import importlib.util
+    import sys
+    import types
+
+    sys.modules.setdefault("requests", types.ModuleType("requests"))
+    path = Path(__file__).resolve().parents[1] / (
+        "src/film_narrator/scriptgen/pipeline/generate_plot.py"
+    )
+    spec = importlib.util.spec_from_file_location("generate_plot_under_test", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    content = [
+        {"type": "text", "text": "F1 t=1.2"},
+        {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAA"},
+         "max_pixels": 128000},
+        {"type": "input_audio", "input_audio": {"data": "data:audio/mp3;base64,BBB",
+         "format": "mp3"}},
+    ]
+    body = {"model": mod.MIMO_MODEL, "messages": [{"role": "user", "content": content}],
+            "max_tokens": 32000, "temperature": 0, "stream": True,
+            "stream_options": {"include_usage": True}}
+    headers, shaped = mod.mimo_request("sk-mimo", body, content)
+
+    assert headers == {"api-key": "sk-mimo", "Content-Type": "application/json"}
+    assert "max_tokens" not in shaped and shaped["max_completion_tokens"] == 32000
+    assert "temperature" not in shaped and "stream_options" not in shaped
+    assert shaped["stream"] is True
+    assert body["messages"][0] is not shaped["messages"][0]
+    assert body["messages"][0]["content"] is content  # 原对象不被改写
+    parts = shaped["messages"][-1]["content"]
+    assert parts[0] == {"type": "text", "text": "F1 t=1.2"}
+    assert parts[1] == {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAA"}}
+    assert parts[2] == {"type": "input_audio", "input_audio": {"data": "data:audio/mp3;base64,BBB"}}
+
+
 @pytest.mark.parametrize(
     "bad",
     [
+        {"model": settings.MIMO_MODEL, "base": "https://dashscope.aliyuncs.com/compatible-mode/v1"},
+        {"model": settings.MIMO_MODEL, "thinking": "budget"},
+        {"model": settings.MIMO_MODEL, "thinking": "high"},
         {"model": "other-model"},
         {"frames": 0},
         {"units": -1},

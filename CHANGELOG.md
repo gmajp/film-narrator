@@ -7,6 +7,8 @@
 ### Added
 - 容器/远程部署访问鉴权：`FILM_NARRATOR_CONTAINER=1` 或显式 `FILM_NARRATOR_TOKEN` 时启用访问口令（地址栏一次性地址种 Cookie / `Authorization` Bearer 头均可），`/healthz` 探针豁免（Docker 健康检查与 CI 经探针或 `Authorization` 头访问）；本地 127.0.0.1 模式行为不变；
 - 修复容器模式在 macOS 上因监听地址反查缓慢导致的启动超时；鉴权集成测试改用空闲端口重试启动。
+- 剧情理解新增小米 MiMo `mimo-v2.6-flash` 可选模型（在 ① 内容理解 → 模型设置 中选择并填写 MiMo 开放平台密钥，
+  思考模式支持开启/关闭），默认仍为 `qwen3.8-omni-flash`；
 - 项目页拖拽排序：默认「自定义顺序」档，像手机挪 app 图标一样拖动卡片，顺序持久化到 `projects/index.json`；
   支持键盘 `Alt+←/→` 调整，触屏长按 200ms 进入拖拽。
 

@@ -80,7 +80,7 @@ if (!(Test-Path "$HOME/.film-narrator/secrets.env")) {
 notepad "$HOME/.film-narrator/secrets.env"
 ```
 
-Set `DASHSCOPE_API_KEY` and `TAVILY_API_KEY` in `~/.film-narrator/secrets.env`. Scene analysis currently requires `qwen3.8-omni-flash`. See the [configuration guide](docs/providers.md) for API keys and model access.
+Set `DASHSCOPE_API_KEY` and `TAVILY_API_KEY` in `~/.film-narrator/secrets.env`. Scene analysis defaults to `qwen3.8-omni-flash` and can also use `mimo-v2.6-flash` from the Xiaomi MiMo platform. See the [configuration guide](docs/providers.md) for API keys and model access.
 
 By default, the app sends keyframes, audio clips and text to online services. Usage charges may apply.
 

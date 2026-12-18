@@ -5,7 +5,9 @@
 [![CI](https://github.com/gmajp/film-narrator/actions/workflows/ci.yml/badge.svg)](https://github.com/gmajp/film-narrator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-film-narrator 把一部电影端到端做成带配音、字幕的解说成片。
+film-narrator 能将一部电影整理成可编辑的分场剧本，生成解说稿，并为每句解说匹配原片镜头。
+
+你可以对照原片核对剧情和台词，改写或导入自己的解说稿，在时间轴上调整配音与画面的节奏，最后导出带字幕的解说视频。
 
 ## 界面预览
 
@@ -78,8 +80,9 @@ if (!(Test-Path "$HOME/.film-narrator/secrets.env")) {
 notepad "$HOME/.film-narrator/secrets.env"
 ```
 
-在 `~/.film-narrator/secrets.env` 中填写 `DASHSCOPE_API_KEY` 和 `TAVILY_API_KEY`。剧情理解目前仅支持 `qwen3.8-omni-flash`，密钥申请与模型权限详见[配置指南](docs/providers.md)。
+在 `~/.film-narrator/secrets.env` 中填写 `DASHSCOPE_API_KEY` 和 `TAVILY_API_KEY`。剧情理解默认使用 `qwen3.8-omni-flash`，也可改用小米 MiMo 开放平台的 `mimo-v2.6-flash`，密钥申请与模型权限详见[配置指南](docs/providers.md)。
 
+默认配置会将关键帧、原声片段和文本发送至在线服务，调用可能产生费用。
 
 ### 3. 启动
 

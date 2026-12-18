@@ -863,8 +863,8 @@ def start_script(fresh=False,listen=False,force=False,regen_ok=False):
         except Exception: return ""
     sig={"video":vp,"kfidx":kfidx.name,"srt":_fp1(sp),"role":_fp1(rp)}
     profile=_plot_profile()
-    if profile["model"] != models.PLOT_MODEL:
-        return {"err":"剧情理解仅支持 qwen3.8-omni-flash，请在模型设置中恢复默认配置"}
+    if profile["model"] not in (models.PLOT_MODEL, models.MIMO_MODEL):
+        return {"err":"未识别的剧情理解模型，请在模型设置中恢复默认配置"}
     if not profile["key"]: return {"err":"请先配置剧情理解 API Key"}
     sig["profile"]=models.fingerprint(profile)
     if fresh:   # 全新重跑：该视频所有运行目录归档为 作廢重跑_*（不删除，可回滚）
@@ -894,7 +894,7 @@ def start_script(fresh=False,listen=False,force=False,regen_ok=False):
                 if j.get("video")!=vp or j.get("kfidx")!=sig["kfidx"] or j.get("srt")!=sig["srt"]: continue
                 if j.get("profile") != sig["profile"]:
                     # Legacy window files predate profile fingerprints.
-                    if j.get("profile") or profile["custom"] or profile["model"]!="qwen3.8-omni-flash" or profile["base"]!="https://dashscope.aliyuncs.com/compatible-mode/v1": continue
+                    if j.get("profile") or profile["custom"] or profile["model"]!=models.PLOT_MODEL or profile["base"]!="https://dashscope.aliyuncs.com/compatible-mode/v1": continue
                 try: np=len(list((q/"raw_plot"/"parsed").glob("*.json")))
                 except Exception: np=0
                 if np>0: cands.append((np,q,j.get("tag") or re.sub(r"^run_(三层票v20_)?web_","",q.name),j.get("role","")))

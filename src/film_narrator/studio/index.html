@@ -715,6 +715,7 @@ warmMedia();
 </div>
 <p id="modelHint"></p>
 <fieldset id="customFields" style="border:0;margin:0;padding:0;min-width:0" hidden>
+<label id="plotChoice">剧情模型<select name="plotModel"><option>qwen3.8-omni-flash</option><option>mimo-v2.6-flash</option></select></label>
 <label>模型 ID<input name="model" required></label>
 <label>Base URL<input name="base" type="url" placeholder="https://api.example.com/v1" required></label>
 <label>API Key<input name="key" type="password" autocomplete="new-password"></label>
@@ -741,19 +742,28 @@ warmMedia();
  function update(){
    const plot=f.task.value==="plot", custom=f.mode.value==="custom";
    f.model.readOnly=plot;
-   if(plot) f.model.value="qwen3.8-omni-flash";
+   f.model.parentElement.hidden=plot;
+   byId("plotChoice").hidden=!plot;
+   if(plot) f.model.value=f.plotModel.value;
+   const mimo=plot && f.model.value==="mimo-v2.6-flash";
+   for(const opt of f.thinking.options) opt.disabled=mimo && !["default","off"].includes(opt.value);
+   f.thinking.options[0].textContent=mimo?"开启思考":"模型默认";
+   if(mimo && f.thinking.selectedOptions[0].disabled) f.thinking.value="default";
+   byId("plotOptions").querySelector("p").hidden=mimo;
    byId("customFields").hidden=byId("customFields").disabled=!custom;
    byId("plotOptions").hidden=!plot;
    f.budget.disabled=f.budget.parentElement.hidden=f.thinking.value!=="budget";
    byId("modelHint").textContent=custom?
-     "使用兼容 Chat Completions 的接口。"+(plot?"剧情理解仅支持 qwen3.8-omni-flash，可调整接口和高级参数。":"请使用支持该任务的模型。"):
+     "使用兼容 Chat Completions 的接口。"+(plot?"请选择模型并填写对应的 API Key。":"请使用支持该任务的模型。"):
      (saved[f.task.value].model?"保存将移除该任务的自定义配置及密钥。":"")+
-     (plot?"仅支持 qwen3.8-omni-flash，思考预算 8192，最大输出 32000。已有本机配置优先。":"沿用原有模型和密钥配置。");
+     (plot?"默认使用 qwen3.8-omni-flash（思考预算 8192，最大输出 32000），也可切换 mimo-v2.6-flash 并填写对应密钥。已有本机配置优先。":"沿用原有模型和密钥配置。");
  }
  function showTask(){
    const item=saved[f.task.value];
    f.mode.value=item.model?"custom":"preset";
    for(const [k,v] of Object.entries({model:"",base:"",key:"",frames:170,units:100,output:32000,concurrency:6,thinking:"default",budget:8192,...item})) f[k].value=v;
+   f.plotModel.value=item.model||"qwen3.8-omni-flash";
+   if(item.base) f.base.dataset.touched="1"; else delete f.base.dataset.touched;
    f.key.placeholder=item.model?"已保存，地址不变时留空沿用":"填写当前服务的密钥";
    byId("plotOptions").open=false;
    error.textContent="";update();
@@ -762,6 +772,15 @@ warmMedia();
    try{saved=await (await fetch(endpoint)).json();showTask();dialog.showModal()}
    catch{toast("无法读取模型配置，请检查创作台服务")}
  };
+ f.plotModel.onchange=()=>{
+   f.key.value="";
+   if(!f.base.dataset.touched) f.base.value=f.plotModel.value==="mimo-v2.6-flash"?"https://api.xiaomimimo.com/v1":"https://dashscope.aliyuncs.com/compatible-mode/v1";
+   f.key.placeholder="填写对应模型的密钥";
+   f.thinking.value=f.plotModel.value==="qwen3.8-omni-flash"?"budget":"default";
+   update();
+ };
+ if(new URLSearchParams(location.search).get("settings")==="plot") byId("modelOpen").click();
+ f.base.oninput=()=>{f.base.dataset.touched="1"};
  f.task.onchange=showTask;f.mode.onchange=f.thinking.onchange=update;
  byId("modelCancel").onclick=()=>dialog.close();
  dialog.onclose=()=>{f.key.value=""};
