@@ -82,8 +82,11 @@ def _start(tmp_path: Path, log_path: Path, **extra_env) -> subprocess.Popen:
             if _listen(port):
                 return proc
             time.sleep(0.25)
-        proc.kill(); proc.wait(timeout=10)
-    detail = "\n".join("port %d:\n%s" % (port, lp.read_text(errors="replace")) for port, _p, lp in attempts)
+        proc.kill()
+        proc.wait(timeout=10)
+    detail = "\n".join(
+        f"port {port}:\n{lp.read_text(errors='replace')}" for port, _p, lp in attempts
+    )
     raise AssertionError("创作台未能在预期时间内启动（已换端口重试 3 次）：\n" + detail)
 
 
