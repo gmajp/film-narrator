@@ -1580,7 +1580,7 @@ def do_export():
     fp=outdir/("studio_定稿_%s_%s.txt"%(safe,tag)); jfp=fp.with_suffix(".json")
     SRC=_src_lines()
     txt=render_export(d,SRC)+"\n"
-    _exp_tail(d,fp,jfp,outdir,tag,txt)
+    return _exp_tail(d,fp,jfp,outdir,tag,txt)
 def _src_lines():
     sm=PR.get("script_marked","")
     try:
