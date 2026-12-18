@@ -39,39 +39,56 @@ def _checkout(tmp_path: Path) -> None:
     )
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def _listen(port: int, timeout: float = 0.2) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout):
+            return True
+    except OSError:
+        return False
 
 
-def _start(tmp_path: Path, port: int, log_path: Path, **extra_env) -> subprocess.Popen:
-    env = dict(
-        os.environ,
-        HOME=str(tmp_path),
-        USERPROFILE=str(tmp_path),
-        PYTHONPATH=str(tmp_path / "src"),
-        PYTHONUNBUFFERED="1",       # 启动日志即时落盘，供「容器自生成口令」用例读取
-        VZB_PROJECT="",
-        FILM_NARRATOR_ROOT=str(tmp_path),
-    )
-    env.update(extra_env)
-    log = open(log_path, "w")
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "film_narrator.cli", "studio", "--port", str(port)],
-        cwd=tmp_path,
-        env=env,
-        stdout=log,
-        stderr=subprocess.STDOUT,
-    )
-    for _ in range(120):
-        assert proc.poll() is None, "创作台提前退出：\n" + log_path.read_text(errors="replace")
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+def _start(tmp_path: Path, log_path: Path, **extra_env) -> subprocess.Popen:
+    """Start the studio on a free port.
+
+    macOS runners hand out ports from the ephemeral range, which another
+    process can grab between probing and binding; retry with a fresh port.
+    """
+    attempts = []
+    for _ in range(3):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        env = dict(
+            os.environ,
+            HOME=str(tmp_path),
+            USERPROFILE=str(tmp_path),
+            PYTHONPATH=str(tmp_path / "src"),
+            PYTHONUNBUFFERED="1",       # 启动日志即时落盘，供「容器自生成口令」用例读取
+            VZB_PROJECT="",
+            FILM_NARRATOR_ROOT=str(tmp_path),
+        )
+        env.update(extra_env)
+        log = open(log_path, "w")
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "film_narrator.cli", "studio", "--port", str(port)],
+            cwd=tmp_path,
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+        attempts.append((port, proc, log_path))
+        for _ in range(120):
+            assert proc.poll() is None, "创作台提前退出：\n" + log_path.read_text(errors="replace")
+            if _listen(port):
                 return proc
-        except OSError:
             time.sleep(0.25)
-    raise AssertionError("创作台未能在预期时间内启动：\n" + log_path.read_text(errors="replace"))
+        proc.kill(); proc.wait(timeout=10)
+    detail = "\n".join("port %d:\n%s" % (port, lp.read_text(errors="replace")) for port, _p, lp in attempts)
+    raise AssertionError("创作台未能在预期时间内启动（已换端口重试 3 次）：\n" + detail)
+
+
+def port_of(proc) -> int:
+    return proc.args and int(proc.args[-1])
 
 
 def _req(port: int, path: str, headers=None):
@@ -88,10 +105,9 @@ def _req(port: int, path: str, headers=None):
 def test_local_mode_stays_open(tmp_path):
     """默认本地模式不启用鉴权：行为与旧版完全一致。"""
     _checkout(tmp_path)
-    port = _free_port()
-    proc = _start(tmp_path, port, tmp_path / "s.log")
+    proc = _start(tmp_path, tmp_path / "s.log")
     try:
-        status, set_cookie, _, _ = _req(port, "/")
+        status, set_cookie, _, _ = _req(port_of(proc), "/")
         assert status == 200
         assert set_cookie == ""
     finally:
@@ -101,22 +117,21 @@ def test_local_mode_stays_open(tmp_path):
 def test_token_mode(tmp_path):
     """显式口令：无/错 401；对 302 种 Cookie；Cookie/Bearer 放行；/healthz 豁免。"""
     _checkout(tmp_path)
-    port = _free_port()
-    proc = _start(tmp_path, port, tmp_path / "s.log", FILM_NARRATOR_TOKEN=TOKEN)
+    proc = _start(tmp_path, tmp_path / "s.log", FILM_NARRATOR_TOKEN=TOKEN)
     try:
-        status, *_ = _req(port, "/")
+        status, *_ = _req(port_of(proc), "/")
         assert status == 401
-        status, *_ = _req(port, f"/?{_QK}=wrong")
+        status, *_ = _req(port_of(proc), f"/?{_QK}=wrong")
         assert status == 401
-        status, set_cookie, location, _ = _req(port, f"/?{_QK}={TOKEN}")
+        status, set_cookie, location, _ = _req(port_of(proc), f"/?{_QK}={TOKEN}")
         assert status == 302 and location == "/"
         assert ("studio_auth=" + TOKEN) in set_cookie and "HttpOnly" in set_cookie
         cookie = "studio_auth=" + TOKEN
-        status, _, _, _ = _req(port, "/", headers={"Cookie": cookie})
+        status, _, _, _ = _req(port_of(proc), "/", headers={"Cookie": cookie})
         assert status == 200
-        status, _, _, _ = _req(port, "/", headers={"Authorization": "Bearer " + TOKEN})
+        status, _, _, _ = _req(port_of(proc), "/", headers={"Authorization": "Bearer " + TOKEN})
         assert status == 200
-        status, _, _, _ = _req(port, "/healthz")
+        status, _, _, _ = _req(port_of(proc), "/healthz")
         assert status == 200
     finally:
         proc.kill()
@@ -125,20 +140,19 @@ def test_token_mode(tmp_path):
 def test_container_autogenerates_token(tmp_path):
     """容器模式未显式给口令：自动生成并打印带口令的一次性打开地址。"""
     _checkout(tmp_path)
-    port = _free_port()
     log_path = tmp_path / "s.log"
-    proc = _start(tmp_path, port, log_path, FILM_NARRATOR_CONTAINER="1")
+    proc = _start(tmp_path, log_path, FILM_NARRATOR_CONTAINER="1")
     try:
         time.sleep(0.5)
         text = log_path.read_text(errors="replace")
         m = re.search(_QK + "=([A-Za-z0-9_\\-]+)", text)
         assert m, "启动日志未打印自动生成的口令：\n" + text
-        status, set_cookie, _, _ = _req(port, f"/?{_QK}={m.group(1)}")
+        status, set_cookie, _, _ = _req(port_of(proc), f"/?{_QK}={m.group(1)}")
         assert status == 302
-        status, *_ = _req(port, "/")
+        status, *_ = _req(port_of(proc), "/")
         assert status == 401
         cookie = set_cookie.split(";", 1)[0]          # 只取 name=value；自动生成的口令可能含 '-'
-        status, *_ = _req(port, "/", headers={"Cookie": cookie})
+        status, *_ = _req(port_of(proc), "/", headers={"Cookie": cookie})
         assert status == 200
     finally:
         proc.kill()
