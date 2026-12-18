@@ -2,7 +2,7 @@ FROM python:3.11-slim-bookworm
 ENV FILM_NARRATOR_CONTAINER=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk libatomic1 \
     && pip install --no-cache-dir -r requirements.txt \
     && python -m playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/*

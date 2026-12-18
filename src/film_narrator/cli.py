@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import runpy
 import sys
 from pathlib import Path
 
@@ -32,7 +33,13 @@ def main(argv=None) -> int:
         parser.error("端口范围为 1–65535")
     os.chdir(script.parent)
     os.environ.setdefault("PYTHONUTF8", "1")
-    os.execv(sys.executable, [sys.executable, str(script), str(args.port)])
+    if os.name == "nt":
+        # Windows execv replaces the process with a different PID.
+        sys.path.insert(0, str(script.parent))
+        sys.argv = [str(script), str(args.port)]
+        runpy.run_path(str(script), run_name="__main__")
+    else:
+        os.execv(sys.executable, [sys.executable, str(script), str(args.port)])
     return 0
 
 
