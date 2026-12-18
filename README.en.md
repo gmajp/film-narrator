@@ -1,75 +1,103 @@
-# 🎬 film-narrator
+# film-narrator
 
 [中文](README.md) · [English](README.en.md)
 
 [![CI](https://github.com/minnichfazzio-creator/film-narrator/actions/workflows/ci.yml/badge.svg)](https://github.com/minnichfazzio-creator/film-narrator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Turn one film into a narrated recap with voiceover and subtitles: **source check → shots/OCR → cast → multimodal script → narration → synthesis**. Runs fully local; secrets stay outside the repo.
+film-narrator turns a film into an editable scene-by-scene script, drafts a voiceover and matches each line to footage from the film.
 
-## 🎬 Preview
+Check plot details and dialogue against the original, revise the draft or import your own script, and adjust the timing of the voiceover and shots on the timeline. Export the finished recap with subtitles.
 
-**Library** · drag cards to reorder; the bars show progress per stage
-![library](docs/screenshots/projects.png)
+## Preview
 
-**Upload** · source preview, subtitle OCR, cast list and cast sheet
-![upload](docs/screenshots/upload.png)
+### Project library
 
-**① Understand** · scene-by-scene script; lines, shots and timecodes all editable
-![understand](docs/screenshots/studio.png)
+![Project library](docs/screenshots/projects.png)
 
-**② Narration** · generate the voiceover script; edit, check, import
-![narration](docs/screenshots/step2.png)
+### Source materials
 
-**③ Synthesis** · sentence-level timeline: voiceover → shot matching → render
-![synthesis](docs/screenshots/step3.png)
+![Media and subtitles](docs/screenshots/upload.png)
 
-## 🚀 Quick start
+### Scene analysis
 
-Bring your own model API keys (metered cost); see the table below.
+![Scene analysis](docs/screenshots/studio.png)
+
+### Narration
+
+![Narration](docs/screenshots/step2.png)
+
+### Video editing and export
+
+![Video editing and export](docs/screenshots/step3.png)
+
+## Quick start
+
+Supported platforms include Windows, macOS and Linux. We recommend Python 3.11. Install Git and FFmpeg and make sure `git`, `ffmpeg` and `ffprobe` are on your PATH.
+
+### 1. Install
+
+**macOS / Linux**
 
 ```bash
-# 1. Install
 git clone https://github.com/minnichfazzio-creator/film-narrator.git
-cd film-narrator && pip install -e ".[dev]"
-
-# 2. Secrets (outside the repo, never committed)
-mkdir -p ~/.codex && cp .env.example ~/.codex/secrets.env && chmod 600 ~/.codex/secrets.env
-#    edit ~/.codex/secrets.env with your API keys
-
-# 3. Run (one command; the editor starts with the studio)
-film-narrator studio     # → http://localhost:8800
+cd film-narrator
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[pipeline]"
+python -m playwright install chromium
 ```
 
-Open the studio in a browser and follow **upload → ① understand → ② narration → ③ synthesis** (`←` at the top-left goes back to the library).
+**Windows PowerShell**
 
-## 🤖 What you need
+```powershell
+git clone https://github.com/minnichfazzio-creator/film-narrator.git
+Set-Location film-narrator
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[pipeline]"
+.\.venv\Scripts\python.exe -m playwright install chromium
+```
 
-| Capability | Used for | Required |
-|---|---|---|
-| Multimodal model (frames + audio) | ① script, frame moderation | yes |
-| Text model | ② narration, ③ shot matching, cast sheet | yes |
-| Web search | cast sheet background research | optional |
-| Text-to-speech | ③ voiceover | optional, free `edge-tts` by default |
-| Subtitle extraction | ① timecoded dialogue | optional, a `.srt` works too |
+[Install OCR](docs/providers.md#字幕与-ocr) only to extract burned-in subtitles. You can import SRT files directly.
+
+### 2. Configure API keys
+
+**macOS / Linux**
 
 ```bash
-# ~/.codex/secrets.env (outside the repo, 0600) — two keys run the whole chain
-QWEN_API_KEY=<your Qwen key>   # ① script (multimodal) + ③ matching / cast sheet (text)
-ARK_API_KEY=<your Ark key>     # ② narration
+mkdir -p ~/.film-narrator
+cp -n .env.example ~/.film-narrator/secrets.env
+chmod 600 ~/.film-narrator/secrets.env
 ```
 
-Variable precedence, optional backends and what happens when a key is missing:
-see [docs/providers.md](docs/providers.md) and [.env.example](.env.example).
+**Windows PowerShell**
 
-## ⚙️ Requirements
+```powershell
+New-Item -ItemType Directory -Force "$HOME/.film-narrator" | Out-Null
+if (!(Test-Path "$HOME/.film-narrator/secrets.env")) {
+    Copy-Item .env.example "$HOME/.film-narrator/secrets.env"
+}
+notepad "$HOME/.film-narrator/secrets.env"
+```
 
-- macOS / Linux, Python ≥ 3.9 (web layer is stdlib-only; CI verified on 3.10–3.12)
-- `ffmpeg` / `ffprobe` on PATH
-- Heavier pipeline deps (`opencv` / `scenedetect`): `pip install -e ".[pipeline]"`
-- Node.js only for the subtitle-OCR sidecar (optional)
+Set `DASHSCOPE_API_KEY` and `TAVILY_API_KEY` in `~/.film-narrator/secrets.env`. Scene analysis currently requires `qwen3.8-omni-flash`. See the [configuration guide](docs/providers.md) for API keys and model access.
 
-## 📄 License · Credits
+By default, the app sends keyframes, audio clips and text to online services. Usage charges may apply.
 
-- [MIT](LICENSE); third-party attribution in [NOTICE](NOTICE).
-- Credits: [NarratoAI](https://github.com/linyqh/NarratoAI) · [Video-Subtitle-OCR](https://github.com/wm1634208243/Video-Subtitle-OCR) · [OpenCC](https://github.com/BYVoid/OpenCC)
+### 3. Start the studio
+
+**macOS / Linux**
+
+```bash
+film-narrator studio
+```
+
+**Windows PowerShell**
+
+```powershell
+.\.venv\Scripts\film-narrator.exe studio
+```
+
+## License
+
+[MIT](LICENSE). See [NOTICE](NOTICE) for third-party attribution.

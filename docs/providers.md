@@ -1,48 +1,63 @@
-# 模型与密钥
+# 模型与服务配置
 
-密钥只放在**仓库外**的 `~/.codex/secrets.env`（0600）。代码统一按「环境变量 → secrets.env」
-顺序查找，取不到返回空串，由调用方明确报错——仓库内不存在任何第二份副本。
-完整变量名清单见根目录 [.env.example](../.env.example)。
+## 首次部署
 
-## 按能力准备
+默认流程需要两把 API Key。创作台在本机运行，调用在线服务时会发送相应的关键帧、原声片段、字幕或文稿。请确认你有权处理这些素材。
 
-| 能力 | 用在哪一步 | 必需 | 需要的变量（按优先级） | 缺失时的实际行为 |
-|---|---|---|---|---|
-| **多模态模型**（读关键帧 + 听原声） | ① 剧本生成、输入侧违规帧探测 | 必需 | `SCRIPT_API_KEY` → `QWEN_API_KEY` → `DASHSCOPE_API_KEY` → `LLM_API_KEY` | 子进程报 `缺少环境变量 QWEN_API_KEY` |
-| **文本模型**（长文写作） | ② 解说稿 | 必需 | `ARK_API_KEY` | ② 页面 `haskey` 为假，生成返回 `nokey` |
-| **文本模型**（逐句对齐） | ③ 画面匹配、角色表归并 | 必需 | `DASHSCOPE_API_KEY` → `QWEN_API_KEY` | 画面匹配直接退出并提示；角色表报「未配置模型密钥…」 |
-| **联网搜索** | 角色表前置资料收集（按片名/角色检索公开资料） | 可选 | `TAVILY_API_KEY` | 自动跳过联网，资料视为未获取，不阻断流程 |
-| **语音合成 TTS** | ③ 配音 | 可选 | 留空＝免费 `edge-tts`；或 `BAIDU_API_KEY` + `BAIDU_SECRET_KEY`；或 `MOSS_API_KEY` | 默认走免费 edge-tts，不配也能出片；选了后端却缺 Key 会报「未配置百度 Key/Secret」／「未配置 MOSS_API_KEY」 |
+1. 在[阿里云百炼](https://bailian.console.aliyun.com/)创建与默认接口地域匹配的密钥，确认账号可调用下表中的四个模型。模型调用可能产生费用。
+2. 在 [Tavily 控制台](https://app.tavily.com/)获取密钥。Tavily 提供免费额度，额度和超额费用以[官方定价](https://www.tavily.com/pricing)为准。
+3. 按 [README](../README.md) 创建配置文件。在 `~/.film-narrator/secrets.env` 中填写以下两项，保留已有的其他配置。每行一个变量，值无需引号，行尾不要写注释。
 
-## 最小配置
-
-```bash
-# ~/.codex/secrets.env
-QWEN_API_KEY=<你的通义千问 Key>   # 多模态：① 剧本 / 违规帧探测
-ARK_API_KEY=<你的火山方舟 Key>    # 文本：② 解说稿
+```dotenv
+DASHSCOPE_API_KEY=
+TAVILY_API_KEY=
 ```
 
-③ 画面匹配与角色表复用 `QWEN_API_KEY`/`DASHSCOPE_API_KEY` 这一组，配音默认免费，
-所以**两个 Key 就能跑完整条链路**。
+也可通过进程环境变量提供密钥。新文件缺少的项仍可从旧版 `~/.codex/secrets.env` 读取。运行 `film-narrator doctor` 离线检查基础依赖及默认凭据是否存在，不验证账号权限。修改文件后请重启创作台。请勿将密钥写入仓库中的 [配置模板](../.env.example)。
 
-## 关于多模态模型
+## 按任务配置
 
-① 剧本生成把每窗的关键帧（`image_url`）和该窗原声片段（`input_audio`）一起发出，
-音频部分是**无条件附带**的，没有「只发图不发音」的开关（`generate_plot.py:1932`）。
-因此所选模型必须同时支持图像与音频输入，仅支持图像的模型无法用于 ①。
+| 任务 | 默认模型 | 接口要求 |
+|---|---|---|
+| 角色表 | `qwen-plus` | 非流式文本生成，按指定格式输出表格 |
+| 剧情理解 | `qwen3.8-omni-flash` | 仅支持此模型，需同时接收多图、原声和文本 |
+| 解说稿 | `kimi-k3.1-pro` | 流式文本生成，能容纳完整剧本和长篇输出 |
+| 画面匹配 | `deepseek-v4-pro` | 流式文本生成，按要求返回镜头编号和匹配表 |
 
-## 字幕 OCR（不需要 API Key）
+生成角色表前会检查 `TAVILY_API_KEY` 是否已填写。资料收集优先复用缓存或直接抓取网页，维基百科直连失败时可通过 Tavily Extract 提取正文。已有缓存时可能不会产生 Tavily 调用。
 
-字幕台词秒点有三条来源，任选其一：
+在 **① 内容理解 → 模型设置** 中选择任务和「自定义」，填写模型 ID、Base URL 和 API Key，再保存当前任务。只填写可信的接口根地址，例如 `https://api.example.com/v1`。程序会自动追加 `/chat/completions`。仅本机地址允许 HTTP。
 
-1. **上传现成字幕**：材料上传页「上传字幕」直接给 `.srt`（最省事）；
-2. **本地 OCR**：把上游 [Video-Subtitle-OCR](https://github.com/wm1634208243/Video-Subtitle-OCR)
-   放到仓库根的 `第三方/Video-Subtitle-OCR/`（该目录**不随本仓库分发**，见 [NOTICE](../NOTICE)），
-   需要 Node.js；未放置时相关操作会明确报「缺少 …」；
-3. **不用字幕**：① 会以 `copy` 模式生成（无逐句秒点，精度略降），仍可出片。
+- 三个文本任务可独立更换兼容模型。若使用内置的火山方舟解说稿模型，另填 `ARK_API_KEY`。
+- 剧情理解锁定模型 ID，可调整接口、密钥和高级参数。默认每窗最多 170 帧、100 个字幕单元，思考预算 8192，输出上限 32000，并发 6。更改分窗或生成参数可能导致整片重新生成。自定义接口不执行默认服务专用的删帧探测和关思考重试。
+- 网页设置供本机所有项目共用，下次生成生效。配置及密钥以明文保存在 `~/.film-narrator/`，文件权限为 `0600`。更换地址需重新填写密钥。切回默认并保存会移除该任务的自定义配置。
 
-## 其它
+## 语音合成
 
-- `AI_API_KEY` 是 `state/llm_config.json` 里通用文本模型的 Key 别名，一般不用手填。
-- `SCRIPT_API_KEY` 用于把多模态与文本模型分账计费，可选。
-- 具体模型 ID（omni / 文本 / TTS 音色）都在创作台界面里选，不写进配置文件，换供应商无需改代码。
+| 服务 | 所需凭据 |
+|---|---|
+| Edge TTS（默认） | 需要联网，无需 API Key |
+| 百度语音 | `BAIDU_API_KEY` 和 `BAIDU_SECRET_KEY` |
+| MOSS | `MOSS_API_KEY` 及可用的克隆音色 ID |
+
+其他语音服务需要对应的接口适配。文本模型的 Base URL 设置不适用于配音。
+
+## 字幕与 OCR
+
+已有 SRT 时直接上传，无需安装 OCR。无字幕时可用原声听写。字幕和片尾名单均可框选识别区域、设置起止时间。
+
+运行 `film-narrator setup ocr` 安装当前平台的可选依赖。
+
+- macOS / Linux 需要 Node.js 22 或更新版本和 npm。安装命令使用锁文件安装 LightOCR，默认按原片时间戳每 0.3 秒取一帧。已有本地 Video-Subtitle-OCR 适配目录的用户继续使用原流程。
+- Windows 使用 [videocr](https://github.com/apm1467/videocr) 的字幕过滤与合并逻辑，结合 PyAV 按原片时间戳逐帧解码、Tesseract 识别。长视频建议先选定起止时间。
+
+### Windows PowerShell
+
+请先完成 [Windows 安装与密钥配置](../README.md#快速开始)。仅需要 OCR 时安装 [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html)，加入 PATH 并安装简体中文和英文语言包，然后执行以下命令。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[ocr-windows]"
+tesseract --list-langs
+```
+
+默认需要 `chi_sim` 和 `eng`。仅识别英文时可在启动前设置 `$env:VIDEOCR_LANG = "eng"`。最后运行 `.\.venv\Scripts\film-narrator.exe studio`。
