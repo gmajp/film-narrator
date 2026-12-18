@@ -17,12 +17,12 @@ WANT = ("def _is_orig(", "def _timed(", "def _own_cues(", "def _touch(", "def _c
 
 
 def load_helpers():
-    """把 editor_server.py 里的并段相关纯函数抽到干净命名空间执行。
+    """把 routes.py 里的并段相关纯函数抽到干净命名空间执行。
 
     editor_server 模块级会解析项目路径/起 ffmpeg，不适合直接 import；
     这些函数只依赖 L/SUBS/SUBWIN/MANUAL/CLIPS/cues_for/save，全部桩化。
     """
-    src = (pathlib.Path(__file__).parent / "editor_server.py").read_text(encoding="utf-8")
+    src = (pathlib.Path(__file__).parent / "routes.py").read_text(encoding="utf-8")
     lines = src.split("\n")
     block = []
     i = 0
@@ -67,7 +67,7 @@ def narr(idx, start, end):
 
 def load_cue_funcs():
     """抽 editor_server 里真实的 load_cues + cues_for，喂含英文的中文行，验证不再在英文处截断。"""
-    src=(pathlib.Path(__file__).parent/"editor_server.py").read_text(encoding="utf-8")
+    src=(pathlib.Path(__file__).parent/"routes.py").read_text(encoding="utf-8")
     lines=src.split("\n"); block=[]; i=0
     for want in ("def load_cues(", "def cues_for("):
         j=next(k for k,l in enumerate(lines) if l.startswith(want))

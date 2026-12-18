@@ -7,7 +7,7 @@
    为什么用 iframe 而不是把四页合成一个 SPA：四页各自有 1.8MB 内联脚本和大量同名全局
    （$ / load / render / draw / fmt / esc / V / MODE …），内联 onclick 又直接引用全局函数，
    合到一个作用域必然撞名；iframe 让每页保持原样，改动面最小、可逐页回退。
-   （③ 视频合成本来就是 iframe 嵌 8765 编辑器，这个模式仓库里已经在用了。）
+   （③ 视频合成本来就是 iframe 嵌 视频编辑器，这个模式仓库里已经在用了。）
 
    隐藏用 visibility 而不是 display：display:none 会让帧内布局塌陷、scrollTop 归零，
    回来就变成"位置没了"；visibility 保留布局，位置原封不动，也不参与命中测试。 */

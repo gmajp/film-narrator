@@ -13,11 +13,11 @@
 │   ├── scene_match.py         LLM 场匹配：解说句→剪辑表(帧段)。env: LINES/TABOUT
 │   └── match_from_table.py    剪辑表→anchors+报告+验收清单。env: TAB/VER/RSV
 │      （历史脚本 build_subs.py / tts_prefetch.py / render.py / build_global_desc_index.py
-│        已于 261206 归档，其功能并入 editor_server.py
+│        已于 261206 归档，其功能并入 routes.py
 ├── config/matching_spec.md    匹配方法论
-├── 提示词/match_table.md  场匹配提示词
-├── 剪辑工作台/                 人工修表 + TTS + 句级字幕 + 渲染（http://localhost:8765）
-│   ├── editor_server.py         启动: python3 editor_server.py [8765]
+├── prompts/match_table.md  场匹配提示词
+├── 剪辑工作台/                 人工修表 + TTS + 句级字幕 + 渲染（/editor/）
+│   ├── routes.py         视频合成路由
 │   │                          内建：load_subs/regen_subs(字幕)·tts_ensure(配音)·render_row/render(渲染)
 │   ├── rows.tsv                 工作数据(6列: idx/text/start/end/note/mtxt)
 │   ├── backups/                 留最近3套
@@ -36,7 +36,7 @@ cd 视频合成
 python3 脚本/build_sentences.py                                        # 定稿→句子表
 LINES=v23_lines.tsv TABOUT=剪辑表_v23.tsv python3 脚本/scene_match.py  # LLM匹配(人工回修标红)
 TAB=剪辑表_v23.tsv VER=v23 RSV=v23_R.tsv python3 脚本/match_from_table.py   # →anchors+验收清单
-python3 剪辑工作台/editor_server.py 8765                               # 工作台内：补TTS→句级字幕→渲染成片
+film-narrator studio
 ```
 > 取句之后不再跑独立 render.py：TTS缓存、句级字幕、渲染都在剪辑工作台里完成，输出 → `projects/<项目id>/产物/成片/`。
 

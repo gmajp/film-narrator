@@ -29,7 +29,7 @@
                                  normalize_role_table.py（译名归一＋加序号）
                                  merge_into_skeleton.py（旧两步式，现由 lock_roster 取代）
   - 05_对账/                     audit_cast_coverage.py（覆盖率/格式/重复，只读复核）
-- 提示词/                        character_table_prompt.md（当前模板：11列含演员/角色名来源；**名单权只给「片尾种子＋猫眼」**，维基/1905/百度/TMDB 无名单权但有回填权，片尾×猫眼不得重叠；v15~v21、v23 历史）
+- prompts/                        character_table_prompt.md（当前模板：11列含演员/角色名来源；**名单权只给「片尾种子＋猫眼」**，维基/1905/百度/TMDB 无名单权但有回填权，片尾×猫眼不得重叠；v15~v21、v23 历史）
 - 中间产物/                      名单(cast_v13)、网站资料(wiki_v13等，可作抓取失败回退)、
                                  生成(raw/merged/response)、运行日志(对账输出)
 - 产物落位：`projects/<id>/产物/角色表/`（包内不留任何项目数据）
@@ -46,7 +46,7 @@
 
 - 读：`../../../input/`（OCR字幕，仅名单缺失时用）、`../../../output/02_台词本/merge/run_单轴版/台词本_fused.txt`（台词）
 - 写：`../../../output/04_角色表/{资料/{名单,网站资料,生成,运行日志}, 最终表}`
-- 包内只有：`scripts/`（01定名单~05对账+管线）、`提示词/`（当前模板 v22）
+- 包内只有：`scripts/`（01定名单~05对账+管线）、`prompts/`（当前模板 v22）
 - 运行：`cd 剧本生成/角色表 && export LLM_API_KEY=... && zsh scripts/run_role_table_pipeline.sh v25 qwen-plus`
 
 ## 换电影

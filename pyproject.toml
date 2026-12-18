@@ -22,6 +22,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-cov>=4.1", "ruff>=0.4", "mypy>=1.10"]
+ocr-windows = ["videocr==0.1.6", "av", "pytesseract>=0.3.10"]
 pipeline = [
   "numpy", "Pillow", "opencv-python", "av", "requests",
   "beautifulsoup4", "pypinyin", "edge-tts", "scenedetect", "playwright",

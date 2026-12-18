@@ -160,12 +160,12 @@ def _worker_port(pid=None):
     """找服务指定项目的 editor worker 端口。多项目并存时必须按 VZB_PROJECT 精确匹配，
     否则会把修改打到别的项目的 worker 上（曾导致 qc_flash 改了 p002、p001 没动）。"""
     import subprocess as sp
-    r=sp.run(["pgrep","-f","editor_server.py"],capture_output=True,text=True)
+    r=sp.run(["pgrep","-f","studio_server.py"],capture_output=True,text=True)
     fallback=None
     for wp in r.stdout.split():
         try:
             c=sp.run(["ps","-p",wp,"-o","command="],capture_output=True,text=True).stdout
-            mm=re.search(r"editor_server\.py\s+(\d+)",c)
+            mm=re.search(r"studio_server\.py\s+(\d+)",c)
             if not mm: continue
             port=mm.group(1)
             if not pid: return port
@@ -180,7 +180,7 @@ def wait_idle(ep,timeout=300):
     t0=_t.time()
     while _t.time()-t0<timeout:
         try:
-            j=json.loads(urllib.request.urlopen("http://127.0.0.1:%s/api/status"%ep,timeout=10).read())
+            j=json.loads(urllib.request.urlopen("http://127.0.0.1:%s/editor/api/status"%ep,timeout=10).read())
             if not j.get("busy"): return True
         except Exception: pass
         _t.sleep(2)
@@ -190,7 +190,7 @@ def stale_rows(ep):
     # sig一致性：表格参数(含speed)与磁盘clip不符的行 = web标注≠实际画面
     import urllib.request
     try:
-        d=json.loads(urllib.request.urlopen("http://127.0.0.1:%s/api/rows"%ep,timeout=20).read())
+        d=json.loads(urllib.request.urlopen("http://127.0.0.1:%s/editor/api/rows"%ep,timeout=20).read())
         rows=d if isinstance(d,list) else d.get("rows",[])
         return [r["idx"] for r in rows if r.get("slice") in ("stale","none")]
     except Exception: return []
@@ -200,7 +200,7 @@ def apply_plan(base,ep,fps):
     import urllib.request
     prof=json.loads((base/"profile.json").read_text(encoding="utf-8"))
     def post(path,payload):
-        req=urllib.request.Request("http://127.0.0.1:%s%s"%(ep,path),
+        req=urllib.request.Request("http://127.0.0.1:%s/editor%s"%(ep,path),
             data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
         return json.loads(urllib.request.urlopen(req,timeout=20).read())
     def scan():

@@ -92,7 +92,7 @@ src/film_narrator/studio/state/
 _backup*/
 备份_*/
 *_state/
-src/film_narrator/synthesis/剪辑工作台/历史/
+src/film_narrator/synthesis/editor/历史/
 剧本生成/角色表/_backup*/
 
 # 测试/覆盖率产物

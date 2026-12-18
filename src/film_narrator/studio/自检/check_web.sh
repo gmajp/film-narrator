@@ -45,7 +45,7 @@ else echo "  ✓ fmtF 跨页一致"; fi
 # 0) 图标按钮可访问名（静态可查：图标态下没名字，读屏就只剩"按钮"）
 python3 "$HERE/btnname.py" $DIR/index.html $DIR/step2.html $DIR/step3.html $DIR/upload.html $DIR/projects.html || FAIL=1
 # 0) 服务端 Python 语法（改注入逻辑时最容易写出未闭合字符串，必须挡在交付前）
-for py in studio_server.py ../src/film_narrator/narration/generate.py ../src/film_narrator/scriptgen/管线/generate_plot.py; do
+for py in studio_server.py ../src/film_narrator/narration/generate.py ../src/film_narrator/scriptgen/pipeline/generate_plot.py; do
   if [ -f "$py" ]; then
     if python3 -c "import ast,sys;ast.parse(open(sys.argv[1],encoding='utf-8').read())" "$py" 2>/tmp/_pyerr; then echo "  ✓ py ${py##*/}"
     else echo "  ${RED}✗ py ${py##*/}  $(head -2 /tmp/_pyerr|tail -1)${RST}"; FAIL=1; fi

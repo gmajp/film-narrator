@@ -107,7 +107,7 @@ button.sbtn.stop{background:#4a2222;border-color:#6e3232;color:#ffd9d9}
 .ghost{border:none;background:transparent;color:var(--dim);padding:6px 8px;font-size:12px}
 .fn{font-size:12px;color:var(--dim);font-weight:400;margin-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46%}
 .xdel{cursor:pointer;border:none;background:transparent;color:#e78585;font-size:14px;line-height:1;padding:0 3px;margin-left:2px;opacity:0;transition:opacity .12s}
-.hd:hover .xdel{opacity:.85}.xdel:hover{opacity:1;color:#ff5f56}
+#removeMaterial{opacity:1;flex:none;align-items:center;justify-content:center;font:18px/1 system-ui;color:var(--dim)}#removeMaterial:hover{color:#ff8585}
 .ghost:hover{color:#cfe0ff;background:transparent;border-color:transparent}
 .rchip{font-size:12px;color:var(--dim);font-family:ui-monospace,Menlo,monospace}
 .rchip span{margin-right:14px;white-space:nowrap}
@@ -213,8 +213,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
      <div class=prow><button id=seg2 onclick=toggleSel('sub')>框选字幕区</button>
       <label>起<input type=text class=tsec id=stt></label>
       <label>止<input type=text class=tsec id=enb></label>
-      <label>采样<input type=number id=smp value=0.3 step=0.1 min=0.1 class=tsec style=width:56px></label>
-</div>
+     </div>
      <button class=pri id=obtn onclick=onOCR() disabled style=width:100%>开始识别字幕</button>
      <div id=upwarn style=display:none;font-size:12px;color:#e78585;line-height:1.5></div>
     </div>
@@ -222,7 +221,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
      <div class=prow><button id=seg3 onclick=toggleSel('cast')>框选名单区</button>
       <label>起<input type=text class=tsec id=cst></label>
       <label>止<input type=text class=tsec id=cen></label>
-      <label>采样<input type=number id=csmp value=0.3 step=0.1 min=0.1 class=tsec style=width:56px></label></div>
+      </div>
      <button class=pri id=cbtn onclick=onCastOCR() disabled style=width:100%>开始识别名单</button>
     </div>
     <div id=ctlTable style=display:none;flex-direction:column;gap:10px>
@@ -244,7 +243,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   </div>
  <!-- 右：结果 -->
  <div class="card R1">
-  <div class=hd><span class=bar2></span><h3 id=resTitle>字幕</h3><span class=fn id=resFn></span><button class=xdel id=castDel title="叉掉名单：改用它不生效，之后可无名单直接生成角色表（文件改名保留）" onclick=delCast() aria-label="叉掉名单"><svg class=ic aria-hidden=true><use href="#i-x"></use></svg></button><span class=act><button class=mini id=upact onclick=doUpload()>上传字幕</button><button class=mini id=dlbtn onclick=dlResult()><svg class=ic aria-hidden=true><use href="#i-download"></use></svg> 导出</button></span></div>
+  <div class=hd><span class=bar2></span><h3 id=resTitle>字幕</h3><span class=fn id=resFn></span><button type="button" class=xdel id=removeMaterial onclick="removeCurrentMaterial()" style="display:none">×</button><span class=act><button class=mini id=upact onclick=doUpload()>上传字幕</button><button class=mini id=dlbtn onclick=dlResult()><svg class=ic aria-hidden=true><use href="#i-download"></use></svg> 导出</button></span></div>
   <div class=bd>
    <div class="out win" id=ocu style=flex:1;min-height:0></div>
    <div class="out win" id=cu style=flex:1;min-height:0;display:none></div>
@@ -296,12 +295,17 @@ function refreshBtn(){if(STOPP){obtn.textContent='停止中…';obtn.disabled=tr
  else{cbtn.textContent='开始识别名单';cbtn.classList.remove('stop');cbtn.disabled=!RECTS.cast}}
 function updateResultHeader(){var t=document.getElementById('resTitle'),fn=document.getElementById('resFn'),u=document.getElementById('upact');if(!t)return;
  var name='',cnt='';
- if(MODE=='cast'){t.textContent='角色名单';name=M.cast_name||'';cnt=(M.cast_rows!=null)?(' · '+M.cast_rows+' 人'):'';if(u)u.textContent='上传名单';}
+ if(MODE=='cast'){t.textContent='角色名单';name=M.cast_name||M.cast_srt_name||'';cnt=(M.cast_rows!=null)?(' · '+M.cast_rows+' 人'):'';if(u)u.textContent='上传名单';}
  else if(MODE=='table'){t.textContent='角色表';name=M.role_name||'';cnt=(M.role_info&&M.role_info.rows!=null)?(' · '+M.role_info.rows+' 角色'):'';if(u)u.textContent='上传角色表';}
  else if(MODE=='script'){t.textContent='剧本';name=M.script_name||'';cnt='';}
  else{t.textContent='字幕';name=M.srt_name||'';cnt='';if(u)u.textContent='上传字幕';}
  if(u)u.style.display=(MODE=='script')?'none':'';
- if(fn)fn.textContent=name?(name+cnt):'';var cd=document.getElementById('castDel');if(cd)cd.style.display=(MODE=='cast'&&M.cast)?'inline':'none';}
+ if(fn)fn.textContent=name?(name+cnt):'';const remove=document.getElementById('removeMaterial');
+ remove.style.display=name&&MODE!=='script'?'inline-flex':'none';
+ remove.title='移除'+t.textContent;
+ remove.setAttribute('aria-label',remove.title);
+ document.getElementById('dlbtn').disabled=!name&&MODE!=='script';
+}
 function mod(k){MODE=k;_pst.set('mode',k);
  ctlSub.style.display=k=='sub'?'flex':'none';ctlCast.style.display=k=='cast'?'flex':'none';ctlTable.style.display=k=='table'?'flex':'none';ctlScript.style.display=k=='script'?'flex':'none';
  ocu.style.display=k=='sub'?'block':'none';cu.style.display=k=='cast'?'block':'none';rcu.style.display=k=='table'?'block':'none';scu.style.display=k=='script'?'block':'none';
@@ -317,11 +321,26 @@ async function startCastOCR(){if(!RECTS.cast){SELP='cast';toggleSel(true);return
  if(!durOK(cst.value,cen.value,cu))return;
  toggleCastOcr(true);crunbar.style.display='flex';_ETA['cast']=[];cpbar.firstElementChild.style.width='0%';CRUN=true;refreshBtn();
  const r=await fetch('/api/ocr_start',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({purpose:'cast',roi:RECTS.cast.join(','),start:fmtT(cst.value),end:fmtT(cen.value),sample:+csmp.value||0.3,conf:0.75,engine:'lightocr',mode:'balanced'})}).then(x=>x.json());
+  body:JSON.stringify({purpose:'cast',roi:RECTS.cast.join(','),start:fmtT(cst.value),end:fmtT(cen.value),conf:0.75})}).then(x=>x.json());
  if(r.err){CRUN=false;refreshBtn();logPush('cast','[错误] '+r.err);return}
  ctm=setInterval(cpoll,1500);cpoll()}
 function castStatResult(){if(M&&M.cast)cstat.innerHTML='<span>'+esc(M.cast_name||'名单')+' · <b>'+(M.cast_rows||0)+' 人</b> · 名单</span>'}
-async function delCast(){askConfirm({title:'弃用角色名单',msg:'弃用后，生成角色表将不再使用这份名单。\n文件会改名保留，需要时可随时恢复。',ok:'弃用名单',cancel:'取消'},async function(){const r=await fetch('/api/cast_delete',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json()).catch(()=>({err:'请求失败'}));if(r.err){logPush('cast','[错误] '+r.err);return}await load();if(MODE=='cast'){updateResultHeader();castStatResult();cprev&&cprev();}});}
+function removeCurrentMaterial(){
+ const mode=MODE;
+ const [kind,label,msg]={
+   sub:['srt','字幕','下次生成剧本时，可选择让模型听原声识别台词。'],
+   cast:['cast','角色名单','下次生成角色表时，将不使用这份名单。已有角色表保留。'],
+   table:['role','角色表','下次生成剧本前，需要重新上传或生成角色表。']
+ }[mode];
+ const expected=M[kind]||M.cast_srt_name;
+ askConfirm({title:'移除'+label+'？',msg:msg+'\n只从当前项目移除，保留原文件。',ok:'移除',cancel:'取消'},async()=>{
+   const result=await fetch('/api/material_delete',{method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({kind,expected})}).then(r=>r.json()).catch(()=>({err:'请求失败，请重试'}));
+   if(!result.ok){logPush(mode,result.err||'移除失败');return}
+   ({sub:ocu,cast:cu,table:rcu})[mode].replaceChildren();
+   await load();mod(MODE);refreshScriptBtn();
+ });
+}
 async function cpoll(){const d=await fetch('/api/cast_ocr_status').then(x=>x.json()).catch(()=>null);if(!d)return;
  let eta=d.running?fmtRemain(etaSlope('cast',d.pct||0,d.elapsed||0)):'—';
  cstat.innerHTML=d.running?[['已耗时',d.elapsed?Math.round(d.elapsed)+' s':'—'],['预计剩余',eta]]
@@ -375,7 +394,7 @@ function subline(){}
 function refreshScriptBtn(){var b=document.getElementById('sbtn');if(!b)return;
  if(SSTOPP){b.textContent='停止中…';b.disabled=true;b.classList.add('stop')}
  else if(SRUN){b.textContent=(SLAST_TOTAL?('停止生成 '+SLAST_DONE+'/'+SLAST_TOTAL):'停止生成');b.disabled=false;b.classList.add('stop')}
- else{b.textContent='生成剧本';b.classList.remove('stop');b.disabled=!(window.__fjdone&&M.srt&&M.role)}}
+ else{b.textContent='生成剧本';b.classList.remove('stop');b.disabled=!(window.__fjdone&&M.role)}}
 async function onScript(){if(SRUN){SSTOPP=true;refreshScriptBtn();await fetch('/api/script_stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});spoll();return}
  var b=document.getElementById('sbtn');if(b&&b.disabled)return;
  const r=await fetch('/api/script_start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json());
@@ -543,7 +562,7 @@ async function startOCR(){if(!RECTS.sub){SELP='sub';toggleSel(true);return}
  if(!durOK(stt.value,enb.value,ocu))return;
  toggleOcr(true);runbar.style.display='flex';pbar.firstElementChild.style.width='0%';RUN=true;refreshBtn();
  const r=await fetch('/api/ocr_start',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({roi:RECTS.sub.join(','),start:fmtT(stt.value),end:fmtT(enb.value),sample:+smp.value||0.3,conf:0.75,engine:'lightocr',mode:'balanced'})}).then(x=>x.json());
+  body:JSON.stringify({roi:RECTS.sub.join(','),start:fmtT(stt.value),end:fmtT(enb.value),conf:0.75})}).then(x=>x.json());
 
  if(r.err){RUN=false;refreshBtn();logPush('sub','[错误] '+r.err);return}
  LOGS.sub=[];LSEEN.sub={};SAVED=false;_ETA['sub']=[];tm=setInterval(poll,1500);poll()}
@@ -555,10 +574,10 @@ async function poll(){const d=await fetch('/api/ocr_status').then(x=>x.json()).c
   if(d.state==='已完成')await load();
   else if(d.err)logPush('sub','[错误] '+d.err)}}
 try{localStorage.removeItem('up_engine')}catch(_){}
-/* 起止/采样：持久化到 localStorage（按项目 key），只在用户输入时更新；刷新/切视频/其它流程都不改动 */
-function _saveTimes(){try{localStorage.setItem(_lsk('up_times'),JSON.stringify({a:stt.value,b:enb.value,s:smp.value}))}catch(_){}}
-function _restoreTimes(){try{const d=JSON.parse(localStorage.getItem(_lsk('up_times')||'null')||'null');if(d){if(d.a!=null)stt.value=d.a;if(d.b!=null)enb.value=d.b;if(d.s!=null&&d.s!=='')smp.value=d.s}}catch(_){}}
-try{stt.addEventListener('input',_saveTimes);enb.addEventListener('input',_saveTimes);smp.addEventListener('input',_saveTimes);}catch(_){}
+/* 起止：持久化到 localStorage（按项目 key），只在用户输入时更新；刷新/切视频/其它流程都不改动 */
+function _saveTimes(){try{localStorage.setItem(_lsk('up_times'),JSON.stringify({a:stt.value,b:enb.value}))}catch(_){}}
+function _restoreTimes(){try{const d=JSON.parse(localStorage.getItem(_lsk('up_times')||'null')||'null');if(d){if(d.a!=null)stt.value=d.a;if(d.b!=null)enb.value=d.b;}}catch(_){}}
+try{stt.addEventListener('input',_saveTimes);enb.addEventListener('input',_saveTimes);}catch(_){}
 _restoreTimes();
 const UP_SETUP_SH='第三方/Video-Subtitle-OCR/setup_上游.sh';
 function upSync(){}
@@ -573,7 +592,7 @@ async function upConf(){try{const d=await fetch('/api/upstream_conf',{method:'PO
 let _upt=null;
 function upWarn(html){const w=document.getElementById('upwarn');if(!w)return;
  w.style.display=html?'block':'none';w.innerHTML=html||''}
-function upRender(u){const h=u.health||{},sp=u.setup||{};
+function upRender(u){if(u.engine==="videocr"||u.idle){upWarn("");return}const h=u.health||{},sp=u.setup||{};
  if(u.ready){upWarn('');if(_upt){clearInterval(_upt);_upt=null}return}
  if(sp.running){
   upRenderBar('首次使用：正在自动安装 OCR 依赖（后台进行，已 '+Math.round(sp.elapsed||0)+'s，通常 2~5 分钟）。<b>不用开终端</b>，装完会自动继续识别。',sp.tail);

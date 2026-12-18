@@ -14,3 +14,16 @@ output
 *.png
 .env
 .env.*
+.venv
+**/state
+**/.env
+**/.env.*
+视频合成
+*.pem
+*.key
+*.p12
+*.log
+.pytest_cache
+.mypy_cache
+.ruff_cache
+**/node_modules

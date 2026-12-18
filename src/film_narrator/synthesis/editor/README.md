@@ -1,6 +1,6 @@
 # 解说剪辑工作台
 
-启动：`python3 editor_server.py 8765` → http://localhost:8765
+通过 `film-narrator studio` 进入视频合成。
 数据：`rows.tsv`（6列：idx/text/start/end/note/mtxt）；TTS缓存 `../中间产物/audio`；切片 `clips/`(自动重建)
 成片输出：`../../projects/<id>/产物/成片/`（profile.out_dir）；工程中间件 → `../../projects/<id>/合成/`
 

@@ -30,7 +30,7 @@ import requests
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-DEFAULT_PROMPT = "提示词/plot_prompt.md"
+DEFAULT_PROMPT = "prompts/plot_prompt.md"
 VOID_EXAMPLE = '{"type":"void","sub":"行号","why":"≤6字"}'
 PROMPT_FILE = Path(__file__).resolve().parent / DEFAULT_PROMPT
 
@@ -1710,6 +1710,16 @@ def build_prev_block(history, max_chars=5200):
                       "【本场已用称呼（累计档案，同一人禁止另立新称）】" + "、".join(names)])
 
 
+def thinking_options(args):
+    if getattr(args, "no_thinking", False):
+        return {"enable_thinking": False}
+    if getattr(args, "reasoning_effort", None):
+        return {"reasoning_effort": args.reasoning_effort}
+    if args.thinking_budget > 0:
+        return {"enable_thinking": True, "thinking_budget": args.thinking_budget}
+    return {}
+
+
 def run(args):
     video = Path(args.video)
     if not video.exists():
@@ -1765,9 +1775,7 @@ def run(args):
     api_key = os.environ.get(args.api_key_env) or ""
     if not api_key and not getattr(args, "reprocess", False):
         raise RuntimeError(f"缺少环境变量 {args.api_key_env}")
-    # 思考档：与主线同参数格式（enable_thinking + thinking_budget）；<=0 则不带
-    extra = ({"enable_thinking": False} if getattr(args, "no_thinking", False) else
-             ({"enable_thinking": True, "thinking_budget": args.thinking_budget} if args.thinking_budget > 0 else {}))
+    extra = thinking_options(args)
 
     scenes = json.loads(Path(args.scenes).read_text(encoding="utf-8"))
     segments = scenes.get("sceneSegments") or scenes.get("scenes") or []
@@ -2146,11 +2154,12 @@ def main():
     ap.add_argument("--scenes", default="", help="切窗清单 window_segments.json（必传）")
     ap.add_argument("--keyframes", default="", help="关键帧目录（必传）")
     ap.add_argument("--scene-ids", default="W01,W02,W03,W04")
-    ap.add_argument("--model", default="qwen3.8-omni-flash")
+    ap.add_argument("--model", choices=["qwen3.8-omni-flash"], default="qwen3.8-omni-flash")
     ap.add_argument("--api-base", default=os.environ.get("SP_API_BASE", "https://dashscope.aliyuncs.com/compatible-mode/v1"))
     ap.add_argument("--api-key-env", default="QWEN_API_KEY")
     ap.add_argument("--output-dir", required=True)
     ap.add_argument("--max-output-tokens", type=int, default=32000)
+    ap.add_argument("--reasoning-effort", choices=("low","medium","high"))
     ap.add_argument("--thinking-budget", type=int, default=16384)
     ap.add_argument("--max-pixels", type=int, default=int(os.environ.get("SP_MAX_PIXELS", "0")),
                     help=">0 时给每张关键帧加顶层 max_pixels 压 image token（0＝不压，现状不变）")

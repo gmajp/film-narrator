@@ -1,28 +1,17 @@
 # 快速开始
 
-## 安装
-
-```bash
-pip install -e ".[dev]"          # Web 服务仅需标准库
-pip install -e ".[pipeline]"     # 分镜/OCR/剧本重依赖（opencv、scenedetect 等）
-film-narrator studio             # → http://localhost:8800
-```
-
-`studio` 会按需自动拉起剪辑台（内部端口 8765），无需单独启动；
-若 8765 已被占用则复用现有实例，也可用 `--no-editor` 关闭自动拉起。
-
-## 前置
-
-- `ffmpeg`/`ffprobe` 在 PATH；Node.js 仅字幕 OCR sidecar 需要（可选）。
-- 密钥写入 `~/.codex/secrets.env`（见 `.env.example`），仓库外、0600。
-- 流水线子进程可用 `ROLE_PY/_EXTRACT_PY/SCRIPT_PY` 指定独立 Python 环境。
+安装和启动见 [README](../README.md#快速开始)。模型、密钥、字幕和 Windows 部署见[配置指南](providers.md)。
 
 ## 多项目隔离（进阶）
 
 需要每个项目独立进程时改用网关：
 
 ```bash
-python3 src/film_narrator/studio/gateway.py 8800 8765
+python3 src/film_narrator/studio/gateway.py 8800
 ```
 
-网关按 `?project=pid` 路由到该项目的 studio/editor worker，按需拉起、闲置 20 分钟回收。
+网关按 `?project=pid` 路由到该项目的 创作台进程，按需拉起、闲置 20 分钟回收。
+
+## Docker
+
+先配置 `~/.film-narrator/secrets.env`，在项目根目录运行 `docker compose up --build`。浏览器访问 [项目库](http://localhost:8800/projects)。默认镜像使用外部字幕，不包含本地 OCR。项目目录和用户配置分别挂载到容器中。已有项目中的宿主机绝对路径可能需要重新选择素材。

@@ -2,8 +2,7 @@ services:
   studio:
     build: .
     ports:
-      - "8800:8800"
-      - "8765:8765"
+      - "127.0.0.1:8800:8800"
     volumes:
       - ./projects:/app/projects
-      - ~/.codex/secrets.env:/root/.codex/secrets.env:ro
+      - ~/.film-narrator:/root/.film-narrator

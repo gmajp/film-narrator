@@ -30,7 +30,22 @@ def active_profile_path():
     if cid:
         f=ROOT/"projects"/cid/"profile.json"
         if f.is_file(): return f
-    return BASE/"config/影片.json"
+    legacy=BASE/"config/影片.json"
+    if legacy.is_file():
+        return legacy
+    # Keep runtime edits and placeholder paths out of the packaged template.
+    target=ROOT/"projects/default.json"
+    if not target.exists():
+        import tempfile
+        template=ROOT/"src/film_narrator/synthesis/config/影片.json"
+        data=json.loads(template.read_text(encoding="utf-8"))
+        for key in ("name","src_video","script_marked","script_json","draft","out_dir"):
+            data[key]=""
+        target.parent.mkdir(parents=True,exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=target.parent,delete=False) as tmp:
+            tmp.write(json.dumps(data,ensure_ascii=False).encode())
+        os.replace(tmp.name,target)
+    return target
 def load():
     return json.loads(active_profile_path().read_text(encoding="utf-8"))
 

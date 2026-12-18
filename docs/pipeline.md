@@ -52,9 +52,9 @@ storyboard/scripts · sourcecheck/scripts · synthesis/{脚本,剪辑工作台,�
 
 **① 分镜 + 抽帧**（`src/film_narrator/storyboard/scripts/extract_keyframes.py`，web 触发）：产物落 `projects/<id>/素材/分镜/<片名>/{keyframes/, keyframes_<ts>.json, _fenjing.log}`。**g 帧号↔t 秒是全链时间坐标系**。人工审片走 **web 分镜墙**（`src/film_narrator/studio/fenjing.html`，`/fenjing`）：删片头/片尾/废镜头 → 同目录落 `keyframes_edited.json`（原始索引不动）；切窗取最新索引 → 下次剧本/匹配自动生效。分镜墙上还能标「违规帧」→ 落 `frame_blocklist.json`（见下「输入侧风控」）。
 
-**②a 角色表**（`src/film_narrator/scriptgen/角色表/`）：`scripts/01_定名单 → 02_抓取网站资料 → 03_生成 → 04_后处理 → 05_对账`，串跑 `scripts/run_role_table_pipeline.sh`；提示词 `提示词/character_table_prompt.md`。产物 `projects/<id>/产物/角色表/role_table_<片>_<标签>.md`，注入 ②b 每一窗（作先验，非画面事实）。
+**②a 角色表**（`src/film_narrator/scriptgen/characters/`）：`scripts/01_定名单 → 02_抓取网站资料 → 03_生成 → 04_后处理 → 05_对账`，串跑 `scripts/run_role_table_pipeline.sh`；提示词 `prompts/character_table_prompt.md`。产物 `projects/<id>/产物/角色表/role_table_<片>_<标签>.md`，注入 ②b 每一窗（作先验，非画面事实）。
 
-**②b 剧本生成**（`scriptgen/窗口工具/` + `scriptgen/管线/`）：
+**②b 剧本生成**（`scriptgen/windowing/` + `scriptgen/pipeline/`）：
 - **切窗**：`窗口工具/make_windows.py --kf <keyframes_edited.json> --transcript <台词本> --out <run>/window_segments.json`（默认 120–170 帧/窗、≤40 镜、gap 20s；`--exclude blocked.json` 剔违规帧不重切窗）。
 - **单趟生成**：`管线/generate_plot.py`，子进程解释器由 `FILM_NARRATOR_PYTHON`/`SCRIPT_PY` 指定，模型 `qwen3.8-omni-flash`，`--dialogue-mode` 有字幕走 `subcopy`（模型分桶）、无字幕走 `copy`＋`plot_prompt_听写版.md`；`--max-output-tokens 32000 --thinking-budget 8192`。
 - **模型分桶**（默认开，`--no-model-buckets` 退回程序分桶）：整窗一份带秒清单，模型对每条字幕四选一——台词→dialogue／画面文字→cards(仅供参考，不强制进正文)／乱码→noises／粘连→splits；`subtitle_manifest()` 编号、`absorb_subs_kind()` 守恒审计、`subtitle_lang_mode()` 自动判 mono/bilingual。
@@ -64,7 +64,7 @@ storyboard/scripts · sourcecheck/scripts · synthesis/{脚本,剪辑工作台,�
 - **零成本重算**：`generate_plot.py … --reprocess` 复用 `responses/*.json` 的已存正文、只重跑后处理（报号对齐/发秒），**不调模型、不计费**；改了后处理逻辑想刷新旧 run 的时间戳/分桶用它。
 - **红线**：并行禁 `--prev-from`；图片禁硬链接；并发 ≤6；行内 sub/自检义务已证伪勿复活（见 `管线/README.md`）。
 
-**输入侧内容风控**（`scriptgen/窗口工具/probe_moderation.py`，手动 CLI）：对判为 `B_input_block` 的窗，**按 shot 分组粗筛 → 命中镜逐帧下钻**（只发帧、默认不开思考），三态防误删，产 `blocked.json` + `blocked_frames.md` 并同步分镜墙；`--rounds 1`、`--verify` 默认关、`--max-drop-ratio 0.5`、`--resume`、`--dry-run`。名单落 **片级 `frame_blocklist.json`**（probe/人工标记），`generate_plot` 拼窗时据此**只剔帧、留空洞、不重切窗**；分镜墙帧角标「违规/人工判定违规」、镜徽标、`/api/fenjing_block`。
+**输入侧内容风控**（`scriptgen/windowing/probe_moderation.py`，手动 CLI）：对判为 `B_input_block` 的窗，**按 shot 分组粗筛 → 命中镜逐帧下钻**（只发帧、默认不开思考），三态防误删，产 `blocked.json` + `blocked_frames.md` 并同步分镜墙；`--rounds 1`、`--verify` 默认关、`--max-drop-ratio 0.5`、`--resume`、`--dry-run`。名单落 **片级 `frame_blocklist.json`**（probe/人工标记），`generate_plot` 拼窗时据此**只剔帧、留空洞、不重切窗**；分镜墙帧角标「违规/人工判定违规」、镜徽标、`/api/fenjing_block`。
 
 **输出侧风控分类**（`generate_plot.classify_failure()`，报文相同≠同类）：
 | 类 | 判据 | 处置 |
@@ -76,12 +76,12 @@ storyboard/scripts · sourcecheck/scripts · synthesis/{脚本,剪辑工作台,�
 | `E_format` | finish=stop＋闭合＋解析失败 | 修解析器（不重跑） |
 | `F_quota_length` | finish=length | 提 max_tokens 或分段 |
 | `AUTH_billing` | Arrearage | 提示充值 |
-> 面向用户的失败上报走「一行话」（发生了什么＋你能做什么），http/报文/rid 等细节只进 `diag`。可选注入【内容安全表述规则】`提示词/内容安全表述规则.md`（`--window-note`/`SP_WINDOW_NOTE`）降低输出侧拦截，但不作为主手段。
+> 面向用户的失败上报走「一行话」（发生了什么＋你能做什么），http/报文/rid 等细节只进 `diag`。可选注入【内容安全表述规则】`prompts/内容安全表述规则.md`（`--window-note`/`SP_WINDOW_NOTE`）降低输出侧拦截，但不作为主手段。
 
 **③ 台词本**（已停用移出）：原声台词本 fused（英文台词精确 ASR 秒点）属**本地数据，不入库**——
 ③ 视频合成的原声秒点/句级字幕优先用它（路径填在 `profile.json` 的 `fused`），缺失则自动降级用剧本窗口。
 
-**② 解说稿**（`src/film_narrator/narration/generate.py --movie <片名> --input <剧本txt> --out-dir <项目>/产物/解说稿/studio_<ts>`）：分场剧本→口播稿（方舟 doubao，通用无片名假设）；两档提示词 `narration/提示词/{第一人称,第三人称顺叙}.md`（行长 5–25 字均值~15、行末不加标点、原片块占 10–20%，无总行数约束）；**原片行自带照抄秒点** `【原片】t=起-止 台词`——数值抄自剧本素材该行的 `t=`，③ 载入时优先采信它（不再靠文本反查），缺秒点或秒点不在剧本秒点网格上才退回文本匹配，块内倒序会计数报复核；`①/②` 默认参数经创作台面板传入。人工定稿后进 ③。
+**② 解说稿**（`src/film_narrator/narration/generate.py --movie <片名> --input <剧本txt> --out-dir <项目>/产物/解说稿/studio_<ts>`）：分场剧本→口播稿（方舟 doubao，通用无片名假设）；两档提示词 `narration/prompts/{第一人称,第三人称顺叙}.md`（行长 5–25 字均值~15、行末不加标点、原片块占 10–20%，无总行数约束）；**原片行自带照抄秒点** `【原片】t=起-止 台词`——数值抄自剧本素材该行的 `t=`，③ 载入时优先采信它（不再靠文本反查），缺秒点或秒点不在剧本秒点网格上才退回文本匹配，块内倒序会计数报复核；`①/②` 默认参数经创作台面板传入。人工定稿后进 ③。
 
 **③ 视频合成**（`synthesis/`）：见下节。
 
@@ -89,13 +89,13 @@ storyboard/scripts · sourcecheck/scripts · synthesis/{脚本,剪辑工作台,�
 
 **档案制**：写死电影信息在 `projects/<id>/profile.json`（无项目系统时回落 `config/影片.json`）；换片只改它，所有脚本经 `脚本/profile.py` 取路径与参数。
 
-> 独立脚本只剩 `profile / build_sentences / scene_match / match_from_table`；原 `build_subs / tts_prefetch / render` 的功能已并入 `剪辑工作台/editor_server.py`，旧脚本已归档（不入库）。
+> 独立脚本只剩 `profile / build_sentences / scene_match / match_from_table`；原 `build_subs / tts_prefetch / render` 的功能已并入 `剪辑工作台/routes.py`，旧脚本已归档（不入库）。
 
 | 步 | 工具 | 产物 |
 |---|---|---|
-| 1 | 脚本/build_sentences.py | v23_lines.tsv 句子表；v23_R.tsv 原声段秒点(fused精确+向前跟踪+相邻≤8s合并) |
-| 2 | 脚本/scene_match.py | 剪辑表（LLM 逐句→镜头帧段，人工回修标红） |
-| 3 | 脚本/match_from_table.py | anchors 渲染指令 + 报告 + 验收清单（重叠/倒挂/需回修自检） |
+| 1 | scripts/build_sentences.py | v23_lines.tsv 句子表；v23_R.tsv 原声段秒点(fused精确+向前跟踪+相邻≤8s合并) |
+| 2 | scripts/scene_match.py | 剪辑表（LLM 逐句→镜头帧段，人工回修标红） |
+| 3 | scripts/match_from_table.py | anchors 渲染指令 + 报告 + 验收清单（重叠/倒挂/需回修自检） |
 | 4 | **剪辑工作台**（由 `film-narrator studio` 自动拉起） | 内建 补TTS缓存 / 句级字幕(原build_subs) / 渲染(原render) → **projects/<id>/产物/成片/解说_*.mp4** |
 
 **工作台语义**：Excel 式编辑（单击选/Shift连选/Ctrl加选/◢全选/双击改单元格/右键插删复制）；流水线 改文字→①音频待生成→「音频生成」→②画面待匹配→「画面匹配」(先配音)→双红点清零可渲染；解说行时长跟音频，原片行 in/out 独立、声画一体、句级字幕逐句无缝；👁预览零渲染连播、📺原片对照、渲染带进度可停+并发锁。历史快照不入库，仅本机留存。
@@ -121,7 +121,7 @@ storyboard/scripts · sourcecheck/scripts · synthesis/{脚本,剪辑工作台,�
 
 **主力＝web**：`film-narrator studio` → http://localhost:8800
 （选项目→材料上传→①生成剧本[自动切窗+并行全片+合并+写回]→审校→②解说稿→③视频合成）。
-剪辑台随创作台自动拉起，无需单独启动；常驻方式自选（launchd/systemd/前台进程均可），
+视频合成使用创作台的 /editor/ 路由；常驻方式自选（launchd/systemd/前台进程均可），
 重启服务只需重跑该命令。改 `studio_server.py` 需重启服务，改 `generate_plot.py` 不需重启（子进程每次新起）。
 
 **CLI 备用（关键旗标）**：
@@ -131,26 +131,26 @@ RUN=projects/<id>/产物/剧本/run_<ts>; KF=projects/<id>/素材/分镜/<片>/k
 SRT=projects/<id>/素材/字幕/<片>_OCR.srt
 
 # 生成某窗（有字幕=subcopy，模型分桶+报号发秒默认开，VAD 默认关）
-$PY src/film_narrator/scriptgen/管线/generate_plot.py --scenes $RUN/window_segments.json --keyframes $KF \
+$PY src/film_narrator/scriptgen/pipeline/generate_plot.py --scenes $RUN/window_segments.json --keyframes $KF \
     --ocr-srt $SRT --dialogue-mode subcopy --role-reference <role_table.md> \
     --scene-ids W02,W03 --model qwen3.8-omni-flash --output-dir $RUN/raw_plot   # 需 QWEN_API_KEY
 
 # 零成本重算已存窗的后处理（报号对齐/发秒；不花额度）
-$PY src/film_narrator/scriptgen/管线/generate_plot.py --scenes $RUN/window_segments.json --keyframes $KF \
+$PY src/film_narrator/scriptgen/pipeline/generate_plot.py --scenes $RUN/window_segments.json --keyframes $KF \
     --ocr-srt $SRT --dialogue-mode subcopy --scene-ids W02,W03,W05,W06 --reprocess --output-dir $RUN/raw_plot
 
 # 合并 → studio_view.json
-$PY src/film_narrator/scriptgen/管线/combine_plots.py $RUN/raw_plot --scenes $RUN/window_segments.json
+$PY src/film_narrator/scriptgen/pipeline/combine_plots.py $RUN/raw_plot --scenes $RUN/window_segments.json
 
 # 输入侧违规帧探测（B_input_block 窗）
-$PY src/film_narrator/scriptgen/窗口工具/probe_moderation.py --run $RUN --scene-ids W06,W07
+$PY src/film_narrator/scriptgen/windowing/probe_moderation.py --run $RUN --scene-ids W06,W07
 
 # 视频合成（取句之后都在剪辑工作台里）
-cd src/film_narrator/synthesis && python3 脚本/build_sentences.py
-LINES=v23_lines.tsv TABOUT=剪辑表.tsv python3 脚本/scene_match.py
-TAB=剪辑表.tsv VER=v23 RSV=v23_R.tsv python3 脚本/match_from_table.py
-# 剪辑台仅调试时才直跑；正常由 `film-narrator studio` 自动拉起
-python3 src/film_narrator/synthesis/剪辑工作台/editor_server.py 8765
+cd src/film_narrator/synthesis && python3 scripts/build_sentences.py
+LINES=v23_lines.tsv TABOUT=剪辑表.tsv python3 scripts/scene_match.py
+TAB=剪辑表.tsv VER=v23 RSV=v23_R.tsv python3 scripts/match_from_table.py
+# 视频合成由创作台提供
+film-narrator studio
 ```
 
 ## 五、已知变更 / 风险

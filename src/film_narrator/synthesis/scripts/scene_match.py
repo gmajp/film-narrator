@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""按场匹配编排：提示词/match_table + 全场剧本原文 + 单场句子 → deepseek-v4-pro 并发 → 校验 → 剪辑表_v11。
+"""按场匹配编排：prompts/match_table + 全场剧本原文 + 单场句子 → deepseek-v4-pro 并发 → 校验 → 剪辑表_v11。
    用法: python3 scene_match.py [--model deepseek-v4-pro] [--scenes 20] [--workers 8]"""
 import json,re,time,sys,urllib.request,pathlib,concurrent.futures as cf
 BASE=pathlib.Path(__file__).resolve().parent.parent
-EP="https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+import os
+EP=os.environ.get("MATCH_API_BASE","https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")+"/chat/completions"
 _root=next(_a for _a in [pathlib.Path(__file__).resolve(),*pathlib.Path(__file__).resolve().parents] if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir())
 import sys as _s; _s.path.insert(0,str(_root))
 try:
     import keysrc as _ks
 except Exception:
     _ks=None
-KEY=(_ks.key("DASHSCOPE_API_KEY","QWEN_API_KEY") if _ks else "")
+KEY=os.environ.get("MATCH_API_KEY","") if os.getenv("MATCH_API_BASE") else (_ks.key("DASHSCOPE_API_KEY","QWEN_API_KEY") if _ks else "")
 if not KEY: sys.exit("缺 key: 请设 DASHSCOPE_API_KEY 或写 ~/.codex/secrets.env")
 def arg(n,d):
     return sys.argv[sys.argv.index(n)+1] if n in sys.argv else d
-MODEL=arg("--model","deepseek-v4-pro"); ONLY=arg("--scenes",""); WORKERS=int(arg("--workers","8"))
+MODEL=arg("--model",os.getenv("MATCH_MODEL","deepseek-v4-pro")); ONLY=arg("--scenes",""); WORKERS=int(arg("--workers","8"))
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 from profile import load as _pl
 import profile as _pf
@@ -43,7 +44,7 @@ for _l in (_pf.mid_dir()/LINES).read_text(encoding="utf-8").splitlines():
     if len(_p)>=4 and _p[2]=="N": N.append([_p[0],_p[1],"\t".join(_p[3:])])
 by_scene={}
 for x in N: by_scene.setdefault(int(x[1]),[]).append(x)
-TPL=(BASE/"提示词/match_table.md").read_text(encoding="utf-8")
+TPL=(BASE/"prompts/match_table.md").read_text(encoding="utf-8")
 def big(s): return set(s[k:k+2] for k in range(len(s)-1))
 def overlap(sent,txt):
     a=big(re.sub(r'[^\u4e00-\u9fffA-Za-z0-9]','',sent))

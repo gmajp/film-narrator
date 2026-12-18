@@ -195,7 +195,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 </style></head><body>
 <div class=top><a href="/projects" class=back title="返回项目">←</a>
 <div class=step><a href="/upload" title="上传视频/字幕，做时间轴体检">材料上传</a><span class=on id=st1>① 内容理解</span><span class=lk2 onclick=goStep2() title="进入②解说稿工作台">② 解说稿</span><span class=lk2 onclick=goStep3() title="进入③视频合成">③ 视频合成</span></div>
-<span class=spacer></span><span class=gchip id=gchip></span><span class=split>
+<span class=spacer></span><button id=modelOpen type=button>模型设置</button><span class=gchip id=gchip></span><span class=split>
  <button class=gbtn id=gbtn onclick=onGen() title="字幕/角色表/分镜就绪后可生成"><svg class=ic aria-hidden=true><use href="#i-play"></use></svg> 生成剧本</button><button class=gcaret id=gcaret onclick=gtmenu(event) aria-label="生成菜单（续跑／全新重跑）" title="生成菜单"><svg class=ic aria-hidden=true><use href="#i-chevron"></use></svg></button>
  <div class=gmenu id=gmenu style=display:none>
   <div onclick="gtmenu();onGen(false)">▶ 续跑</div>
@@ -692,5 +692,99 @@ document.addEventListener("keydown",e=>{
 async function flowCheck(){}
 load();flowCheck();
 warmMedia();
+</script>
+<style>
+#modelOpen,#modelDialog button{border:1px solid #85859855;border-radius:8px;padding:7px 12px;color:inherit;background:transparent;cursor:pointer;font:inherit}
+#modelDialog{width:min(500px,92vw);max-height:88vh;border:0;border-radius:16px;padding:24px;background:#fff;color:#252737;font:14px/1.55 system-ui;box-shadow:0 15px 80px #0003;margin:auto;overflow:auto}
+#modelDialog::backdrop{background:#12172677}
+#modelDialog label{display:block;margin:10px 0 0;font-size:13px}
+#modelDialog :is(input,select){display:block;width:100%;box-sizing:border-box;border:1px solid #d6d9e2;color:#232631;background:#fafbfc;border-radius:7px;padding:8px;margin-top:4px;font:14px system-ui}
+#modelDialog summary{cursor:pointer;margin:14px 0 0}
+#modelDialog p{font-size:13px;color:#636778;margin:10px 0}
+#modelDialog .pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+#modelDialog button[type=submit]{background:#4149b9;color:white}
+#modelDialog [hidden]{display:none!important}
+</style>
+<dialog id="modelDialog" aria-labelledby="modelTitle">
+<form id="modelForm" autocomplete="off">
+<strong id="modelTitle" style="font-size:18px">模型设置</strong>
+<p>本机所有项目共用，保存后下次生成生效。密钥仅保存在本机。</p>
+<div class="pair">
+<label>任务<select name="task"><option value="plot">剧情理解</option><option value="cast">角色表生成</option><option value="narration">解说稿生成</option><option value="match">画面匹配</option></select></label>
+<label>配置<select name="mode"><option value="preset">默认配置</option><option value="custom">自定义</option></select></label>
+</div>
+<p id="modelHint"></p>
+<fieldset id="customFields" style="border:0;margin:0;padding:0;min-width:0" hidden>
+<label>模型 ID<input name="model" required></label>
+<label>Base URL<input name="base" type="url" placeholder="https://api.example.com/v1" required></label>
+<label>API Key<input name="key" type="password" autocomplete="new-password"></label>
+<details id="plotOptions"><summary>高级设置</summary>
+<div class="pair">
+<label>每窗最大帧数<input type="number" name="frames" min="22" max="10000" required></label>
+<label>每窗最大字幕单元<input type="number" name="units" min="8" max="10000" required></label>
+<label>最大输出 tokens<input type="number" name="output" min="1" max="1000000" required></label>
+<label>并发数<input type="number" name="concurrency" min="1" max="32" required></label>
+<label>思考模式<select name="thinking"><option value="default">模型默认</option><option value="off">关闭思考</option><option value="budget">指定预算</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
+<label>思考预算 tokens<input name="budget" type="number" min="1" max="1000000" required></label>
+</div>
+<p>关闭和指定预算要求接口支持 enable_thinking，强度档位要求支持 reasoning_effort。请按模型限制调整，修改分窗或生成参数会重新生成。</p>
+</details>
+</fieldset>
+<p id="modelError" role="alert" style="color:#bd3939"></p>
+<div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" id="modelCancel">取消</button><button type="submit">保存当前任务</button></div>
+</form></dialog>
+<script>
+(()=>{
+ const dialog=document.getElementById("modelDialog"), form=document.getElementById("modelForm"), f=form.elements;
+ const byId=id=>document.getElementById(id), error=byId("modelError"), endpoint="/api/model_settings";
+ let saved={};
+ function update(){
+   const plot=f.task.value==="plot", custom=f.mode.value==="custom";
+   f.model.readOnly=plot;
+   if(plot) f.model.value="qwen3.8-omni-flash";
+   byId("customFields").hidden=byId("customFields").disabled=!custom;
+   byId("plotOptions").hidden=!plot;
+   f.budget.disabled=f.budget.parentElement.hidden=f.thinking.value!=="budget";
+   byId("modelHint").textContent=custom?
+     "使用兼容 Chat Completions 的接口。"+(plot?"剧情理解仅支持 qwen3.8-omni-flash，可调整接口和高级参数。":"请使用支持该任务的模型。"):
+     (saved[f.task.value].model?"保存将移除该任务的自定义配置及密钥。":"")+
+     (plot?"仅支持 qwen3.8-omni-flash，思考预算 8192，最大输出 32000。已有本机配置优先。":"沿用原有模型和密钥配置。");
+ }
+ function showTask(){
+   const item=saved[f.task.value];
+   f.mode.value=item.model?"custom":"preset";
+   for(const [k,v] of Object.entries({model:"",base:"",key:"",frames:170,units:100,output:32000,concurrency:6,thinking:"default",budget:8192,...item})) f[k].value=v;
+   f.key.placeholder=item.model?"已保存，地址不变时留空沿用":"填写当前服务的密钥";
+   byId("plotOptions").open=false;
+   error.textContent="";update();
+ }
+ byId("modelOpen").onclick=async()=>{
+   try{saved=await (await fetch(endpoint)).json();showTask();dialog.showModal()}
+   catch{toast("无法读取模型配置，请检查创作台服务")}
+ };
+ f.task.onchange=showTask;f.mode.onchange=f.thinking.onchange=update;
+ byId("modelCancel").onclick=()=>dialog.close();
+ dialog.onclose=()=>{f.key.value=""};
+ form.onsubmit=async e=>{
+   e.preventDefault();
+   const task=f.task.value, data={task,reset:f.mode.value==="preset"};
+   if(!data.reset){
+     for(const k of ["model","base","key"]) data[k]=f[k].value.trim();
+     if(task==="plot"){
+       data.thinking=f.thinking.value;
+       for(const k of ["frames","units","output","concurrency","budget"]) data[k]=Number(f[k].value);
+     }
+   }
+   try{
+     const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Studio-Settings":"1"},body:JSON.stringify(data)});
+     const result=await r.json();
+     if(!result.ok){error.textContent=result.err||"保存失败";return}
+     dialog.close();toast("模型设置已保存");
+     if(task==="narration" && window.BroadcastChannel){
+       const channel=new BroadcastChannel("studio-models");channel.postMessage(task);channel.close();
+     }
+   }catch{error.textContent="保存失败，请检查创作台连接"}
+ };
+})();
 </script>
 </body></html>

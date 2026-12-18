@@ -1,6 +1,6 @@
 #!/bin/zsh
 # 角色表管线（环节③a）——包内无输入栏：素材读全局 input/，产物写调用方指定的 OUT（默认 output/04_角色表/）
-# 用法：cd 剧本生成/角色表 && export LLM_API_KEY=... && zsh scripts/run_role_table_pipeline.sh [V标签] [模型]
+# 用法：cd 剧本生成/角色表 && export LLM_API_KEY=... TAVILY_API_KEY=... && zsh scripts/run_role_table_pipeline.sh [V标签] [模型]
 set -e
 HERE=$(dirname "$0")                     # 角色表/scripts
 BASE=$(cd "$HERE/../.." && pwd)          # 剧本生成
@@ -23,10 +23,14 @@ TBL=role_table_${SLUG}_${VV}.md
 TRANSCRIPT=${TRANSCRIPT:-}          # 不再兜底到任何台词本：studio 传空即不注入
 export LLM_API_BASE=${LLM_API_BASE:-https://dashscope.aliyuncs.com/compatible-mode/v1}
 export LLM_API_KEY=${LLM_API_KEY:-}
-if [ -z "$LLM_API_KEY" ] && [ -f "$HOME/.codex/secrets.env" ]; then   # 命令行直跑时免手动 export
-  set -a; . "$HOME/.codex/secrets.env"; set +a
-  export LLM_API_KEY=${LLM_API_KEY:-$DASHSCOPE_API_KEY}
+if [[ -z "$LLM_API_KEY" || -z "${TAVILY_API_KEY:-}" ]]; then
+  read_secret() {
+    PYTHONPATH="$BASE/../..:${PYTHONPATH:-}" "$PY" -c 'import sys; from film_narrator.core.secrets import key; print(key(*sys.argv[1:]))' "$@"
+  }
+  export LLM_API_KEY=${LLM_API_KEY:-$(read_secret LLM_API_KEY DASHSCOPE_API_KEY QWEN_API_KEY)}
+  export TAVILY_API_KEY=${TAVILY_API_KEY:-$(read_secret TAVILY_API_KEY)}
 fi
+if [[ -z "${TAVILY_API_KEY//[[:space:]]/}" ]]; then echo "生成角色表需要 TAVILY_API_KEY" >&2; exit 1; fi
 if [ -z "$LLM_API_KEY" ]; then echo "未找到大模型密钥：请设 LLM_API_KEY 或写 ~/.codex/secrets.env" >&2; exit 1; fi
 # 角色表固定是 12 列表格任务：关掉大模型思考，避免思考吃满输出预算导致"空表/超时"（261214）
 export LLM_DISABLE_THINKING=${LLM_DISABLE_THINKING:-1}
@@ -38,7 +42,7 @@ mkdir -p "$W_" "$(dirname "$CAST")" "$GEN" "$OUT" "$LOG"
 . "$HERE/scrape_materials.sh"
 t1=$(date +%s); echo "--- [1-2 资料] $((t1-t0))s"
 # [3] 全部材料直接交给大模型：不建 python 名单、不用骨架；片尾OCR种子(若有)与各站资料都作 --extra 喂入
-GARGS=(--model $MODEL --prompt-template $HERE/../提示词/character_table_prompt.md)
+GARGS=(--model $MODEL --prompt-template $HERE/../prompts/character_table_prompt.md)
 if [ -n "${TRANSCRIPT:-}" ] && [ -s "${TRANSCRIPT:-}" ]; then GARGS+=(--transcript $TRANSCRIPT); else GARGS+=(--no-transcript); fi
 # 全部走 --extra 统一注入（v18 模板无 {{维基百科资料}}/{{百度百科资料}} 占位符，走 --wikipedia/--baidu 会被静默丢弃）
 [ -s $W_/wiki_v13.md ]  && GARGS+=(--extra $W_/wiki_v13.md)

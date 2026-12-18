@@ -84,10 +84,10 @@ async function loadRows(){
  toast("已载入「"+r.draft+"」"+r.rows+" 行"+(r.ts_ok?("，"+r.ts_ok+" 句用模型照抄的秒点"):"")+(r.ts_miss?("，"+r.ts_miss+" 句缺秒点退回文本匹配"):"")+(r.ts_rev?("，⚠ "+r.ts_rev+" 块秒点倒序"):"")+(r.ts_gap?("，⚠ "+r.ts_gap+" 块漏抄台词单元(块内 u 不连续)"):"")+"，整表已重置——请依次点【音频生成】【画面匹配】");}
 function pollReload(){
  const t=setInterval(async()=>{
-  let st=null;try{st=await(await fetch("http://localhost:8765/api/status?project="+encodeURIComponent(PID))).json();}catch(e){return;}
+  let st=null;try{st=await(await fetch("/editor/api/status?project="+encodeURIComponent(PID))).json();}catch(e){return;}
   if(st&&!st.busy){clearInterval(t);refreshWb();$("lbtn").disabled=false;toast("变更行已自动重配完成 ✓");}
  },3000);}
-function refreshWb(){const w=$("wb");w.src="http://localhost:8765/?t="+Date.now()+"&project="+encodeURIComponent(PID);}
+function refreshWb(){const w=$("wb");w.src="/editor/?t="+Date.now()+"&project="+encodeURIComponent(PID);}
 function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");}
 async function flowCheck(){}
 let ttsWasBusy=false,ttsTimer=null;
@@ -100,5 +100,5 @@ function ttsWatch(){
    if(ttsWasBusy&&j.total){if(j.msg)showPst("err",j.msg);else showPst("ok","配音完成 ✓");/* 编辑器 poll 结束也会就地刷新，这里只补一条顶栏状态，不再用底部长 toast */}
    ttsWasBusy=false;
   }},3000);}
-flowCheck();ttsWatch();try{document.getElementById('wb').src='http://localhost:8765/?t='+Date.now()+'&project='+encodeURIComponent(PID);}catch(e){}
+flowCheck();ttsWatch();try{document.getElementById('wb').src='/editor/?t='+Date.now()+'&project='+encodeURIComponent(PID);}catch(e){}
 </script></body></html>

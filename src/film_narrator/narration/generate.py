@@ -140,7 +140,13 @@ def main():
 
     script_text = pathlib.Path(a.input).read_text(encoding="utf-8")
     full_prompt = build_prompt(a.prompt, script_text, a.movie, a.genre, a.duration, extra)
-    if _is_dashscope(a.model):
+    if os.getenv("NARRATION_API_BASE"):
+        key = os.environ.get("NARRATION_API_KEY")
+        if not key:
+            sys.exit("缺少 NARRATION_API_KEY")
+        url = os.environ["NARRATION_API_BASE"].rstrip("/") + "/chat/completions"
+        model, thinking, effort, extra = a.model, False, "", None
+    elif _is_dashscope(a.model):
         dskey = _ds_key()
         if not dskey:
             sys.exit("缺少 DashScope key：~/.codex/qwen_key 或环境变量 DASHSCOPE_API_KEY")

@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_scripts_exist():
-    assert (ROOT / cli._STUDIO).is_file()
-    assert (ROOT / cli._EDITOR).is_file()
+    assert (ROOT / cli.STUDIO_REL).is_file()
+    assert (ROOT / "src/film_narrator/synthesis/editor/editor.html").is_file()
 
 
 def test_requires_subcommand():

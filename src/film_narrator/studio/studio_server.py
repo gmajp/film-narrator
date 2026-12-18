@@ -41,9 +41,10 @@ def _pipeline_py(names):
 
 # 网关按 pid 拉起的"钉死 worker"：VZB_PROJECT 存在 → 本进程只服务这一个项目，绝不切项目/写 current
 PINNED=(os.environ.get("VZB_PROJECT") or "").strip()
-# studio→editor 内部调用端口：钉死模式用网关分配的 EDITOR_PORT，单实例模式回落 8765
-EDITOR_BASE="http://127.0.0.1:"+((os.environ.get("EDITOR_PORT") or "8765").strip() or "8765")
 sys.path.insert(0,str(ROOT))
+sys.path.insert(0,str(ROOT/"src"))
+from film_narrator.studio import model_settings as models, platform_tasks as tasks
+from film_narrator.narration.generate import _is_dashscope
 
 _TXT_EXT=(".md",".txt",".json",".jsonl",".csv",".tsv",".srt",".log")
 def _safe_txt(p):
@@ -65,7 +66,7 @@ except Exception:
     keysrc=None
 def _sec(*n):
     return keysrc.key(*n) if keysrc else ""
-sys.path.insert(0,str(ROOT/"src/film_narrator/synthesis/脚本"))
+sys.path.insert(0,str(ROOT/"src/film_narrator/synthesis/scripts"))
 import profile as _pf; PR=_pf.load()
 EDITS=BASE/"state/edits.json"; RSTATE=BASE/"state/review_state.json"
 MAT=BASE/"state/material.json"
@@ -104,7 +105,8 @@ def cpu_load():
     try: return [round(x,2) for x in os.getloadavg()]
     except Exception: return []
 PROC={"sub":None,"cast":None}
-import upstream                       # OCR 全部委托给 第三方/Video-Subtitle-OCR（MIT）
+import upstream
+LOCAL_OCR = tasks.WINDOWS or not (upstream.UP_DIR/"app/main.py").is_file()
 # 实时预览的合并必须用上游自己的 merge_ocr_results：跑的过程中显示的条数和跑完落盘的
 # 条数如果是两套实现，迟早会自相矛盾。app/__init__.py 只有一行 docstring，不会污染命名空间。
 sys.path.append(str(ROOT/"第三方"/"Video-Subtitle-OCR"))
@@ -117,7 +119,7 @@ _LASTOPT={"sub":None,"cast":None}     # 上游实际采用的 options（autotune
 def _proc_set(slot,pr): PROC[slot]=pr
 def _proc_get(slot): return PROC[slot]
 OCR={"running":False,"pct":0,"cues":0,"err":"","out":"","log":[],"engine":"rapid","started":0,"done":0,
-     "roi":"","sample":0.5,"elapsed":0,"video":"","workers":0,"proj":""}
+     "roi":"","sample":None if tasks.WINDOWS else tasks.SAMPLE_SECONDS,"elapsed":0,"video":"","workers":0,"proj":""}
 CASTOCR=dict(OCR)
 _VIEW_CACHE={}
 # 上游 /api/jobs/{id}/ocr-log 的 limit 被硬顶在 300，只给【最后 300 行】。
@@ -132,6 +134,15 @@ def _up_view(slot,limit=4000):
          items ← 用上游自己的 merge_ocr_results 合并出的字幕条目（真实起止时间，无假 +0.5）
          log   ← 原始样本行，供"日志"页签审计跳帧判断
        按 (任务, 行数) 缓存，避免每次轮询都重算合并。"""
+    if LOCAL_OCR:
+        state=CASTOCR if slot=="cast" else OCR
+        items=[]
+        fp=PR.get("cast_srt" if slot=="cast" else "ocr_srt")
+        if fp and Path(fp).is_file():
+            for lines,i in _srt_iter(Path(fp).read_text(encoding="utf-8-sig",errors="replace")):
+                a,b=lines[i].split("-->",1)
+                items.append(dict(i=len(items),start=_srtsec(a),end=_srtsec(b),text=" ".join(lines[i+1:])))
+        return {"items":items,"samples":state.get("samples",0),"log":[]}
     jb=(JOBS or {}).get(slot)
     if not jb or not jb.get("job_id"):
         jb=loadj(_ocrjob_fp(),{}).get(slot) or {}
@@ -188,7 +199,7 @@ def _cast_parse(fp):
             role=m2[0].strip(); actor=m2[1].strip() if len(m2)>1 else ''
         if role: rows.append((role,actor))
     return rows
-ROLE_DIR=ROOT/"src/film_narrator/scriptgen/角色表"; ROLE_SH=ROLE_DIR/"scripts/run_role_table_pipeline.sh"
+ROLE_DIR=ROOT/"src/film_narrator/scriptgen/characters"; ROLE_RUNNER=ROLE_DIR/"scripts/run_role_table_pipeline.py"
 ROLE_OUT_DIR=ROOT/"output/04_角色表"; ROLEUP_DIR=ROLE_OUT_DIR/"上传"   # 旧全局池：写侧已改 src_write("角色表资料")
 ROLE_PY=_pipeline_py(("ROLE_PY",))
 ROLE_PROC=None
@@ -387,8 +398,10 @@ def _fj_stop():
     """停掉当前所有分镜进程（含其 ffmpeg 解码子进程，靠进程组一并杀）。"""
     global FJ_PROC
     if FJ_PROC is not None and FJ_PROC.poll() is None:
-        try: os.killpg(os.getpgid(FJ_PROC.pid), signal.SIGTERM)
+        try: tasks.stop_tree(FJ_PROC.pid)
         except Exception: pass
+    if tasks.WINDOWS:
+        FJ_PROC=None; return
     try:
         pids=subprocess.run(["pgrep","-f","extract_keyframes"],capture_output=True,text=True).stdout.split()
         for pid in pids:
@@ -436,7 +449,7 @@ def start_fenjing(video):
             proc=subprocess.Popen(cmd,stdout=logf,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,start_new_session=True,env=dict(os.environ,DETECTOR_PROGRESS="1"))
         except Exception as e:
             FENJING.update(running=False,done=False,err="启动失败:"+str(e)[:120]); return
-        FENJING.update(proj=_cur_id(),running=True,done=False,pct=0,keyframes=0,duration=dur,err="",out=outdir,started=int(os.times()[4]),video=video,outdir=outdir)
+        FENJING.update(proj=_cur_id(),running=True,done=False,pct=0,keyframes=0,duration=dur,err="",out=outdir,started=int(time.monotonic()),video=video,outdir=outdir)
         FJ_PROC=proc
     if proc is None: return
     def monitor():
@@ -570,14 +583,14 @@ def _fj_pick(od):
 
 
 # ── 剧本生成（通道 v20）：材料齐后点「生成剧本」→ 自动切窗 + 并行全片 + 合并 + 写回① ──
-SCRIPT_DIR=ROOT/"src/film_narrator/scriptgen/管线"
+SCRIPT_DIR=ROOT/"src/film_narrator/scriptgen/pipeline"
 SP_SCRIPT=SCRIPT_DIR/"generate_plot.py"
 COMBINE=SCRIPT_DIR/"combine_plots.py"
-PROMPT_MAIN=SCRIPT_DIR/"提示词/plot_prompt.md"
-PROMPT_LISTEN=SCRIPT_DIR/"提示词/plot_prompt_听写版.md"   # 无字幕片：台词逐句听写＋自报时间戳（261210 实装）
-WINDOW_TOOL=ROOT/"src/film_narrator/scriptgen/窗口工具/make_windows.py"
+PROMPT_MAIN=SCRIPT_DIR/"prompts/plot_prompt.md"
+PROMPT_LISTEN=SCRIPT_DIR/"prompts/plot_prompt_听写版.md"   # 无字幕片：台词逐句听写＋自报时间戳（261210 实装）
+WINDOW_TOOL=ROOT/"src/film_narrator/scriptgen/windowing/make_windows.py"
 WINDOW_MAX_UNITS=100   # 台词闸（句/窗）：抬到≥100→退化为按帧切(约32窗，回到没喂字幕那次的量级)；调小→窗更多、台词更碎。帧闸仍170。0=沿用脚本默认40
-PROBE_PY=ROOT/"src/film_narrator/scriptgen/窗口工具/probe_moderation.py"   # 输入侧违规帧探测（B类自动补救用）
+PROBE_PY=ROOT/"src/film_narrator/scriptgen/windowing/probe_moderation.py"   # 输入侧违规帧探测（B类自动补救用）
 SCRIPT_PY=_pipeline_py(("SCRIPT_PY",))
 # ── 目录规范（261209 改两层；业界标准＝共享素材池 ＋ 项目工作区，见 docs/pipeline.md）────────────
 #   共享层：按"片"归置、跨项目复用、重算代价高 → 留在 output/（绝不进项目目录，避免同片重复 2G 视频＋300M 帧）
@@ -703,23 +716,30 @@ def _proj_skeleton(pid):
     for k in ("名单","网站资料","生成","运行日志"):
         try: (PROJECTS/pid/"产物"/"角色表"/"资料"/k).mkdir(parents=True,exist_ok=True)
         except Exception: pass
-# 密钥不再硬编码：见 keysrc.py（环境变量 → ~/.codex/secrets.env → 旧落盘位置）
+# 密钥不再硬编码：见 keysrc.py（环境变量 → ~/.film-narrator/secrets.env → 旧落盘位置）
 SCRIPT={"running":False,"done":False,"stopped":False,"stopreq":False,"step":"","err":"",
         "out":"","log":[],"started":0,"elapsed":0,"windows_total":0,"windows_done":0,
         "outdir":"","video":"","procs":[]}
 SCRIPT_PROC=None
 
 def _script_key():
-    # omni 专用 key 优先：~/.codex/secrets.env 的 SCRIPT_API_KEY（261211 账号拆分，omni 与文本模型分线）
+    # omni 专用 key 优先：~/.film-narrator/secrets.env 的 SCRIPT_API_KEY（261211 账号拆分，omni 与文本模型分线）
     return (_sec("SCRIPT_API_KEY","QWEN_API_KEY","DASHSCOPE_API_KEY","LLM_API_KEY")
             or _llm_cfg().get("SCRIPT_API_KEY","") or os.getenv("QWEN_API_KEY",""))
 def _script_model():
-    return _llm_cfg().get("SCRIPT_MODEL") or "qwen3.8-omni-flash"
+    return models.PLOT_MODEL
 def _script_api_base():
     return _llm_cfg().get("SCRIPT_API_BASE") or "https://dashscope.aliyuncs.com/compatible-mode/v1"
 def _script_conc():
     try: return max(1,int(_llm_cfg().get("SCRIPT_CONCURRENCY") or 6))
     except Exception: return 4
+
+def _plot_profile():
+    custom=models.read("plot")
+    if custom:
+        return dict(custom, custom=True)
+    return dict(models.DEFAULT, model=_script_model(), base=_script_api_base(), key=_script_key(),
+                units=WINDOW_MAX_UNITS, concurrency=_script_conc(), custom=False)
 
 def _slog(x):
     SCRIPT["log"].append(time.strftime("[%H:%M:%S] ")+str(x)); SCRIPT["log"]=SCRIPT["log"][-160:]
@@ -842,6 +862,11 @@ def start_script(fresh=False,listen=False,force=False,regen_ok=False):
         try: st=Path(x).stat(); return "%s:%d:%d"%(Path(x).name,int(st.st_mtime),int(st.st_size))
         except Exception: return ""
     sig={"video":vp,"kfidx":kfidx.name,"srt":_fp1(sp),"role":_fp1(rp)}
+    profile=_plot_profile()
+    if profile["model"] != models.PLOT_MODEL:
+        return {"err":"剧情理解仅支持 qwen3.8-omni-flash，请在模型设置中恢复默认配置"}
+    if not profile["key"]: return {"err":"请先配置剧情理解 API Key"}
+    sig["profile"]=models.fingerprint(profile)
     if fresh:   # 全新重跑：该视频所有运行目录归档为 作廢重跑_*（不删除，可回滚）
         try:
             for q in _run_dirs():
@@ -867,6 +892,9 @@ def start_script(fresh=False,listen=False,force=False,regen_ok=False):
                 try: j=json.loads(mp.read_text(encoding="utf-8"))
                 except Exception: continue
                 if j.get("video")!=vp or j.get("kfidx")!=sig["kfidx"] or j.get("srt")!=sig["srt"]: continue
+                if j.get("profile") != sig["profile"]:
+                    # Legacy window files predate profile fingerprints.
+                    if j.get("profile") or profile["custom"] or profile["model"]!="qwen3.8-omni-flash" or profile["base"]!="https://dashscope.aliyuncs.com/compatible-mode/v1": continue
                 try: np=len(list((q/"raw_plot"/"parsed").glob("*.json")))
                 except Exception: np=0
                 if np>0: cands.append((np,q,j.get("tag") or re.sub(r"^run_(三层票v20_)?web_","",q.name),j.get("role","")))
@@ -877,13 +905,13 @@ def start_script(fresh=False,listen=False,force=False,regen_ok=False):
     outdir=reuse or (out_write("剧本")/("run_web_"+tag))   # 新运行一律写进本项目 产物/剧本
     try: Path(outdir).mkdir(parents=True,exist_ok=True)
     except Exception: pass
-    try: savej(Path(outdir)/"web_run.json",dict(sig,tag=tag,proj=_cur_id(),started=int(os.times()[4])))
+    try: savej(Path(outdir)/"web_run.json",dict(sig,tag=tag,proj=_cur_id(),started=int(time.monotonic())))
     except Exception: pass
     if rolechg: _slog("提示：角色表自上次运行后已修改，已完成的 %d 窗沿用当时角色表；如需按新表全部重出请点「重跑」。"%skipn)
     SCRIPT.update(proj=_cur_id(),running=True,done=False,stopped=False,stopreq=False,step="切窗",err="",out="",
-                  log=[],started=int(os.times()[4]),elapsed=0,windows_total=0,windows_done=0,
+                  log=[],started=int(time.monotonic()),elapsed=0,windows_total=0,windows_done=0,
                   outdir=str(outdir),video=vp,procs=[])
-    _TH.Thread(target=_script_pump,args=(vp,sp,rp,str(kfdir),str(kfidx),str(outdir),tag),daemon=True).start()
+    _TH.Thread(target=_script_pump,args=(vp,sp,rp,str(kfdir),str(kfidx),str(outdir),tag,profile),daemon=True).start()
     return {"ok":True,"tag":tag,"resumed":bool(reuse),"skip":skipn}
 
 _LIVE_LOCK=_TH.Lock()
@@ -1003,7 +1031,7 @@ def _srt_health(sp,vid):
         return None
 
 
-def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag):
+def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag,profile):
     global SCRIPT_PROC
     od=Path(outdir); raw=od/"raw_plot"
     try:
@@ -1024,7 +1052,7 @@ def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag):
         if not sp: trans.write_text("",encoding="utf-8")
         wsj=od/"window_segments.json"
         r=subprocess.run([sys.executable,str(WINDOW_TOOL),"--kf",kfidx,"--transcript",str(trans),
-                          "--out",str(wsj)]+([ "--max-units",str(WINDOW_MAX_UNITS)] if WINDOW_MAX_UNITS else []),cwd=str(ROOT),capture_output=True,text=True)
+                          "--out",str(wsj)]+models.window_args(profile),cwd=str(ROOT),capture_output=True,text=True)
         if r.returncode!=0 or not wsj.exists():
             SCRIPT["err"]="切窗失败："+((r.stderr or r.stdout or "")[-200:]).strip(); return
         segs=json.loads(wsj.read_text(encoding="utf-8")).get("sceneSegments") or []
@@ -1035,14 +1063,18 @@ def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag):
         if not wins: SCRIPT["err"]="切窗结果为空"; return
         # 2) 并行全片（分波，已完成窗自动跳过）
         SCRIPT["step"]="生成剧本"; raw.mkdir(parents=True,exist_ok=True)
-        env=dict(os.environ); env.update(QWEN_API_KEY=_script_key(),SP_DISABLE_INSPECTION="1",
+        env=dict(os.environ); env.update(SCRIPT_API_KEY=profile["key"],SP_DISABLE_INSPECTION="1",
                                         SP_STREAM_SILENCE="150",SP_MAX_ATTEMPTS="2",SP_WAIT_TIMEOUT="90",
-                                        SP_API_BASE=_script_api_base(),PYTHONUNBUFFERED="1")
+                                        SP_API_BASE=profile["base"],PYTHONUNBUFFERED="1")
+        if profile["custom"]:
+            env.update(SP_DISABLE_INSPECTION="0",SP_WAIT_TIMEOUT="0")
+        else:
+            env["QWEN_API_KEY"]=profile["key"]
         _blk,_shv,_blkfp=_fj_block_load()
         if _blk and _blkfp:
             env["SP_FRAME_BLOCKLIST"]=str(_blkfp)
             _slog("输入侧风控：已剔除 %d 帧违规画面"%len(_blk))
-        N=_script_conc(); _GAP=2; _RAMP=float(os.environ.get("SP_RAMP_STEP","5")); _launch0=time.time()  # 慢启动：每_RAMP秒放开1路，打散冷启动burst
+        N=profile["concurrency"]; _GAP=2; _RAMP=float(os.environ.get("SP_RAMP_STEP","5")); _launch0=time.time()  # 慢启动：每_RAMP秒放开1路，打散冷启动burst
         import hashlib as _hl
         MEM_FP=raw/"window_memory.json"
         def _mem_load():
@@ -1062,10 +1094,8 @@ def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag):
         def _gen_cmd(w,nt):
             c=[SCRIPT_PY,str(SP_SCRIPT),"--video",vp,"--scenes",str(wsj),"--keyframes",str(kfdir),
                "--prompt",str(PROMPT_LISTEN if not sp else PROMPT_MAIN),"--dialogue-mode",("copy" if not sp else "subcopy"),"--ocr-srt",sp,
-               "--role-reference",rp,"--scene-ids",w,"--model",_script_model(),
-               "--api-base",_script_api_base(),"--api-key-env","QWEN_API_KEY",
-               "--max-output-tokens","32000","--thinking-budget","8192","--output-dir",str(raw)]
-            if nt: c.append("--no-thinking")
+               "--role-reference",rp,"--scene-ids",w,"--output-dir",str(raw)]
+            c.extend(models.generation_args(profile,nt))
             return c
         def _mk(w,kind,nt):     # kind: gen=生成 / probe=探测删帧；返回运行条目，失败抛异常
             if kind=="probe":
@@ -1080,7 +1110,7 @@ def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag):
             SCRIPT["procs"]=[(t[0],t[3],t[4]) for t in run]
         def _killall():
             for t in run:
-                try: os.killpg(os.getpgid(t[3].pid),15)
+                try: tasks.stop_tree(t[3].pid)
                 except Exception: pass
         # 续跑记忆：同输入下已判内容审核失败的窗 → 跳过（不重复烧 token）
         todo_all=[w for w in wins if not (raw/"parsed"/(w+".json")).exists()]
@@ -1133,10 +1163,10 @@ def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag):
                     try: run.append(_mk(w,"gen",False)); _sync(); continue
                     except Exception: _giveup(w,"startup"); continue
                 cls=_win_diag(raw,w).get("classify") or "UNKNOWN"     # gen 失败→按类型原地补救
-                if cls=="C_output_thinking" and not nt and w not in tried_nt and cnt[w]<=2:
+                if not profile["custom"] and cls=="C_output_thinking" and not nt and w not in tried_nt and cnt[w]<=2:
                     tried_nt.add(w); _slog("原地补救·关思考重试：%s"%w)
                     run.append(_mk(w,"gen",True)); _sync(); continue
-                if cls=="B_input_block" and w not in tried_pb and cnt[w]<=2:
+                if not profile["custom"] and cls=="B_input_block" and w not in tried_pb and cnt[w]<=2:
                     tried_pb.add(w); _slog("原地补救·删帧重试：%s"%w)
                     run.append(_mk(w,"probe",False)); _sync(); continue
                 _giveup(w,cls)
@@ -1164,7 +1194,7 @@ def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag):
     except Exception as e:
         SCRIPT["err"]=str(e)[:200]
     finally:
-        SCRIPT["elapsed"]=round(os.times()[4]-SCRIPT["started"],1) if SCRIPT.get("started") else SCRIPT.get("elapsed",0)
+        SCRIPT["elapsed"]=round(time.monotonic()-SCRIPT["started"],1) if SCRIPT.get("started") else SCRIPT.get("elapsed",0)
         SCRIPT["running"]=False
 
 def _source_check(video,strict=True):
@@ -1181,7 +1211,7 @@ def _source_check(video,strict=True):
     import subprocess
     tmp=_pstate(".gate_scan.json")                                     # 扫描工作件，跑完即删；留档的是 source_facts.json
     try:
-        subprocess.run(["python3",str(CHECK_PY),str(video),"--json",str(tmp)],
+        subprocess.run([sys.executable,str(CHECK_PY),str(video),"--json",str(tmp)],
                        capture_output=True,text=True,timeout=180)
         d=loadj(tmp,{})
     except Exception:
@@ -1206,7 +1236,7 @@ def _facts_publish(fp,d):
        此文件回答的是"这片子长什么样＋当时凭什么收"：免重探、判定可追溯、下游单一出处。"""
     if not isinstance(d,dict) or not d.get("ok"): return
     out=dict(d)
-    out.update(schema="videoscript/source-facts/v1",video=str(fp),at=int(os.times()[4]),verdict="合格")
+    out.update(schema="videoscript/source-facts/v1",video=str(fp),at=int(time.monotonic()),verdict="合格")
     try: savej(_pstate("source_facts.json"),out)
     except Exception: pass
 
@@ -1453,10 +1483,12 @@ def pipe_run():
         try:
             cfg2=dict(cfg); cfg2["script_marked"]=str(f)
             savej(CFG_FP,cfg2)
-            steps=[("① 句子表",[sys.executable,str(ROOT/"src/film_narrator/synthesis/脚本/build_sentences.py")],{}),
-                   ("② 场匹配 LLM",[sys.executable,str(ROOT/"src/film_narrator/synthesis/脚本/scene_match.py")],
-                    {"LINES":"%s_lines.tsv"%ver,"TABOUT":"剪辑表_%s.tsv"%ver}),
-                   ("③ 剪辑表→anchors",[sys.executable,str(ROOT/"src/film_narrator/synthesis/脚本/match_from_table.py")],
+            match=models.read("match")
+            match_env={"MATCH_API_KEY":match["key"],"MATCH_API_BASE":match["base"],"MATCH_MODEL":match["model"]} if match else {}
+            steps=[("① 句子表",[sys.executable,str(ROOT/"src/film_narrator/synthesis/scripts/build_sentences.py")],{}),
+                   ("② 场匹配 LLM",[sys.executable,str(ROOT/"src/film_narrator/synthesis/scripts/scene_match.py")],
+                    {**match_env,"LINES":"%s_lines.tsv"%ver,"TABOUT":"剪辑表_%s.tsv"%ver}),
+                   ("③ 剪辑表→anchors",[sys.executable,str(ROOT/"src/film_narrator/synthesis/scripts/match_from_table.py")],
                     {"TAB":"剪辑表_%s.tsv"%ver,"VER":ver,"RSV":"%s_R.tsv"%ver})]
             import shutil
             mid=_pf.mid_dir(); hist=_pf.hist_dir()
@@ -1581,8 +1613,8 @@ def gen_model(): return loadj(GENMODEL_FP,{"model":"kimi-k3.1-pro"}).get("model"
 GENSTYLE_FP=BASE/"state/gen_style.json"
 GENTHINK_FP=BASE/"state/gen_thinking.json"
 def gen_thinking(): return loadj(GENTHINK_FP,{"thinking":"on"}).get("thinking","on")
-GEN_STYLES={"第三人称顺叙":ROOT/"src/film_narrator/narration/提示词/第三人称顺叙.md",
-            "第一人称":ROOT/"src/film_narrator/narration/提示词/第一人称.md"}
+GEN_STYLES={"第三人称顺叙":ROOT/"src/film_narrator/narration/prompts/第三人称顺叙.md",
+            "第一人称":ROOT/"src/film_narrator/narration/prompts/第一人称.md"}
 def gen_style():
     """持久化的风格可能是旧版本遗留的已删档位——未知值一律回落到默认档，
     否则下拉框显示与实际生成用的提示词会不一致。"""
@@ -1810,7 +1842,7 @@ def _extract_range_audio(video, start, end, max_s=30.0):
 
 def _moss_synth(text, voice_id):
     """用已克隆的 voice_id 合成文本，返回 (ok, mp3字节/错误)。"""
-    c=_tts_cfg(); key=c.get("MOSS_API_KEY","") or os.getenv("MOSS_API_KEY","")
+    c=_tts_cfg(); key=_moss_key()
     model=c.get("MOSS_TTS_MODEL","moss-tts-2.0-flash-preview"); base=c.get("MOSS_BASE","https://api.mosi.cn/v1")
     if not key: return (False,"未配置 MOSS_API_KEY")
     if not voice_id: return (False,"该角色尚未克隆音色")
@@ -2083,6 +2115,9 @@ def _shell(active):
     except Exception:
         return None
 
+def narration_key(model):
+    return _sec("DASHSCOPE_API_KEY","QWEN_API_KEY","LLM_API_KEY") if _is_dashscope(model) else ark_key()
+
 def ark_key():
     return os.getenv("ARK_API_KEY") or _sec("ARK_API_KEY") or loadj(BASE/"state/ark_key.json",{}).get("key","")
 def _proj_names():
@@ -2107,17 +2142,9 @@ def newest_final():
         except Exception: return 0
     fs=sorted({str(q) for q in fs}, key=_mt)          # 新位置＋旧位置合并，按时间取最新
     return Path(fs[-1]) if fs else None
-PROMPT_FP=ROOT/"src/film_narrator/narration/提示词/第三人称顺叙.md"
+PROMPT_FP=ROOT/"src/film_narrator/narration/prompts/第三人称顺叙.md"
 def _active_profile_fp():
-    # 先认请求/进程级 pid（contextvar→VZB_PROJECT），再回落 current 文件；钉死 worker 由此锁在本项目
-    cid=_pf.active_id()
-    if not cid:
-        try: cid=(ROOT/"projects/current").read_text(encoding="utf-8").strip()
-        except Exception: cid=""
-    if cid:
-        f=ROOT/"projects"/cid/"profile.json"
-        if f.is_file(): return f
-    return ROOT/"src/film_narrator/synthesis/config/影片.json"
+    return _pf.active_profile_path()
 CFG_FP=_active_profile_fp()
 PROJECTS=ROOT/"projects"
 def _projects_load():
@@ -2126,12 +2153,10 @@ def _projects_load():
 def _cur_id():
     return _pf.active_id()
 def _editor_switch():
-    """通知 ③(8765) 重新解析当前项目工作目录；返回是否成功(忙/不可达=失败)。"""
-    try:
-        _r=json.loads(urllib.request.urlopen(urllib.request.Request(EDITOR_BASE+"/api/use_project",b"{}",{"Content-Type":"application/json"}),timeout=8).read())
-        return bool(_r.get("ok",True)) and not _r.get("busy")
-    except Exception:
-        return False
+    if PINNED:
+        return True
+    with editor.lock:
+        return not editor.job["busy"] and editor.reload_project()
 
 def _profile_default(name,film="",year="",director="",note=""):
     return {"name":name,"film":film,"year":year,"director":director,"note":note,"ver":"v23","src_video":"","script_marked":"","fused":"","draft":"",
@@ -2247,7 +2272,21 @@ def list_drafts():
             seen.add(str(q)); st=q.stat()
             out.append({"path":str(q),"name":str(q.relative_to(ROOT)),"mtime":st.st_mtime,"size":st.st_size})
     out.sort(key=lambda x:-x["mtime"]); return out
-class H(BaseHTTPRequestHandler):
+from film_narrator.synthesis.editor import routes as editor
+
+
+class H(editor.EditorRoutes, BaseHTTPRequestHandler):
+    def _editor_route(self):
+        if self.path.startswith("/editor/"):
+            self.path=self.path[len("/editor"):]
+            return True
+        return False
+
+    def do_HEAD(self):
+        if self._editor_route():
+            return self.editor_head()
+        self.send_error(404)
+
     def log_message(self,*a): pass
     def _html(self,bs):
         self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8")
@@ -2293,6 +2332,19 @@ class H(BaseHTTPRequestHandler):
             subprocess.run(["ffmpeg","-y","-v","error","-ss","250","-i",PR["src_video"],"-frames:v","1","-vf","scale=640:-2",str(out)],capture_output=True)
         return str(out)
     _RESOLVED=[None]   # 上次把 CFG_FP/PR 解析到的项目
+    def _switch_blocked(self):
+        if PINNED or not editor.job["busy"]:
+            return False
+        candidate=self._arg("project")
+        route=self.path.partition("?")[0]
+        if (candidate and candidate!=_cur_id()) or route in {
+            "/api/project_create","/api/project_open","/api/project_copy","/api/project_delete"
+        }:
+            self.close_connection=True
+            self._j({"ok":False,"busy":True,"err":"视频合成任务进行中，完成后再切换项目"},409)
+            return True
+        return False
+
     def _pin(self):
         """A方案：请求级项目上下文。_PID_CV 决定本请求所有路径/配置归属，
         不再依赖会被别的标签页改写的 projects/current；CFG_FP/PR 解析到本请求项目并在持锁期间稳定。"""
@@ -2319,10 +2371,15 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         with CTX_LOCK:
+            if self._switch_blocked(): return
             self._pin()
+            if self._editor_route():
+                return self.editor_get()
             return self._handle_GET()
     def _handle_GET(self):
         u=self.path.split("?")[0]
+        if u=="/api/model_settings":
+            self._j(models.public()); return
         if u in _ROUTE:
             # 默认给外壳（页面实例常驻）；embed=1 是外壳里的帧要的裸页面，shell=0 退回旧行为
             if self._arg("embed")=="1" or self._arg("shell")=="0":
@@ -2348,20 +2405,25 @@ class H(BaseHTTPRequestHandler):
             elif d.get("err"): d["state"]="失败"
             elif d.get("done"): d["state"]="已完成"
             else: d["state"]="未开始"
-            if CASTOCR.get("running") and CASTOCR.get("started"): d["elapsed"]=round(os.times()[4]-CASTOCR["started"],1)
+            if CASTOCR.get("running") and CASTOCR.get("started"): d["elapsed"]=round(time.monotonic()-CASTOCR["started"],1)
             self._j(d)
         elif u=="/api/cast_ocr_preview":
             v=_up_view("cast")
             self._j({"running":CASTOCR["running"],"items":v["items"],"log":v["log"],
                      "samples":v["samples"],"out":CASTOCR.get("out") or ""})
         elif u=="/api/cpu_info":
-            _up={"ready":upstream.healthy(),"engine":upstream.UP_ENGINE,"mode":upstream.UP_MODE,
-                 "port":upstream.PORT,"err":upstream.spawn_error(),"venv":upstream.VENV_PY.exists(),
-                 "min_score":upstream.MIN_SCORE,"auto_setup":upstream.AUTO_SETUP,
-                 "last_options":_LASTOPT.get("sub") or _LASTOPT.get("cast"),
-                 "setup":upstream.setup_status()}
-            _h=upstream.health(); _up["health"]=_h
-            _up["engines"]=upstream.engines() if _up["ready"] else []
+            if LOCAL_OCR:
+                _up={"engine":"videocr" if tasks.WINDOWS else "lightocr","idle":True}
+            elif not (OCR["running"] or CASTOCR["running"] or upstream.setup_running() or any(JOBS.values())):
+                _up={"engine":upstream.UP_ENGINE,"idle":True}
+            else:
+                _up={"ready":upstream.healthy(),"engine":upstream.UP_ENGINE,"mode":upstream.UP_MODE,
+                     "port":upstream.PORT,"err":upstream.spawn_error(),"venv":upstream.VENV_PY.exists(),
+                     "min_score":upstream.MIN_SCORE,"auto_setup":upstream.AUTO_SETUP,
+                     "last_options":_LASTOPT.get("sub") or _LASTOPT.get("cast"),
+                     "setup":upstream.setup_status()}
+                _h=upstream.health(); _up["health"]=_h
+                _up["engines"]=upstream.engines() if _up["ready"] else []
             self._j({"cpu":N_CPU,"auto":AUTO_WORKERS,"max":MAX_WORKERS,"reserve":CPU_RESERVE,
                      "used":cpu_used(),"free":cpu_free(),"load":cpu_load(),"upstream":_up})
         elif u=="/api/ocr_status":
@@ -2371,7 +2433,7 @@ class H(BaseHTTPRequestHandler):
             elif d.get("err"): d["state"]="失败"
             elif d.get("done"): d["state"]="已完成"
             else: d["state"]="未开始"
-            if OCR.get("running") and OCR.get("started"): d["elapsed"]=round(os.times()[4]-OCR["started"],1)
+            if OCR.get("running") and OCR.get("started"): d["elapsed"]=round(time.monotonic()-OCR["started"],1)
             self._j(d)
         elif u=="/api/fenjing_status":
             v=_fenjing_view()
@@ -2422,7 +2484,7 @@ class H(BaseHTTPRequestHandler):
             elif d.get("err"): d["state"]="失败"
             elif d.get("done"): d["state"]="已完成"
             else: d["state"]="未开始"
-            if d.get("running") and d.get("started"): d["elapsed"]=round(os.times()[4]-d["started"],1)
+            if d.get("running") and d.get("started"): d["elapsed"]=round(time.monotonic()-d["started"],1)
             self._j(d)
         elif u=="/api/script_status":
             d=_job_view(SCRIPT); d["log"]=SCRIPT.get("log",[])[-400:]; d.pop("procs",None)
@@ -2440,7 +2502,7 @@ class H(BaseHTTPRequestHandler):
             elif d.get("err"): d["state"]="失败"
             elif d.get("done"): d["state"]="已完成"
             else: d["state"]="未开始"
-            if d.get("running") and d.get("started"): d["elapsed"]=round(os.times()[4]-d["started"],1)
+            if d.get("running") and d.get("started"): d["elapsed"]=round(time.monotonic()-d["started"],1)
             wt=d.get("windows_total") or 0; wd=d.get("windows_done") or 0
             d["pct"]=100.0 if d.get("done") else (round(wd/wt*100,1) if wt else 0)
             self._j(d)
@@ -2465,7 +2527,7 @@ class H(BaseHTTPRequestHandler):
                 lines=[{"i":n,"t":" ".join(ls[ti+1:])} for n,(ls,ti) in enumerate(list(_srt_iter(Path(cs).read_text(encoding="utf-8",errors="replace")))[:400])]
             self._j({"lines":lines,"running":CASTOCR.get("running"),"text":raw})
         elif u=="/api/role_preview":
-            rp=PR.get("role_table") or (ROLE.get("out") if ROLE.get("proj")==_cur_id() else "") or ""
+            rp=PR.get("role_table") or ""
             lines=[]; raw=""
             if rp and Path(rp).exists():
                 raw=Path(rp).read_text(encoding="utf-8",errors="replace")
@@ -2473,7 +2535,9 @@ class H(BaseHTTPRequestHandler):
             self._j({"lines":lines,"name":os.path.basename(rp) if rp else "","text":raw})
         elif u=="/api/ocr_preview":
             _own=OCR.get("proj")==_cur_id()
-            out=PR.get("ocr_srt") or (OCR.get("out") if _own else "") or ""
+            out=PR.get("ocr_srt") or ""
+            if not out and not (_own and OCR.get("running")):
+                self._j({"running":False,"items":[],"log":[],"samples":0,"out":"","text":""}); return
             if (_own and OCR.get("running")) or not (out and Path(out).exists()):
                 v=_up_view("sub") if _own else {"items":[],"log":[],"samples":0}
                 self._j({"running":bool(_own and OCR.get("running")),"items":v["items"],"log":v["log"],
@@ -2546,9 +2610,13 @@ class H(BaseHTTPRequestHandler):
         elif u=="/api/flow": self._j(flow())
         elif u=="/api/gen_status": self._j(GEN)
         elif u=="/api/tts_status":
-            try: self._j(json.loads(urllib.request.urlopen(EDITOR_BASE+"/api/status",timeout=3).read()))
+            try: self._j(dict(editor.job))
             except Exception: self._j({"busy":False,"done":0,"total":0,"down":True})
-        elif u=="/api/gen_model": self._j({"model":gen_model(),"options":["kimi-k3.1-pro","deepseek-v4.1-flash","qwen3.8-max","qwen3.8-flash","qwen4-max","doubao-seed-evolving","doubao-seed-2.1-lite","doubao-seed-2.1-pro","doubao-seed-2.1-turbo"]})
+        elif u=="/api/gen_model":
+            custom=models.read("narration")
+            if custom:
+                self._j({"model":custom["model"],"options":[custom["model"]],"custom":True}); return
+            self._j({"model":gen_model(),"options":["kimi-k3.1-pro","deepseek-v4.1-flash","qwen3.8-max","qwen3.8-flash","qwen4-max","doubao-seed-evolving","doubao-seed-2.1-lite","doubao-seed-2.1-pro","doubao-seed-2.1-turbo"]})
         elif u=="/api/gen_style": self._j({"style":gen_style(),"options":list(GEN_STYLES)})
         elif u=="/api/gen_thinking": self._j({"thinking":gen_thinking()})
         elif u=="/api/gen_params": self._j({**gen_params_active(),"words_default":list(GEN_WORDS_DEFAULT),
@@ -2563,7 +2631,7 @@ class H(BaseHTTPRequestHandler):
             f=newest_final()
             cfg=loadj(CFG_FP,{})
             self._j({"final":str(f) if f else "","final_mtime":f.stat().st_mtime if f else 0,
-                     "drafts":list_drafts(),"haskey":bool(ark_key()),
+                     "drafts":list_drafts(),"haskey":bool(models.read("narration") or narration_key(gen_model())),
                      "draft":cfg.get("draft",""),"ver":cfg.get("ver","")})
         elif u=="/api/prompt":
             self._j({"text":PROMPT_FP.read_text(encoding="utf-8") if PROMPT_FP.exists() else ""})
@@ -2683,7 +2751,7 @@ class H(BaseHTTPRequestHandler):
             self._j({"ok":False,"err":str(e) if str(e)!="上传不完整" else "上传不完整"},400); return
         if pick_key:                              # 上传即选定，省一步操作
             m=loadj(MAT,{}); old=m.get(pick_key,"")
-            m[pick_key]=str(fp); m["updated"]=int(os.times()[4]); savej(MAT,m); _apply_material()
+            m[pick_key]=str(fp); m["updated"]=int(time.monotonic()); savej(MAT,m); _apply_material()
             if pick_key=="video":
                 _facts_publish(str(fp),gd)       # 事实按转正后的路径留档
                 _sync_profile_video(str(fp))
@@ -2699,11 +2767,26 @@ class H(BaseHTTPRequestHandler):
         self._j({"ok":True,"path":str(fp),"size_mb":round(fp.stat().st_size/1048576,1),"selected":bool(pick_key)})
     def do_POST(self):
         with CTX_LOCK:            # 261214 整请求持锁：防两标签页并发时上下文被中途劫持
+            if self._switch_blocked(): return
             self._pin()
+            if self._editor_route():
+                return self.editor_post()
             return self._handle_POST()
     def _handle_POST(self):
         global CFG_FP
         u=self.path.split("?")[0]
+        if u=="/api/model_settings":
+            if self.headers.get("X-Studio-Settings")!="1" or self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin":
+                self._j({"err":"仅允许本机创作台修改配置"},403); return
+            try:
+                n=int(self.headers.get("Content-Length",0))
+                if not 0<n<=16384: raise ValueError("配置大小异常")
+                models.save(json.loads(self.rfile.read(n)))
+            except (json.JSONDecodeError,UnicodeError,OSError):
+                self._j({"err":"无法读取或保存本机配置"},400); return
+            except ValueError as exc:
+                self._j({"err":str(exc)},400); return
+            self._j({"ok":True}); return
         if u=="/api/fenjing_save":
             # 分镜墙保存修订：前端导出同构 json → 校验 → 原子写入 keyframes_edited.json
             n=int(self.headers.get("Content-Length",0))
@@ -2785,13 +2868,13 @@ class H(BaseHTTPRequestHandler):
                     if not blk: break
                     fh.write(blk); left-=len(blk)
             if got and fp.stat().st_size!=got: self._j({"err":"上传不完整"},400); return
-            m=loadj(MAT,{}); m["cast"]=str(fp); m["updated"]=int(os.times()[4]); savej(MAT,m); _apply_material()
+            m=loadj(MAT,{}); m["cast"]=str(fp); m["updated"]=int(time.monotonic()); savej(MAT,m); _apply_material()
             self._j({"ok":True,"rows":len(_cast_parse(fp))}); return
         if u=="/api/role_stop":
             global ROLE_PROC
             ROLE["stopreq"]=True
             try:
-                if ROLE_PROC and ROLE_PROC.poll() is None: os.killpg(os.getpgid(ROLE_PROC.pid),15)
+                if ROLE_PROC and ROLE_PROC.poll() is None: tasks.stop_tree(ROLE_PROC.pid)
             except Exception: pass
             self._j({"ok":True}); return
         if u=="/api/script_stop":
@@ -2799,10 +2882,10 @@ class H(BaseHTTPRequestHandler):
             for _t in list(SCRIPT.get("procs") or []):
                 try:
                     _pr=_t[3] if len(_t)>=4 else _t[1]
-                    if _pr.poll() is None: os.killpg(os.getpgid(_pr.pid),15)
+                    if _pr.poll() is None: tasks.stop_tree(_pr.pid)
                 except Exception: pass
             try:
-                if SCRIPT_PROC and SCRIPT_PROC.poll() is None: os.killpg(os.getpgid(SCRIPT_PROC.pid),15)
+                if SCRIPT_PROC and SCRIPT_PROC.poll() is None: tasks.stop_tree(SCRIPT_PROC.pid)
             except Exception: pass
             self._j({"ok":True}); return
         n=int(self.headers.get("Content-Length",0)); b=json.loads(self.rfile.read(n) or b"{}")
@@ -2810,8 +2893,13 @@ class H(BaseHTTPRequestHandler):
             vp=PR.get("src_video",""); sp=PR.get("ocr_srt","")
             cs=PR.get("cast_srt",""); cf=PR.get("cast_file","")
             if not (vp or sp or cs or cf): self._j({"err":"请先上传视频（至少知道片名）"},400); return
-            if not _llm_key(): self._j({"err":"未配置模型密钥，请先配置 API 密钥后再生成角色表"},400); return
-            if not ROLE_SH.exists(): self._j({"err":"缺少角色表管线"},500); return
+            _cfg=_llm_cfg()
+            _tv=(_sec("TAVILY_API_KEY") or _cfg.get("TAVILY_API_KEY") or "").strip()
+            if not _tv:
+                self._j({"err":"生成角色表需要 TAVILY_API_KEY，请在 ~/.film-narrator/secrets.env 中填写后重启创作台"},400); return
+            cast=models.read("cast")
+            if not cast and not _llm_key(): self._j({"err":"未配置模型密钥，请先配置 API 密钥后再生成角色表"},400); return
+            if not ROLE_RUNNER.exists(): self._j({"err":"缺少角色表管线"},500); return
             if ROLE["running"]: self._j({"err":"角色表正在生成"},409); return
             _nm=vp or sp or cs or cf
             _movie=(PR.get("film") or PR.get("name") or os.path.basename(_nm)).strip()  # 抓取用干净片名(项目信息优先)
@@ -2834,26 +2922,25 @@ class H(BaseHTTPRequestHandler):
                           open(str(castp)+".json","w",encoding="utf-8"),ensure_ascii=False,indent=1)
             # 没有(或已✕删)web角色名单 → 不写种子，管线即“不带名单、纯资料生成”
             env=dict(os.environ)
-            _cfg=_llm_cfg()
             _wdir=src_write("角色表资料")/"网站资料"/slug          # 网站资料按片隔离，避免新项目复用旧片缓存
             env.update(MOVIE=_movie,SRT=(cs or sp),TRANSCRIPT="",   # 不注入台词/字幕：角色表只依据名单+网站资料
                        CAST=str(castp),W_=str(_wdir),
                        OUT=str(out_write("角色表")),SLUG=re.sub(r'[^0-9A-Za-z\u4e00-\u9fff]+','',str(_movie))[:24],   # 项目层输出＋文件名带片名
                        GEN=str(src_write("角色表资料")/"生成"),LOG=str(src_write("角色表资料")/"运行日志"),  # 中间件与日志也进项目
-                       LLM_API_KEY=_llm_key(), YEAR=_year, DIRECTOR=_director,  # 项目信息:年份/导演供抓取与身份校验
-                       PY=ROLE_PY if Path(ROLE_PY).exists() else "python3")
+                       LLM_API_KEY=cast.get("key") or _llm_key(), YEAR=_year, DIRECTOR=_director,  # 项目信息:年份/导演供抓取与身份校验
+                       PY=ROLE_PY if Path(ROLE_PY).exists() else sys.executable)
             if _cfg.get("AI_BASE_URL"): env["LLM_API_BASE"]=_cfg["AI_BASE_URL"]
-            _tv=_cfg.get("TAVILY_API_KEY") or _sec("TAVILY_API_KEY")
-            if _tv: env["TAVILY_API_KEY"]=_tv
-            cmd=["zsh",str(ROLE_SH),vv,(_cfg.get("MODEL_NAME") or "qwen-plus")]
+            if cast: env.update(LLM_API_BASE=cast["base"],LLM_API_STYLE="chat",LLM_DISABLE_THINKING="0")
+            env["TAVILY_API_KEY"]=_tv
+            cmd=[ROLE_PY,"-X","utf8",str(ROLE_RUNNER),vv,(cast.get("model") or _cfg.get("MODEL_NAME") or "qwen-plus")]
             ROLE.update(running=True,step="启动",err="",out="",log=[],rows=0,cov=None,done=0,stopped=False,
-                        stopreq=False,started=int(os.times()[4]),vv=vv,slug=slug,proj=_cur_id(),matfp=str(MAT))
+                        stopreq=False,started=int(time.monotonic()),vv=vv,slug=slug,proj=_cur_id(),matfp=str(MAT))
             def pump():
                 global ROLE_PROC
                 import subprocess
                 try:
                     pr=subprocess.Popen(cmd,cwd=str(ROLE_DIR),env=env,stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT,text=True,bufsize=1,start_new_session=True)
+                                        stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",bufsize=1,start_new_session=True)
                     ROLE_PROC=pr
                     for ln in pr.stdout:
                         ln=(ln or "").strip()
@@ -2871,7 +2958,7 @@ class H(BaseHTTPRequestHandler):
                     fp=Path(ROLE["out"]) if ROLE["out"] else Path("")
                     if pr.returncode==0 and fp.exists():
                         _mfp=Path(ROLE.get("matfp") or str(MAT))
-                        m2=loadj(_mfp,{}); m2["role"]=str(fp); m2["updated"]=int(os.times()[4]); savej(_mfp,m2)
+                        m2=loadj(_mfp,{}); m2["role"]=str(fp); m2["updated"]=int(time.monotonic()); savej(_mfp,m2)
                         if _cur_id()==ROLE.get("proj"): _apply_material()
                         try: ROLE["rows"]=_role_rows(fp.read_text(encoding="utf-8",errors="replace"))
                         except Exception: pass
@@ -2881,7 +2968,7 @@ class H(BaseHTTPRequestHandler):
                 except Exception as e:
                     ROLE["err"]=str(e)[:200]
                 finally:
-                    ROLE["elapsed"]=round(os.times()[4]-ROLE["started"],1) if ROLE.get("started") else ROLE.get("elapsed",0)
+                    ROLE["elapsed"]=round(time.monotonic()-ROLE["started"],1) if ROLE.get("started") else ROLE.get("elapsed",0)
                     ROLE["running"]=False
             _TH.Thread(target=pump,daemon=True).start()
             self._j({"ok":True,"vv":vv,"slug":slug}); return
@@ -2902,7 +2989,7 @@ class H(BaseHTTPRequestHandler):
                         _facts_publish(str(fp),dd)
                     m[k]=str(fp); ch=True
             if ch:
-                m["updated"]=int(os.times()[4]); savej(MAT,m); _apply_material()
+                m["updated"]=int(time.monotonic()); savej(MAT,m); _apply_material()
                 if b.get("video"): _sync_profile_video(m.get("video",""))
                 if b.get("video"): 
                     try: _pstate("poster.jpg").unlink()
@@ -2916,11 +3003,8 @@ class H(BaseHTTPRequestHandler):
             if ":" in v: eng,per=v.split(":",1)
             editor_ok=False
             try:
-                import urllib.request as _rq
-                _bd=json.dumps({"mode":("baidu" if eng=="baidu" else "edge"),
-                                "voice_id":(per if eng=="baidu" else ""),"label":lbl}).encode()
-                _rq.urlopen(_rq.Request(EDITOR_BASE+"/api/set_voice",data=_bd,
-                          headers={"Content-Type":"application/json"}),timeout=5).read()
+                editor.set_voice({"mode":"baidu" if eng=="baidu" else "edge",
+                                  "voice_id":per if eng=="baidu" else "","label":lbl})
                 editor_ok=True
             except Exception: editor_ok=False
             cid=_cur_id()
@@ -2953,7 +3037,7 @@ class H(BaseHTTPRequestHandler):
             upstream.set_min_score(v); ok=upstream.restart()
             self._j({"ok":ok,"min_score":upstream.MIN_SCORE,"err":upstream.spawn_error()}); return
         if u=="/api/ocr_edit":
-            sp=PR.get("ocr_srt") or OCR.get("out") or ""
+            sp=PR.get("ocr_srt") or ""
             if not sp or not Path(sp).exists(): self._j({"err":"字幕文件不存在"},400); return
             i=int(b.get("i",-1)); txt=(b.get("text") or "").strip()
             blocks=list(_srt_iter(Path(sp).read_text(encoding="utf-8",errors="replace")))
@@ -2966,41 +3050,39 @@ class H(BaseHTTPRequestHandler):
             Path(sp).write_text("\n\n".join(out)+"\n",encoding="utf-8")
             self._j({"ok":True,"n":n}); return
         if u=="/api/ocr_save":
-            sp=PR.get("ocr_srt") or OCR.get("out") or ""
+            sp=PR.get("ocr_srt") or ""
             if not sp: self._j({"err":"无字幕文件路径"},400); return
             txt=b.get("text") or ""
             Path(sp).write_text(txt,encoding="utf-8")
             self._j({"ok":True,"n":sum(1 for _ in _srt_iter(txt))}); return
-        if u=="/api/material_delete":
-            kind=(b.get("kind") or self._arg("kind") or "").strip()
-            keymap={"srt":["srt"],"role":["role"],"cast":["cast","cast_srt"]}
-            keys=keymap.get(kind)
-            if not keys: self._j({"err":"未知类型"},400); return
-            m=loadj(MAT,{}); _ts=int(os.times()[4]); renamed=[]
-            for _k in keys:
-                _fp=(m.get(_k) or "").strip()
-                if _fp and Path(_fp).exists():
-                    try: Path(_fp).rename(_fp+".弃用%d"%_ts); renamed.append(os.path.basename(_fp))
-                    except Exception:
-                        try: Path(_fp).unlink()
-                        except Exception: pass
-                m[_k]=""
-            savej(MAT,m); _apply_material()
-            self._j({"ok":True,"kind":kind,"renamed":renamed}); return
-        if u=="/api/cast_delete":
-            # 叉掉名单：清空 material 里的 cast/cast_srt 引用（文件改名保留，可恢复），
-            # 之后即可“无角色名单”直接生成角色表。
-            m=loadj(MAT,{}); _ts=int(os.times()[4])
-            for _k in ("cast","cast_srt"):
-                _fp=(m.get(_k) or "").strip()
-                if _fp and Path(_fp).exists():
-                    try: Path(_fp).rename(_fp+".弃用%d"%_ts)
-                    except Exception:
-                        try: Path(_fp).unlink()
-                        except Exception: pass
-                m[_k]=""
-            savej(MAT,m); _apply_material()
-            self._j({"ok":True}); return
+        if u in ("/api/material_delete","/api/cast_delete"):
+            kind="cast" if u=="/api/cast_delete" else b.get("kind")
+            options={"srt":(OCR,"sub",["srt"]), "cast":(CASTOCR,"cast",["cast","cast_srt"]),
+                     "role":(ROLE,None,["role"])}
+            if kind not in options: self._j({"err":"未知类型"},400); return
+            state,slot,keys=options[kind]
+            if any(j.get("running") and j.get("proj")==_cur_id() for j in (state,ROLE,SCRIPT)):
+                self._j({"err":"请先等待识别或生成任务结束"},409); return
+            m=loadj(MAT,{})
+            current=m.get(kind) or (os.path.basename(m.get("cast_srt") or "") if kind=="cast" else "")
+            if b.get("expected") and current!=b["expected"]:
+                self._j({"err":"材料已更新，请刷新后重试"},409); return
+            for key in keys: m[key]=""
+            m["updated"]=int(time.monotonic())
+            savej(MAT,m)
+            if state.get("proj")==_cur_id():
+                state.update(out="",done=0,err="",log=[],pct=0,cues=0,samples=0,stopped=False,state="未开始")
+            if slot:
+                JOBS[slot]=None
+                jobs=loadj(_ocrjob_fp(),{})
+                if slot in jobs:
+                    jobs.pop(slot)
+                    savej(_ocrjob_fp(),jobs)
+            _apply_material()
+            if kind=="srt":
+                editor.SRT_FP=""
+                editor.load_cues()
+            self._j({"ok":True,"kind":kind}); return
         if u=="/api/cast_save":
             cf=PR.get("cast_file") or ""
             if not cf: self._j({"err":"无名单文件路径"},400); return
@@ -3008,7 +3090,7 @@ class H(BaseHTTPRequestHandler):
             Path(cf).write_text(txt,encoding="utf-8")
             self._j({"ok":True,"rows":len([x for x in txt.splitlines() if x.strip()])}); return
         if u=="/api/role_save":
-            rp=PR.get("role_table") or ROLE.get("out") or ""
+            rp=PR.get("role_table") or ""
             if not rp: self._j({"err":"无角色表文件路径"},400); return
             txt=b.get("text") or ""
             Path(rp).write_text(txt,encoding="utf-8")
@@ -3051,6 +3133,8 @@ class H(BaseHTTPRequestHandler):
             slot="cast" if u=="/api/cast_ocr_stop" else "sub"
             st=CASTOCR if slot=="cast" else OCR
             try:
+                if st.get("running"): st["stopped"]=True
+                if LOCAL_OCR and st.get("ocr_pid"): tasks.stop_tree(st["ocr_pid"])
                 jb=JOBS.get(slot)
                 if jb and jb.get("job_id"):
                     upstream.cancel(jb["job_id"])
@@ -3067,72 +3151,80 @@ class H(BaseHTTPRequestHandler):
             if st["running"]: self._j({"err":"OCR 正在运行"},409); return
             stem=os.path.splitext(os.path.basename(vp))[0]
             outp=str(src_write("字幕")/(stem+("_片尾OCR.srt" if slot=="cast" else "_OCR.srt")))
-            sample=float(b.get("sample") or 0.3); start=float(b.get("start") or 0); end=float(b.get("end") or 0)
-            st.update(running=True,pct=0,cues=0,err="",out=outp,log=[],done=0,stopped=False,
-                      engine="上游/"+upstream.UP_ENGINE,roi=roi,sample=sample,video=vp,
-                      started=int(os.times()[4]),job="",workers=0,state="提交中",proj=_cur_id())
+            sample=None if tasks.WINDOWS else tasks.SAMPLE_SECONDS; start=float(b.get("start") or 0); end=float(b.get("end") or 0)
+            if start<0 or (end and end<=start):
+                self._j({"err":"请检查识别起止时间"},400); return
+            st.update(running=True,pct=0,samples=0,cues=0,err="",out=outp,log=[],done=0,stopped=False,
+                      engine="videocr" if tasks.WINDOWS else ("lightocr" if LOCAL_OCR else "上游/"+upstream.UP_ENGINE),roi=roi,sample=sample,video=vp,
+                      started=int(time.monotonic()),job="",workers=0,state="提交中",proj=_cur_id())
             def pump():
                 jb=None
                 try:
-                    # 首次使用：自动装依赖（用户不用开终端），装完继续提交
-                    if not upstream.installed():
-                        upstream.start_setup()
-                        while upstream.setup_running() and not upstream.installed():
-                            if st.get("stopped"): raise RuntimeError("已取消")
-                            _sp=upstream.setup_status()
-                            st["state"]="安装依赖中"; st["setup"]=_sp
-                            _tl=(_sp["tail"] or ["准备中…"])[-1]
-                            if not st["log"] or st["log"][-1]!=_tl:
-                                st["log"].append(_tl); st["log"]=st["log"][-200:]
-                            time.sleep(2)
-                        if not upstream.installed():
-                            raise RuntimeError("依赖自动安装失败："+(upstream.setup_status()["err"] or "见 /tmp/upstream_setup.log"))
+                    if LOCAL_OCR:
                         st["state"]="识别中"
-                    jb=upstream.submit(vp,roi,start,end,sample,float(b.get("conf") or 0.7),
-                                       language=(b.get("language") or "zh_en"),
-                                       mode=(b.get("mode") or None),engine="lightocr",
-                                       zone_mode=(b.get("zone_mode") or "auto"),
-                                       restart=bool(b.get("restart")))
-                    JOBS[slot]=jb; _ACC[slot]={}
-                    try:
-                        _mj=loadj(_ocrjob_fp(),{}); _mj[slot]={"job_id":jb["job_id"],"fps":jb.get("fps"),
-                                                         "similarity":jb.get("similarity"),"out":outp}
-                        savej(_ocrjob_fp(),_mj)
-                    except Exception: pass
-                    try:
-                        _ji=upstream.job_info(jb["job_id"])
-                        if _ji.get("options"):
-                            _LASTOPT[slot]=_ji["options"]
-                            # 用上游【实际采用】的 fps/相似度来复现它的合并（选自动档位时
-                            # 我们传的 fps 会被 autotune 覆盖，不取回真实值条数就会对不上）
-                            jb["fps"]=_ji["options"].get("fps") or jb.get("fps")
-                            jb["similarity"]=_ji["options"].get("similarity") or jb.get("similarity")
-                    except Exception: pass
-                    _hh=upstream.health()
-                    if isinstance(_hh.get("worker_count"),int): st["workers"]=_hh["worker_count"]
-                    st["log"].append("[upstream] job=%s engine=%s 时间戳=%s 范围=%.1f~%.1fs"
-                                                   %(jb["job_id"][:8],jb.get("engine"),
-                                                     jb.get("ts","?"),jb.get("start",0),jb.get("end",0)))
-                    sinfo={}
-                    while True:
-                        sinfo=upstream.status(jb["job_id"])
-                        st["pct"]=sinfo["pct"]; st["err"]=sinfo["err"]; st["state"]=sinfo["state"]
-                        line="[upstream] %s %s %s%%"%(sinfo["phase"],sinfo["message"],sinfo["pct"])
-                        if not st["log"] or st["log"][-1]!=line:
-                            st["log"].append(line); st["log"]=st["log"][-400:]
+                        tasks.run_videocr(_pipeline_py(()),vp,roi,start,end,outp,st,"videocr" if tasks.WINDOWS else "lightocr")
+                        sinfo={"raw_status":"canceled" if st["stopped"] else "done"}
+                    else:
+                        # 首次使用：自动装依赖（用户不用开终端），装完继续提交
+                        if not upstream.installed():
+                            upstream.start_setup()
+                            while upstream.setup_running() and not upstream.installed():
+                                if st.get("stopped"): raise RuntimeError("已取消")
+                                _sp=upstream.setup_status()
+                                st["state"]="安装依赖中"; st["setup"]=_sp
+                                _tl=(_sp["tail"] or ["准备中…"])[-1]
+                                if not st["log"] or st["log"][-1]!=_tl:
+                                    st["log"].append(_tl); st["log"]=st["log"][-200:]
+                                time.sleep(2)
+                            if not upstream.installed():
+                                raise RuntimeError("依赖自动安装失败："+(upstream.setup_status()["err"] or "见 /tmp/upstream_setup.log"))
+                            st["state"]="识别中"
+                        jb=upstream.submit(vp,roi,start,end,sample,float(b.get("conf") or 0.7),
+                                           language=(b.get("language") or "zh_en"),
+                                           mode=(b.get("mode") or None),engine="lightocr",
+                                           zone_mode=(b.get("zone_mode") or "auto"),
+                                           restart=bool(b.get("restart")))
+                        JOBS[slot]=jb; _ACC[slot]={}
                         try:
-                            v=_up_view(slot)
-                            st["cues"]=len(v["items"])                  # 合并后的字幕条数（原来是样本行数，虚高数倍）
-                            st["samples"]=v["samples"]
-                            st["reused"]=sum(1 for r in v["log"] if r["reused"])
+                            _mj=loadj(_ocrjob_fp(),{}); _mj[slot]={"job_id":jb["job_id"],"fps":jb.get("fps"),
+                                                             "similarity":jb.get("similarity"),"out":outp}
+                            savej(_ocrjob_fp(),_mj)
                         except Exception: pass
-                        if not sinfo["running"]: break
-                        if st.get("stopped"): break
-                        time.sleep(1.5)
+                        try:
+                            _ji=upstream.job_info(jb["job_id"])
+                            if _ji.get("options"):
+                                _LASTOPT[slot]=_ji["options"]
+                                # 用上游【实际采用】的 fps/相似度来复现它的合并（选自动档位时
+                                # 我们传的 fps 会被 autotune 覆盖，不取回真实值条数就会对不上）
+                                jb["fps"]=_ji["options"].get("fps") or jb.get("fps")
+                                jb["similarity"]=_ji["options"].get("similarity") or jb.get("similarity")
+                        except Exception: pass
+                        _hh=upstream.health()
+                        if isinstance(_hh.get("worker_count"),int): st["workers"]=_hh["worker_count"]
+                        st["log"].append("[upstream] job=%s engine=%s 时间戳=%s 范围=%.1f~%.1fs"
+                                                       %(jb["job_id"][:8],jb.get("engine"),
+                                                         jb.get("ts","?"),jb.get("start",0),jb.get("end",0)))
+                        sinfo={}
+                        while True:
+                            sinfo=upstream.status(jb["job_id"])
+                            st["pct"]=sinfo["pct"]; st["err"]=sinfo["err"]; st["state"]=sinfo["state"]
+                            line="[upstream] %s %s %s%%"%(sinfo["phase"],sinfo["message"],sinfo["pct"])
+                            if not st["log"] or st["log"][-1]!=line:
+                                st["log"].append(line); st["log"]=st["log"][-400:]
+                            try:
+                                v=_up_view(slot)
+                                st["cues"]=len(v["items"])                  # 合并后的字幕条数（原来是样本行数，虚高数倍）
+                                st["samples"]=v["samples"]
+                                st["reused"]=sum(1 for r in v["log"] if r["reused"])
+                            except Exception: pass
+                            if not sinfo["running"]: break
+                            if st.get("stopped"): break
+                            time.sleep(1.5)
                     if sinfo.get("raw_status")=="done":
-                        n,_=upstream.collect(jb["job_id"],outp,offset=jb.get("offset",0.0),pts=jb.get("pts"),
-                                             orig_pts=jb.get("orig_pts"),j0=jb.get("j0",0))
-                        st["cues"]=n
+                        if not LOCAL_OCR:
+                            n,_=upstream.collect(jb["job_id"],outp,offset=jb.get("offset",0.0),pts=jb.get("pts"),
+                                                 orig_pts=jb.get("orig_pts"),j0=jb.get("j0",0))
+                            st["cues"]=n
                         fp=Path(outp)
                         if fp.exists():
                             _mfp=PROJECTS/st["proj"]/"state"/"material.json" if (st.get("proj") and (PROJECTS/st["proj"]).is_dir()) else MAT
@@ -3147,7 +3239,7 @@ class H(BaseHTTPRequestHandler):
                                         cf.write_text("\n".join(keep)+"\n",encoding="utf-8")   # 直接存原始OCR行，可编辑
                                         m2["cast"]=str(cf)
                                 except Exception: pass
-                            m2["updated"]=int(os.times()[4]); savej(_mfp,m2)
+                            m2["updated"]=int(time.monotonic()); savej(_mfp,m2)
                             if _cur_id()==st.get("proj"): _apply_material()
                         st.update(pct=100,done=1,state="已完成")
                     elif sinfo.get("raw_status")=="canceled" or st.get("stopped"):
@@ -3159,10 +3251,10 @@ class H(BaseHTTPRequestHandler):
                     st["err"]=(str(e)[:200]); st["state"]="失败"
                 finally:
                     if jb: upstream.cleanup(jb.get("tmp"))
-                    st["elapsed"]=round(os.times()[4]-st["started"],1) if st.get("started") else st.get("elapsed",0)
+                    st["elapsed"]=round(time.monotonic()-st["started"],1) if st.get("started") else st.get("elapsed",0)
                     st["running"]=False
-            _TH.Thread(target=pump,daemon=True).start()
-            self._j({"ok":True,"out":outp,"via":"upstream"})
+            _spawn(st["proj"],pump)
+            self._j({"ok":True,"out":outp,"via":st["engine"]})
         elif u=="/api/ocr_status": self._j(_job_view(OCR,"log"))
         elif u=="/api/cpu_info": self._j({"cpu":N_CPU,"auto":AUTO_WORKERS,"max":MAX_WORKERS,
                                           "reserve":CPU_RESERVE,"used":cpu_used(),"free":cpu_free(),
@@ -3236,7 +3328,7 @@ class H(BaseHTTPRequestHandler):
             safe="".join(c for c in (PR.get("name") or "movie") if c.isalnum()) or "movie"
             outdir=out_write("剧本")                             # 导入的剧本 txt 与 run 目录同层，便于整体清理
             fp=outdir/("studio_导入_%s_%s_%s"%(safe,_tm.strftime("%m%d_%H%M"),name))
-            if fp.exists(): fp=outdir/("studio_导入_%s_%s_%s_%d"%(safe,_tm.strftime("%m%d_%H%M"),name,int(os.times()[4])))
+            if fp.exists(): fp=outdir/("studio_导入_%s_%s_%s_%d"%(safe,_tm.strftime("%m%d_%H%M"),name,int(time.monotonic())))
             fp.write_text(txt,encoding="utf-8")
             _set_script_pointers(fp,"",clear_json=True)
             self._j({"ok":True,"file":str(fp),"scenes":nsc})
@@ -3314,7 +3406,7 @@ class H(BaseHTTPRequestHandler):
         elif u=="/api/load_rows":
             import time as _tm
             try:
-                _st=json.loads(urllib.request.urlopen(EDITOR_BASE+"/api/status",timeout=3).read())
+                _st=dict(editor.job)
                 if _st.get("busy"): self._j({"ok":False,"err":"工作台任务进行中，完成后再载入"}); return
             except Exception: pass
             cfg=loadj(CFG_FP,{}); dl=list_drafts()
@@ -3446,16 +3538,13 @@ class H(BaseHTTPRequestHandler):
             chg_orig=[n for n,t,a,b,c,m in rows if c in ("原声","原声?")]
             out=["\t".join([str(n),t,"%.3f"%a,"%.3f"%b,c,m]) for n,t,a,b,c,m in rows]
             rows_fp.write_text("\n".join(out)+"\n",encoding="utf-8")
-            for u2,bd2 in (("api/reload",{"regen":True}),):
-                try: urllib.request.urlopen(urllib.request.Request(EDITOR_BASE+"/"+u2,json.dumps(bd2).encode(),{"Content-Type":"application/json"}),timeout=5).read()
-                except Exception: pass
-            # 原片块字幕一律以 SRT 为准（reload{regen} 已按 cues_for(start,end) 生成），
-            # 不再用稿子的逐行缩写覆盖、也不标 MANUAL——这样"调时间戳→自动重取范围内全部台词"才成立。
-            chg=chg_narr+chg_orig
-            if chg:
-                try:
-                    urllib.request.urlopen(urllib.request.Request(EDITOR_BASE+"/api/invalidate",json.dumps({"idx":chg,"keep_times":chg_orig,"all":True}).encode(),{"Content-Type":"application/json"}),timeout=10).read()
-                except Exception: pass
+            try:
+                with editor.lock:
+                    editor.reload_rows(regen=True)
+                    if chg_narr or chg_orig:
+                        editor.invalidate({"idx":chg_narr+chg_orig,"keep_times":chg_orig,"all":True})
+            except Exception as exc:
+                self._j({"ok":False,"err":"载入时间轴失败："+str(exc)[:160]},500); return
             self._j({"ok":True,"rows":len(rows),"narr":sum(1 for r_ in rows if not r_[4]),"orig":sum(1 for r_ in rows if r_[4]),"unmatched":unmatched,"ts_ok":ts_ok,"ts_miss":ts_miss,"ts_rev":ts_rev,"ts_gap":ts_gap,"gapdetail":[[n,s,[[a,b] for a,b in sk]] for n,s,sk in GAPLOG[:20]],"changed":len(rows),"draft":Path(dr).name})
         elif u=="/api/pipe_run": self._j(pipe_run())
         elif u=="/api/gen_model":
@@ -3484,14 +3573,14 @@ class H(BaseHTTPRequestHandler):
             if not nm: self._j({"ok":False,"err":"请输入项目名或电影名称"}); return
             lst=_projects_load(); ids=[int(x["id"][1:]) for x in lst if str(x.get("id",""))[1:].isdigit()] or [0]
             cid="p%03d"%(max(ids)+1); (PROJECTS/cid).mkdir(parents=True,exist_ok=True); _proj_skeleton(cid)
-            savej(PROJECTS/cid/"profile.json", _profile_default(nm,film,year,note))
-            lst.append({"id":cid,"name":nm,"film":film,"year":year,"created":int(os.times()[4]),"src_video":""}); savej(PROJECTS/"index.json",lst)
-            (PROJECTS/"current").write_text(cid,encoding="utf-8"); _resolve_ctx(); _editor_switch()
+            savej(PROJECTS/cid/"profile.json", _profile_default(nm,film,year,note=note))
+            lst.append({"id":cid,"name":nm,"film":film,"year":year,"created":int(time.monotonic()),"src_video":""}); savej(PROJECTS/"index.json",lst)
+            (PROJECTS/"current").write_text(cid,encoding="utf-8"); _pf.set_pid(cid); _resolve_ctx(); _editor_switch()
             self._j({"ok":True,"id":cid})
         elif u=="/api/project_open":
             cid=(b.get("id") or "").strip()
             if not (PROJECTS/cid/"profile.json").is_file(): self._j({"ok":False,"err":"项目不存在"}); return
-            (PROJECTS/"current").write_text(cid,encoding="utf-8"); _resolve_ctx(); _editor_switch()
+            (PROJECTS/"current").write_text(cid,encoding="utf-8"); _pf.set_pid(cid); _resolve_ctx(); _editor_switch()
             self._j({"ok":True,"id":cid})
         elif u=="/api/project_order":
             # 手动拖拽排序：整表重写，避免与新建/删除并发时写坏顺序
@@ -3536,9 +3625,9 @@ class H(BaseHTTPRequestHandler):
                 except Exception: pass
             prof=dict(src); prof.update({"name":nm,"film":film,"year":year,"note":note,"out_dir":"","draft":nd})
             savej(PROJECTS/cid/"profile.json", prof)
-            lst.append({"id":cid,"name":nm,"film":film,"year":year,"created":int(os.times()[4]),"src_video":src.get("src_video","")})
+            lst.append({"id":cid,"name":nm,"film":film,"year":year,"created":int(time.monotonic()),"src_video":src.get("src_video","")})
             savej(PROJECTS/"index.json",lst)
-            (PROJECTS/"current").write_text(cid,encoding="utf-8"); _resolve_ctx(); _editor_switch()
+            (PROJECTS/"current").write_text(cid,encoding="utf-8"); _pf.set_pid(cid); _resolve_ctx(); _editor_switch()
             self._j({"ok":True,"id":cid})
         elif u=="/api/project_update":
             cid=(b.get("id") or "").strip(); sp=PROJECTS/cid/"profile.json"
@@ -3623,21 +3712,26 @@ class H(BaseHTTPRequestHandler):
             if GEN["running"]: self._j({"ok":False,"err":"running"}); return
             f=newest_final()
             if not f: do_export(); f=newest_final()
-            k=ark_key()
+            custom=models.read("narration")
+            model=custom.get("model") or gen_model()
+            k=custom.get("key") or narration_key(model)
+            gen_env=dict(os.environ)
+            if custom: gen_env.update(NARRATION_API_BASE=custom["base"],NARRATION_API_KEY=k)
+            elif not _is_dashscope(model): gen_env["ARK_API_KEY"]=k
             if not k: self._j({"ok":False,"err":"nokey"}); return
             import subprocess,time as _tm
             outdir=out_write("解说稿")/("studio_"+_tm.strftime("%m%d_%H%M"))
-            stl=gen_style(); pf=str(GEN_STYLES.get(stl, ROOT/"src/film_narrator/narration/提示词/第三人称顺叙.md"))
+            stl=gen_style(); pf=str(GEN_STYLES.get(stl, ROOT/"src/film_narrator/narration/prompts/第三人称顺叙.md"))
             _ov=(_fp_lock_header() if stl=="第一人称" else "")+gen_override_block()
             if _ov:
                 tmp=BASE/"state"/("gen_prompt_%s_%s.md"%(re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]","",stl),time.strftime("%y%m%d_%H%M%S")))
                 tmp.write_text(Path(pf).read_text(encoding="utf-8")+_ov,encoding="utf-8"); pf=str(tmp)
 
-            cmd=[sys.executable,str(ROOT/"src/film_narrator/narration/generate.py"),"--movie",(PR.get("film") or PR["name"]),"--input",str(f),"--out-dir",str(outdir),"--key",k,"--model",gen_model(),"--prompt",pf,"--thinking",gen_thinking()]
+            cmd=[sys.executable,str(ROOT/"src/film_narrator/narration/generate.py"),"--movie",(PR.get("film") or PR["name"]),"--input",str(f),"--out-dir",str(outdir),"--model",model,"--prompt",pf,"--thinking",gen_thinking()]
             def run():
                 global GENPROC
                 try:
-                    pr=subprocess.Popen(cmd,cwd=str(ROOT),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                    pr=subprocess.Popen(cmd,cwd=str(ROOT),env=gen_env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
                                         text=True,bufsize=1,encoding="utf-8",errors="replace",start_new_session=True)
                     GENPROC=pr; buf=[]
                     for ln in pr.stdout:
@@ -3657,7 +3751,7 @@ class H(BaseHTTPRequestHandler):
             global GENPROC
             GEN["stopped"]=True
             try:
-                if GENPROC and GENPROC.poll() is None: os.killpg(os.getpgid(GENPROC.pid),15)
+                if GENPROC and GENPROC.poll() is None: tasks.stop_tree(GENPROC.pid)
             except Exception: pass
             self._j({"ok":True})
         elif u=="/api/undo":
@@ -3665,17 +3759,9 @@ class H(BaseHTTPRequestHandler):
                 savej(EDITS,HIST.pop()); self._j({"ok":True,"left":len(HIST)})
             else: self._j({"ok":False})
         else: self._j({"err":"404"},404)
-def _warm_upstream():
-    """开机预热：把上游 OCR 子进程拉起来（首次会自动装依赖）。
-       以前只在点「开始识别」时才 ensure()，导致 /api/cpu_info 一直显示未就绪。"""
-    try:
-        upstream.ensure()
-    except Exception:
-        pass
-
-
 if __name__=="__main__":
-    _TH.Thread(target=_warm_upstream,daemon=True).start()   # 后台预热，不阻塞端口绑定
     port=int(sys.argv[1]) if len(sys.argv)>1 else 8800
     print("创作台: http://localhost:%d"%port)
-    ThreadingHTTPServer(("127.0.0.1",port),H).serve_forever()
+    editor.initialize()
+    host="0.0.0.0" if os.getenv("FILM_NARRATOR_CONTAINER")=="1" else "127.0.0.1"
+    ThreadingHTTPServer((host,port),H).serve_forever()

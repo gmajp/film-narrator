@@ -18,7 +18,7 @@ import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
-ROOT = BASE.parent
+ROOT = BASE.parents[2]
 UP_DIR = ROOT / "第三方" / "Video-Subtitle-OCR"
 VENV_PY = UP_DIR / ".venv" / "bin" / "python"
 HOST, PORT = "127.0.0.1", 8801
@@ -366,7 +366,7 @@ def ensure_lightocr(timeout=40.0):
     return False
 
 
-def submit(video, roi, start=0.0, end=0.0, sample=0.5, conf=0.70, language="zh_en", mode=None, engine=None, zone_mode="auto", restart=False):
+def submit(video, roi, start=0.0, end=0.0, sample=0.3, conf=0.70, language="zh_en", mode=None, engine=None, zone_mode="auto", restart=False):
     """向上游提交一个 OCR 任务。
 
     时间戳来源：上游已被打上 PTS 补丁（app/pts.py + processing.py 的 _extract_frames），
@@ -384,7 +384,7 @@ def submit(video, roi, start=0.0, end=0.0, sample=0.5, conf=0.70, language="zh_e
     assert len(xywh) == 4, "roi 需要 x,y,w,h 四个百分比值"
     s = max(0.0, float(start or 0))
     e = float(end or 0)
-    fps = round(1.0 / max(0.1, float(sample or 0.5)), 4)
+    fps = round(1.0 / max(0.1, float(sample or 0.3)), 4)
     # 只发 lightocr 真正读取的字段（其余死参数已删）
     fields = {
         "fps": fps, "similarity": 0.72, "min_length": 2,

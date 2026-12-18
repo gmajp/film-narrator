@@ -361,7 +361,12 @@ async function loadStyle(){const m=await(await fetch("/api/gen_style")).json();
  $("genstyle").innerHTML=(m.options||[]).map(o=>'<option'+(o===m.style?" selected":"")+'>'+o+'</option>').join("");refreshFp();}
 async function setStyle(v){await api("/api/gen_style",{style:v});toast("解说风格："+v);refreshFp();}
 async function loadModel(){const m=await(await fetch("/api/gen_model")).json();
- $("genmodel").innerHTML=m.options.map(o=>'<option'+(o===m.model?" selected":"")+'>'+o+'</option>').join("");}
+ const select=$("genmodel");
+ select.replaceChildren(...m.options.map(o=>new Option(o,o,false,o===m.model)));
+ select.disabled=!!m.custom;
+ select.title=m.custom?"在内容理解 → 模型设置中修改":"解说稿模型";
+ $("genthink").closest(".genrow").style.display=m.custom?"none":"";}
+if(window.BroadcastChannel) new BroadcastChannel("studio-models").onmessage=()=>loadModel();
 async function setModel(v){await api("/api/gen_model",{model:v});toast("生成模型："+v);}
 async function genResume(){const st=await(await fetch("/api/gen_status")).json();
  if(st.running){startPoll();return;}
@@ -377,7 +382,7 @@ async function doGen(){
  const _p=await(await fetch("/api/gen_params")).json().catch(()=>({}));
  const _ov=[_p.words?("字数≈"+_p.words):"",(_p.blocks===0||_p.blocks)?("原片块"+_p.blocks):""].filter(Boolean).join(" · ");
  const r=await api("/api/gen",{});
- if(!r.ok){toast(r.err==="nokey"?"未设置 ARK_API_KEY":r.err==="running"?"正在生成中":"无法生成");return;}
+ if(!r.ok){toast(r.err==="nokey"?"未配置当前解说稿模型的 API Key":r.err==="running"?"正在生成中":"无法生成");return;}
  toast(_ov?("生成中…（本次覆写："+_ov+"）"):"生成中…（按片长自动）");
  startPoll();}
 async function flowCheck(){}

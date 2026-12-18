@@ -33,3 +33,16 @@ def test_masked_long(monkeypatch):
     monkeypatch.setenv("FN_LONG", "sk-" + "x" * 30)
     out = secrets.masked("FN_LONG")
     assert "…" in out and not out.endswith("x" * 30)
+
+
+def test_legacy_fallback(monkeypatch, tmp_path):
+    legacy = tmp_path / "legacy"
+    current = tmp_path / "current"
+    legacy.write_text("TEST_FIRST=old\nTEST_SECOND=fallback\n", encoding="utf-8")
+    current.write_text("TEST_FIRST=new\n", encoding="utf-8")
+    monkeypatch.setattr(secrets, "LEGACY", legacy)
+    monkeypatch.setattr(secrets, "SECRETS", current)
+    assert secrets.key("TEST_FIRST") == "new"
+    assert secrets.key("TEST_SECOND") == "fallback"
+    monkeypatch.setenv("TEST_FIRST", "env")
+    assert secrets.key("TEST_FIRST") == "env"
