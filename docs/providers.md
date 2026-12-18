@@ -26,11 +26,11 @@ TAVILY_API_KEY=
 
 生成角色表前会检查 `TAVILY_API_KEY` 是否已填写。资料收集优先复用缓存或直接抓取网页，维基百科直连失败时可通过 Tavily Extract 提取正文。已有缓存时可能不会产生 Tavily 调用。
 
-**① 内容理解 → 模型设置** 只配置剧情理解。选择「自定义接口」，填写模型、API Key 和接口地址后保存。只填写可信的接口根地址，例如 `https://api.example.com/v1`。程序会自动追加 `/chat/completions`。仅本机地址允许 HTTP。
+**① 内容理解 → 模型设置** 只配置剧情理解：选择模型、调整生成参数。模型下拉只列出密钥已配置的服务，接口地址由程序固定。
 
-- 角色表、解说稿和画面匹配默认使用上表模型，解说稿可在 ② 页面的下拉中切换内置模型。如需为这三个任务配置兼容模型，手动编辑 `~/.film-narrator/` 下的 `cast.json`、`narration.json` 或 `match.json`（字段 `model`、`base`、`key`），保存后重启创作台。若使用内置的火山方舟解说稿模型，另填 `ARK_API_KEY`。
-- 剧情理解在 `qwen3.8-omni-flash` 和 `mimo-v2.6-flash` 之间切换，填写对应服务的 API Key。`qwen3.8-omni-flash` 使用阿里云百炼密钥；`mimo-v2.6-flash` 在[小米 MiMo 开放平台](https://mimo.mi.com/platform/console/api-keys)获取密钥，接口地址为 `https://api.xiaomimimo.com/v1`（Token Plan 用 `https://token-plan-cn.xiaomimimo.com/v1`），思考模式仅支持开启或关闭。默认每窗最多 170 帧、100 个字幕单元，思考预算 8192，输出上限 32000，并发 6。更改分窗或生成参数可能导致整片重新生成。非默认服务的接口不执行删帧探测和关思考重试。
-- 网页设置供本机所有项目共用，下次生成生效。配置及密钥以明文保存在 `~/.film-narrator/`，文件权限为 `0600`。更换地址需重新填写密钥。选择「默认」并保存会移除本机自定义配置。
+- 角色表和画面匹配默认使用上表模型。② 解说稿页面的模型下拉只列出密钥可用的模型：百炼系需 `DASHSCOPE_API_KEY`，豆包需 `ARK_API_KEY`。如需为角色表、解说稿或画面匹配配置兼容模型，手动编辑 `~/.film-narrator/` 下的 `cast.json`、`narration.json` 或 `match.json`（字段 `model`、`base`、`key`），保存后重启创作台，该任务即固定使用所配置的模型。
+- 剧情理解可选 `qwen3.8-omni-flash`（需 `DASHSCOPE_API_KEY`，阿里云百炼）和 `mimo-v2.6-flash`（需 `MIMO_API_KEY`，在[小米 MiMo 开放平台](https://mimo.mi.com/platform/console/api-keys)获取，接口 `https://api.xiaomimimo.com/v1`），思考模式仅支持开启或关闭。默认每窗最多 170 帧、100 个字幕单元，思考预算 8192，输出上限 32000，并发 6。更改分窗或生成参数可能导致整片重新生成。MiMo 接口不执行删帧探测和关思考重试。
+- 网页设置供本机所有项目共用，下次生成生效。剧情理解的密钥只从 `~/.film-narrator/secrets.env` 读取，不写入配置副本；配置文件权限为 `0600`。
 
 ## 语音合成
 

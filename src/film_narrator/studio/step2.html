@@ -364,7 +364,7 @@ async function loadModel(){const m=await(await fetch("/api/gen_model")).json();
  const select=$("genmodel");
  select.replaceChildren(...m.options.map(o=>new Option(o,o,false,o===m.model)));
  select.disabled=!!m.custom;
- select.title=m.custom?"在内容理解 → 模型设置中修改":"解说稿模型";
+ select.title=m.custom?"由 ~/.film-narrator/narration.json 配置":"解说稿模型（仅列出密钥可用的模型）";
  $("genthink").closest(".genrow").style.display=m.custom?"none":"";}
 if(window.BroadcastChannel) new BroadcastChannel("studio-models").onmessage=()=>loadModel();
 async function setModel(v){await api("/api/gen_model",{model:v});toast("生成模型："+v);}

@@ -734,12 +734,24 @@ def _script_conc():
     try: return max(1,int(_llm_cfg().get("SCRIPT_CONCURRENCY") or 6))
     except Exception: return 4
 
+def _mimo_key():
+    return _sec("MIMO_API_KEY")
+
 def _plot_profile():
-    custom=models.read("plot")
-    if custom:
-        return dict(custom, custom=True)
-    return dict(models.DEFAULT, model=_script_model(), base=_script_api_base(), key=_script_key(),
-                units=WINDOW_MAX_UNITS, concurrency=_script_conc(), custom=False)
+    custom = models.read("plot")
+    model = custom.get("model") or models.PLOT_MODEL
+    if model == models.MIMO_MODEL:
+        base, key = models.MIMO_BASE, _mimo_key()
+    else:
+        base, key = _script_api_base(), _script_key()
+    prof = dict(models.DEFAULT, model=model, base=base, key=key,
+                units=custom.get("units", WINDOW_MAX_UNITS),
+                concurrency=custom.get("concurrency", _script_conc()))
+    for k in ("frames", "units", "output", "concurrency", "thinking", "budget"):
+        if k in custom: prof[k] = custom[k]
+    prof["dashscope"] = (model == models.PLOT_MODEL and
+                         base == "https://dashscope.aliyuncs.com/compatible-mode/v1")
+    return prof
 
 def _slog(x):
     SCRIPT["log"].append(time.strftime("[%H:%M:%S] ")+str(x)); SCRIPT["log"]=SCRIPT["log"][-160:]
@@ -864,8 +876,8 @@ def start_script(fresh=False,listen=False,force=False,regen_ok=False):
     sig={"video":vp,"kfidx":kfidx.name,"srt":_fp1(sp),"role":_fp1(rp)}
     profile=_plot_profile()
     if profile["model"] not in (models.PLOT_MODEL, models.MIMO_MODEL):
-        return {"err":"未识别的剧情理解模型，请在模型设置中恢复默认配置"}
-    if not profile["key"]: return {"err":"请先配置剧情理解 API Key"}
+        return {"err":"未识别的剧情理解模型，请在模型设置中重新选择"}
+    if not profile["key"]: return {"err":"请先在 secrets.env 配置该模型的 API Key（DASHSCOPE_API_KEY 或 MIMO_API_KEY）"}
     sig["profile"]=models.fingerprint(profile)
     if fresh:   # 全新重跑：该视频所有运行目录归档为 作廢重跑_*（不删除，可回滚）
         try:
@@ -894,7 +906,7 @@ def start_script(fresh=False,listen=False,force=False,regen_ok=False):
                 if j.get("video")!=vp or j.get("kfidx")!=sig["kfidx"] or j.get("srt")!=sig["srt"]: continue
                 if j.get("profile") != sig["profile"]:
                     # Legacy window files predate profile fingerprints.
-                    if j.get("profile") or profile["custom"] or profile["model"]!=models.PLOT_MODEL or profile["base"]!="https://dashscope.aliyuncs.com/compatible-mode/v1": continue
+                    if j.get("profile") or not profile["dashscope"]: continue
                 try: np=len(list((q/"raw_plot"/"parsed").glob("*.json")))
                 except Exception: np=0
                 if np>0: cands.append((np,q,j.get("tag") or re.sub(r"^run_(三层票v20_)?web_","",q.name),j.get("role","")))
@@ -1066,10 +1078,10 @@ def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag,profile):
         env=dict(os.environ); env.update(SCRIPT_API_KEY=profile["key"],SP_DISABLE_INSPECTION="1",
                                         SP_STREAM_SILENCE="150",SP_MAX_ATTEMPTS="2",SP_WAIT_TIMEOUT="90",
                                         SP_API_BASE=profile["base"],PYTHONUNBUFFERED="1")
-        if profile["custom"]:
-            env.update(SP_DISABLE_INSPECTION="0",SP_WAIT_TIMEOUT="0")
-        else:
+        if profile["dashscope"]:
             env["QWEN_API_KEY"]=profile["key"]
+        else:
+            env.update(SP_DISABLE_INSPECTION="0",SP_WAIT_TIMEOUT="0")
         _blk,_shv,_blkfp=_fj_block_load()
         if _blk and _blkfp:
             env["SP_FRAME_BLOCKLIST"]=str(_blkfp)
@@ -1163,10 +1175,10 @@ def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag,profile):
                     try: run.append(_mk(w,"gen",False)); _sync(); continue
                     except Exception: _giveup(w,"startup"); continue
                 cls=_win_diag(raw,w).get("classify") or "UNKNOWN"     # gen 失败→按类型原地补救
-                if not profile["custom"] and cls=="C_output_thinking" and not nt and w not in tried_nt and cnt[w]<=2:
+                if profile["dashscope"] and cls=="C_output_thinking" and not nt and w not in tried_nt and cnt[w]<=2:
                     tried_nt.add(w); _slog("原地补救·关思考重试：%s"%w)
                     run.append(_mk(w,"gen",True)); _sync(); continue
-                if not profile["custom"] and cls=="B_input_block" and w not in tried_pb and cnt[w]<=2:
+                if profile["dashscope"] and cls=="B_input_block" and w not in tried_pb and cnt[w]<=2:
                     tried_pb.add(w); _slog("原地补救·删帧重试：%s"%w)
                     run.append(_mk(w,"probe",False)); _sync(); continue
                 _giveup(w,cls)
@@ -1609,6 +1621,8 @@ def _exp_tail(d,fp,jfp,outdir,tag,txt):
 GEN={"running":False,"done":False,"stopped":False,"log":"","out":""}
 GENPROC=None
 GENMODEL_FP=BASE/"state/gen_model.json"
+NARR_MODELS = ["kimi-k3.1-pro","deepseek-v4.1-flash","qwen3.8-max","qwen3.8-flash","qwen4-max",
+               "doubao-seed-evolving","doubao-seed-2.1-lite","doubao-seed-2.1-pro","doubao-seed-2.1-turbo"]
 def gen_model(): return loadj(GENMODEL_FP,{"model":"kimi-k3.1-pro"}).get("model","kimi-k3.1-pro")
 GENSTYLE_FP=BASE/"state/gen_style.json"
 GENTHINK_FP=BASE/"state/gen_thinking.json"
@@ -2443,7 +2457,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
         if u=="/healthz":       # 探针豁免接口：容器健康检查用，不携带口令
             return self._j({"ok":True})
         if u=="/api/model_settings":
-            self._j(models.public()); return
+            self._j(dict(models.public(), ready={"plot":[m for m,k in ((models.PLOT_MODEL,_script_key()),(models.MIMO_MODEL,_mimo_key())) if k]})); return
         if u in _ROUTE:
             # 默认给外壳（页面实例常驻）；embed=1 是外壳里的帧要的裸页面，shell=0 退回旧行为
             if self._arg("embed")=="1" or self._arg("shell")=="0":
@@ -2680,7 +2694,12 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             custom=models.read("narration")
             if custom:
                 self._j({"model":custom["model"],"options":[custom["model"]],"custom":True}); return
-            self._j({"model":gen_model(),"options":["kimi-k3.1-pro","deepseek-v4.1-flash","qwen3.8-max","qwen3.8-flash","qwen4-max","doubao-seed-evolving","doubao-seed-2.1-lite","doubao-seed-2.1-pro","doubao-seed-2.1-turbo"]})
+            opts=[m for m in NARR_MODELS if narration_key(m)]
+            cur=gen_model()
+            if cur not in opts:
+                cur=opts[0] if opts else ""
+                if cur: savej(GENMODEL_FP,{"model":cur})
+            self._j({"model":cur,"options":opts})
         elif u=="/api/gen_style": self._j({"style":gen_style(),"options":list(GEN_STYLES)})
         elif u=="/api/gen_thinking": self._j({"thinking":gen_thinking()})
         elif u=="/api/gen_params": self._j({**gen_params_active(),"words_default":list(GEN_WORDS_DEFAULT),
@@ -2846,7 +2865,12 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             try:
                 n=int(self.headers.get("Content-Length",0))
                 if not 0<n<=16384: raise ValueError("配置大小异常")
-                models.save(json.loads(self.rfile.read(n)))
+                data=json.loads(self.rfile.read(n))
+                if data.get("task")=="plot" and not data.get("reset"):
+                    m=str(data.get("model") or "")
+                    if (m==models.MIMO_MODEL and not _mimo_key()) or (m==models.PLOT_MODEL and not _script_key()):
+                        raise ValueError("该模型的密钥未配置，请先在 secrets.env 填写对应 API Key")
+                models.save(data)
             except (json.JSONDecodeError,UnicodeError,OSError):
                 self._j({"err":"无法读取或保存本机配置"},400); return
             except ValueError as exc:

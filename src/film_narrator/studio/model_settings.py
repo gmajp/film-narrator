@@ -11,7 +11,7 @@ HOME = Path.home() / ".film-narrator"
 TASKS = ("plot", "cast", "narration", "match")
 PLOT_MODEL = "qwen3.8-omni-flash"
 MIMO_MODEL = "mimo-v2.6-flash"
-MIMO_BASES = ("https://api.xiaomimimo.com/v1", "https://token-plan-cn.xiaomimimo.com/v1")
+MIMO_BASE = "https://api.xiaomimimo.com/v1"
 DEFAULT = dict(frames=170, units=100, output=32000, concurrency=6, thinking="budget", budget=8192)
 LIMITS = {
     "frames": (22, 10000),
@@ -54,6 +54,28 @@ def save(data):
     model, base, key = (data.get(k, "") for k in ("model", "base", "key"))
     if not all(isinstance(v, str) for v in (model, base, key)):
         raise ValueError("请检查模型配置")
+    if task == "plot":
+        model = model.strip()
+        if model not in (PLOT_MODEL, MIMO_MODEL):
+            raise ValueError(f"剧情理解仅支持 {PLOT_MODEL} 和 {MIMO_MODEL}")
+        mode = data.get("thinking", "default")
+        if mode not in ("default", "off", "budget", "low", "medium", "high"):
+            raise ValueError("未知思考模式")
+        if model == MIMO_MODEL and mode not in ("default", "off"):
+            raise ValueError("MiMo 仅支持开启或关闭思考")
+        item = dict(model=model, thinking=mode)
+        for k, (lo, hi) in LIMITS.items():
+            if k == "budget" and mode != "budget":
+                continue
+            value = data.get(k, DEFAULT[k])
+            if type(value) is not int or not lo <= value <= hi:
+                raise ValueError(f"{k} 需要 {lo} 到 {hi} 之间的整数")
+            item[k] = value
+        HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=HOME, delete=False, mode="w", encoding="utf-8") as f:
+            json.dump(item, f)
+        os.replace(f.name, target)
+        return
     base = base.strip().rstrip("/")
     model = model.strip()
     try:
@@ -76,31 +98,12 @@ def save(data):
         )
     if not model or model.startswith("-") or any(ord(c) < 32 for c in model):
         raise ValueError("请填写模型 ID")
-    if task == "plot" and model not in (PLOT_MODEL, MIMO_MODEL):
-        raise ValueError(f"剧情理解仅支持 {PLOT_MODEL} 和 {MIMO_MODEL}")
-    if task == "plot" and model == MIMO_MODEL:
-        if base not in MIMO_BASES:
-            raise ValueError("MiMo 请填写开放平台接口地址")
-        if data.get("thinking", "default") not in ("default", "off"):
-            raise ValueError("MiMo 仅支持开启或关闭思考")
     old = read(task)
     if not key and old.get("base") == base:
         key = old.get("key")
     if not key or not key.isascii() or not key.isprintable() or key.strip() != key:
         raise ValueError("请填写 API Key，更换地址后需重新填写")
     item = dict(model=model, base=base, key=key)
-    if task == "plot":
-        mode = data.get("thinking", "default")
-        if mode not in ("default", "off", "budget", "low", "medium", "high"):
-            raise ValueError("未知思考模式")
-        item["thinking"] = mode
-        for k, (lo, hi) in LIMITS.items():
-            if k == "budget" and mode != "budget":
-                continue
-            value = data.get(k, DEFAULT[k])
-            if type(value) is not int or not lo <= value <= hi:
-                raise ValueError(f"{k} 需要 {lo} 到 {hi} 之间的整数")
-            item[k] = value
     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=HOME, delete=False, mode="w", encoding="utf-8") as f:
         json.dump(item, f)
