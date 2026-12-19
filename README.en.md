@@ -91,7 +91,7 @@ if (!(Test-Path "$HOME/.film-narrator/secrets.env")) {
 notepad "$HOME/.film-narrator/secrets.env"
 ```
 
-Set `DASHSCOPE_API_KEY` and `TAVILY_API_KEY` in `~/.film-narrator/secrets.env`. Scene analysis uses `qwen3.8-omni-flash`. See the [configuration guide](docs/providers.md) for API keys and model access.
+Set `DASHSCOPE_API_KEY` and `TAVILY_API_KEY` in `~/.film-narrator/secrets.env`. **This file holds keys only, not model choices** — which model runs is decided by the `~/.film-narrator/{cast,narration,match}.json` profiles generated on first launch and switchable from the studio's step ② dropdown (scene analysis is fixed to `qwen3.8-omni-flash`). See the [configuration guide](docs/providers.md) for API keys and model setup.
 
 By default, the app sends keyframes, audio clips and text to online services. Usage charges may apply.
 

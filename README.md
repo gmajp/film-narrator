@@ -90,7 +90,7 @@ if (!(Test-Path "$HOME/.film-narrator/secrets.env")) {
 notepad "$HOME/.film-narrator/secrets.env"
 ```
 
-在 `~/.film-narrator/secrets.env` 中填写 `DASHSCOPE_API_KEY` 和 `TAVILY_API_KEY`。剧情理解使用 `qwen3.8-omni-flash`，密钥申请与模型权限详见[配置指南](docs/providers.md)。
+在 `~/.film-narrator/secrets.env` 中填写 `DASHSCOPE_API_KEY` 和 `TAVILY_API_KEY`。**这里只放密钥，不选模型**——用哪个模型由首次启动自动生成的 `~/.film-narrator/{cast,narration,match}.json` 决定，可在创作台②的下拉里切换（剧情理解固定 `qwen3.8-omni-flash`）。密钥申请与模型配置详见[配置指南](docs/providers.md)。
 
 默认配置会将关键帧、原声片段和文本发送至在线服务，调用可能产生费用。
 
