@@ -97,9 +97,9 @@ film-narrator studio
 .\.venv\Scripts\film-narrator.exe studio
 ```
 
-### 安全部署（容器 / 远程）
+### 容器与远程部署
 
-创作台默认只监听 `127.0.0.1`，仅本机可访问。以容器或远程方式部署（环境变量 `FILM_NARRATOR_CONTAINER=1`，监听 `0.0.0.0`）时会**自动启用访问鉴权**：启动日志会打印一条带口令的一次性打开地址（口令通过地址栏 `token` 参数携带），浏览器打开一次后自动记住；API 调用请携带 `Authorization: Bearer <口令>` 请求头。也可用环境变量 `FILM_NARRATOR_TOKEN` 显式指定口令。`/healthz` 为探针豁免接口。**请勿把未启用鉴权的端口直接映射到公网。**
+`docker compose up --build` 即可，服务在容器内会自动启用访问鉴权，启动日志给出带口令的一次性地址。端口映射、SSH 隧道、反代与凭据存放见[部署与访问安全](docs/deployment.md)。
 
 ## 许可证
 

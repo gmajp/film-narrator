@@ -98,9 +98,9 @@ film-narrator studio
 .\.venv\Scripts\film-narrator.exe studio
 ```
 
-### Secure deployment (container / remote)
+### Container and remote deployment
 
-By default the studio listens on `127.0.0.1` (local machine only). When deployed as a container or remotely (env `FILM_NARRATOR_CONTAINER=1`, listening on `0.0.0.0`), **access authentication is enabled automatically**: the startup log prints a one-time URL carrying an access token (passed via the `token` query parameter); opening it once makes the browser remember it via a cookie. API calls should carry the `Authorization: Bearer <token>` header. You can also set an explicit token via the `FILM_NARRATOR_TOKEN` env var. `/healthz` is exempt for probes. **Never map an unauthenticated port straight to the public internet.**
+Run `docker compose up --build`. In a container the studio binds `0.0.0.0` and enables access authentication automatically; the startup log prints a one-time URL with the token. Port mapping, SSH tunnelling, reverse proxy and credential storage are covered in [Deployment and access security](docs/deployment.md) (Chinese).
 
 ## License
 
