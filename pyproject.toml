@@ -37,6 +37,22 @@ Homepage = "https://github.com/gmajp/film-narrator"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# 创作台页面、提示词模板、抓取脚本与配置都是非 Python 文件，且散落在没有
+# __init__.py 的子目录里（按 PEP 420 命名空间导入可用，但不会自动进包）。
+# 不声明的话，构建出的 wheel 只含 .py，非可编辑安装直接打不开界面。
+# 这里刻意不用 include-package-data + MANIFEST 通配：那会把本机 node_modules
+# 与 state/ 一起卷进包里。
+[tool.setuptools.package-data]
+"film_narrator" = ["py.typed", "narration/prompts/*.md"]
+"film_narrator.scriptgen" = ["*.md", "characters/*.md", "characters/prompts/*.md",
+                             "characters/scripts/*.sh", "pipeline/*.md", "pipeline/prompts/*.md"]
+"film_narrator.sourcecheck" = ["*.md"]
+"film_narrator.storyboard" = ["*.md", "scripts/*.txt"]
+"film_narrator.studio" = ["*.css", "*.html", "*.md", "*.spr", "lightocr/*.json",
+                          "lightocr/*.mjs", "自检/*.mjs", "自检/*.sh"]
+"film_narrator.synthesis" = ["*.md", "config/*.json", "editor/*.html", "editor/*.json",
+                             "editor/*.md", "prompts/*.md", "scripts/*.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
