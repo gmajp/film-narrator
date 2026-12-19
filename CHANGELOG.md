@@ -11,7 +11,7 @@
 - 档案的 `key` 留空即复用 `secrets.env` 中对应服务商的密钥；密钥只留在本机 `0600` 文件，不入库、不进浏览器、也不经网页写入。
 - 新增 `film-narrator doctor --models`，对每个档案发一条单 token 请求，校验端点、密钥与模型 ID。
 - 项目页拖拽排序：默认「自定义顺序」档，拖动卡片重排并持久化到 `projects/index.json`，支持键盘 `Alt+←/→`，触屏长按 200ms 进入拖拽。
-- CI 新增端到端 `smoke` job：真实起服务、上传两镜头样片、跑完分镜抽帧并断言产物 json，覆盖此前从未被执行过的流水线子进程路径。
+- CI 新增端到端 `smoke` job：真实起服务、上传两镜头样片、跑完分镜抽帧并断言产物 json，覆盖此前从未被执行过的流水线子进程路径；按 ubuntu + windows 双平台矩阵跑（fail-fast 关闭），把分镜在 Windows 上的进程/进程树管理从「代码正确」变「实测通过」。
 
 ### Changed
 - 部署与访问安全从 README 移入 `docs/deployment.md`：README 只留三行指引与链接，绑定地址、鉴权细节、SSH 隧道、反代、健康检查与凭据存放集中到部署文档，`docs/index.md` 与 `mkdocs.yml` 导航同步。

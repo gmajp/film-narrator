@@ -61,15 +61,27 @@ jobs:
     # dev 测试只装 .[dev]（没有 numpy/opencv/av/scenedetect），整条流水线子进程路径
     # 从没被执行过；解释器解析改成回落链后，环境缺依赖会让子进程 import 即崩而界面
     # 毫无反应——这个 job 装 .[pipeline] 把那条沉默故障面钉死在 CI 里。
-    runs-on: ubuntu-latest
+    # 双平台：分镜子进程/进程树管理此前只在 Linux 实跑过，Windows 分支只有代码正确性；
+    # 这里让它在真实 windows-latest 上端到端跑一遍，把"Windows 会不会失败"从推断变实测。
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false          # 不让一个平台的失败掐掉另一个平台的结论
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - name: Install (pipeline deps + ffmpeg)
+      - name: Install ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg --yes --no-progress
+      - name: Install (pipeline deps)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
           python -m pip install --upgrade pip
           pip install -e ".[dev,pipeline]"
       - name: Storyboard E2E smoke
