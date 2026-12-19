@@ -56,6 +56,24 @@ jobs:
           curl --fail --retry 15 --retry-delay 1 --retry-all-errors --max-time 5 http://127.0.0.1:8800/healthz -o /dev/null
           curl --fail -H "Authorization: Bearer ci-smoke-token" http://127.0.0.1:8800/projects -o /dev/null
           curl --fail -H "Authorization: Bearer ci-smoke-token" http://127.0.0.1:8800/editor/api/status
+  smoke:
+    # 端到端冒烟：真实起服务、上传两镜头样片、跑完分镜抽帧并断言产物 json。
+    # dev 测试只装 .[dev]（没有 numpy/opencv/av/scenedetect），整条流水线子进程路径
+    # 从没被执行过；解释器解析改成回落链后，环境缺依赖会让子进程 import 即崩而界面
+    # 毫无反应——这个 job 装 .[pipeline] 把那条沉默故障面钉死在 CI 里。
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Install (pipeline deps + ffmpeg)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,pipeline]"
+      - name: Storyboard E2E smoke
+        run: pytest tests/test_pipeline_smoke.py -v --timeout=300
   deps:
     runs-on: ubuntu-latest
     steps:

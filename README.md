@@ -57,6 +57,12 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m playwright install chromium
 ```
 
+装好后跑一次体检，确认依赖齐全：
+
+```bash
+film-narrator doctor
+```
+
 仅提取画面中的硬字幕时需要[安装 OCR](docs/providers.md#字幕与-ocr)。已有 SRT 字幕可直接导入。
 
 ### 2. 配置密钥

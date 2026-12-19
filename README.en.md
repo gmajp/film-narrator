@@ -58,6 +58,12 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m playwright install chromium
 ```
 
+Run a health check to confirm the dependencies are in place:
+
+```bash
+film-narrator doctor
+```
+
 [Install OCR](docs/providers.md#字幕与-ocr) only to extract burned-in subtitles. You can import SRT files directly.
 
 ### 2. Configure API keys
