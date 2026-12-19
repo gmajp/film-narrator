@@ -720,6 +720,10 @@ def call_model(api_base, api_key, model, content, max_output_tokens, extra_paylo
                 plog("-", "FAIL", f"HTTP {resp.status_code}［{_cls}］{text[:180]}")
                 raise RuntimeError(f"模型 HTTP {resp.status_code}［{_cls}］: {text[:400]}")
             threading.Thread(target=_stream_timeout_guard, daemon=True).start()
+            # MiMo 等 OpenAI 兼容端点的 SSE 头是裸 text/event-stream（无 charset）。
+            # requests 对无 charset 的 text 响应按 HTTP 规范回退 ISO-8859-1，中文会整段乱码。
+            if not resp.encoding or "charset" not in (resp.headers.get("Content-Type") or "").lower():
+                resp.encoding = "utf-8"
             parts, reasoning, usage, finish = [], [], {}, None
             for line in resp.iter_lines(decode_unicode=True):
                 if state["abort"]:
