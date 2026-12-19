@@ -76,3 +76,19 @@ def test_advanced_reads_tuning(monkeypatch, tmp_path):
     assert config.advanced() == {"TAVILY_SEARCH_DEPTH": "advanced", "BAIDU_BAIKE_APPID": "123"}
     _write(monkeypatch, tmp_path, "[keys]\ndashscope = 'x'\n")
     assert config.advanced() == {}
+
+def test_providers_and_using(monkeypatch, tmp_path):
+    _write(monkeypatch, tmp_path,
+           "[providers.zhipu]\nbase_url = 'https://z/v4'\napi_key = 'sk-z'\n"
+           "[models]\ncast = 'glm-4-plus'\nnarration = 'glm-4-plus'\n"
+           "[models.using]\nnarration = 'zhipu'\n")
+    assert config.key_for_base_url("https://z/v4") == "sk-z"
+    assert config.key_for_base_url("https://nope/v1") == ""
+    profs = config.models()
+    assert profs["narration"]["profiles"][0]["base"] == "https://z/v4"   # 走 using 指定端点
+    assert profs["cast"]["profiles"][0]["base"] == config.DASHSCOPE_BASE  # 未指定→默认百炼
+
+
+def test_using_unknown_provider_warns(monkeypatch, tmp_path):
+    _write(monkeypatch, tmp_path, "[models.using]\nnarration = 'ghost'\n")
+    assert any("ghost" in w for w in config.warnings())

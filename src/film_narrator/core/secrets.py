@@ -50,11 +50,14 @@ BASE_SECRET = {"ark": ("ARK_API_KEY",),
 
 
 def key_for_base(base: str) -> str:
-    """模型档案没填 key 时，按接口地址取该服务商在 secrets.env 里的密钥。"""
+    """模型档案没填 key 时，按接口地址取密钥：先内置服务商，再 config [providers] 的第三方。"""
     from film_narrator.core.model_check import provider
 
     names = BASE_SECRET.get(provider(base))
-    return key(*names) if names else ""
+    if names:
+        return key(*names)
+    from film_narrator.core import config
+    return config.key_for_base_url(base)
 
 
 def masked(*names: str) -> str:

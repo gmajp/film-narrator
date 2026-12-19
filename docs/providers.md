@@ -61,10 +61,25 @@ tavily = ""
 }
 ```
 
-- `key` 留空表示复用 `secrets.env` 里该服务商的密钥（百炼 `DASHSCOPE_API_KEY`、方舟 `ARK_API_KEY`），接第三方端点时直接写在该档案里。密钥只留在本机，文件权限 `0600`，不回传页面、不写入仓库。
+- `key` 留空表示复用该服务商在 `config.toml`/`secrets.env` 里的密钥（百炼、方舟内置识别）；第三方端点的密钥推荐在 `config.toml` 的 `[providers]` 注册（见下），也可直接写在该档案的 `key` 里。密钥只留在本机，权限 `0600`，不回传页面、不写入仓库。
 - `active` 填档案 `id`；留空或指向不存在的 id 时使用第一个档案。`id` 是模型名与地址拼接后的 8 位散列，自动生成的文件里已经写好。
 - `label` 可省略，默认与 `model` 相同，用于在下拉里区分同名模型。
 - 档案全部删掉后下拉不再回落到任何默认值，界面会提示未配置。
+
+## 接入第三方厂商
+
+除内置的百炼、火山方舟外，任意 OpenAI 兼容端点都可在 `config.toml` 里注册后直接选用，无需再改 JSON：
+
+```toml
+[providers.zhipu]
+base_url = "https://open.bigmodel.cn/api/paas/v4"
+api_key  = "你的智谱key"
+
+[models.using]
+narration = "zhipu"     # 让解说稿走智谱
+```
+
+`[models.using]` 指定某任务走哪个 provider；不写则默认百炼，模型名 `doubao*` 自动走方舟。程序按 `base_url` 命中 `[providers]` 实时取密钥，改完重开创作台生效。`[models.using]` 指向未注册的 provider、或 provider 填了 `api_key` 却缺 `base_url`，`film-narrator doctor` 会提示。
 
 配置完成后校验：
 

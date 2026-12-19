@@ -1,39 +1,53 @@
 # film-narrator 配置模板
-# 复制为 ~/.film-narrator/config.toml 后编辑：密钥与模型都在这一个文件里。
+# 复制为 ~/.film-narrator/config.toml 后编辑。密钥与模型都在这一个文件里。
 #   mkdir -p ~/.film-narrator && cp config.example.toml ~/.film-narrator/config.toml
 # 密钥填你自己的，切勿提交进仓库；config.toml 权限应为 0600。
 # 没有这个文件时，程序回落到旧的 ~/.film-narrator/secrets.env 与 <task>.json，老配置照常可用。
 
-# ─────────────────────────  密钥（按功能分组）  ─────────────────────────
+# ─────────────────────────  密钥  ─────────────────────────
 [keys]
-# —— 大模型 / 联网搜索（文本任务）——
-dashscope = ""   # 必填 · 阿里云百炼：剧情理解与文本任务默认。https://bailian.console.aliyun.com/
-tavily    = ""   # 必填 · Tavily 联网搜集角色表资料，有免费额度。https://app.tavily.com/
-ark       = ""   # 可选 · 火山方舟 / 豆包模型。https://console.volcengine.com/ark
-script    = ""   # 可选 · 剧情理解单独一把密钥（留空则复用 dashscope）
-narration = ""   # 可选 · 解说稿走自定义端点
-match     = ""   # 可选 · 画面匹配走自定义端点
-# 兼容：QWEN_API_KEY / LLM_API_KEY 会被当作 dashscope 的别名自动识别，一般无需单列。
-
-# —— 语音合成 / 音色克隆（默认 Edge TTS 免密钥；不克隆可不填）——
-moss             = ""   # 克隆音色（MOSS）：填此项后，在剪辑台把配音引擎选为 MOSS 并挑克隆音色
-baidu_api_key    = ""   # 百度语音（另一路合成/克隆）：需与下面 secret 成对填写
+# —— 必填 · 默认工作流 ——
+dashscope = ""   # 阿里云百炼：剧情理解与文本任务默认。https://bailian.console.aliyun.com/
+tavily    = ""   # Tavily 联网搜集角色表资料，有免费额度。https://app.tavily.com/
+# —— 可选 · 内置第二家 / 单任务另用一把（留空则复用 dashscope）——
+ark       = ""   # 火山方舟 / 豆包：https://console.volcengine.com/ark
+script    = ""   # 剧情理解单独一把密钥
+# —— 可选 · 语音合成 / 音色克隆（默认 Edge TTS 免密钥；不克隆可不填）——
+moss             = ""   # MOSS 配音/克隆音色密钥
+baidu_api_key    = ""   # 百度语音，需与下面 secret 成对
 baidu_secret_key = ""
+# 兼容：QWEN_API_KEY / LLM_API_KEY 会被当作 dashscope 别名自动识别，一般无需单列。
 
-# ─────────────────────────  文本模型（除剧情理解外都可换）  ─────────────────────────
+# ─────────────────────────  第三方厂商（想用别家再注册）  ─────────────────────────
+# 注册任意 OpenAI 兼容端点：起个名字，填 base_url + api_key，再在 [models.using] 指定某任务用它。
+# 内置的 dashscope / ark 已在 [keys]，不必在此重复。
+# [providers.zhipu]
+# base_url = "https://open.bigmodel.cn/api/paas/v4"
+# api_key  = "你的智谱key"
+
+# [providers.deepseek]
+# base_url = "https://api.deepseek.com/v1"
+# api_key  = "你的deepseekkey"
+
+# ────────────  文本模型：plot 固定；cast/narration/match 可换任意满足功能的模型  ────────────
 [models]
-plot      = "qwen3.8-omni-flash"   # 剧情理解 / 剧本生成：固定，受全模态能力限制，请勿改
-cast      = "qwen-plus"             # 角色表
-narration = "kimi-k3.1-pro"         # 解说稿
-match     = "deepseek-v4-pro"       # 画面匹配
+plot      = "qwen3.8-omni-flash"   # 剧情理解 / 剧本生成：固定（全模态），请勿改
+cast      = "qwen-plus"             # 角色表：可换
+narration = "kimi-k3.1-pro"         # 解说稿：可换
+match     = "deepseek-v4-pro"       # 画面匹配：可换
 
-# 可选 · 比稿备选：给某任务多列几个模型，创作台 ② 的下拉里可来回切换
+# 可选 · 比稿备选：给某任务多列几个模型，创作台 ② 下拉里可来回切换
 [models.alternatives]
 # cast      = ["qwen3.7-flash"]
 # narration = ["deepseek-v4.1-flash", "qwen4-max", "doubao-seed-2.1-pro"]
 # match     = ["deepseek-v4.1-flash"]
 
-# 可选 · 非百炼模型的接口地址。不写则 doubao* 走火山方舟、其余走百炼
+# 可选 · 指定某文本任务走哪个 provider（不写=默认 dashscope；模型名 doubao* 自动走 ark）
+[models.using]
+# narration = "zhipu"
+# cast      = "deepseek"
+
+# 可选 · 直接给某个模型指定端点（优先级高于按名推断）
 [models.bases]
 # "doubao-seed-2.1-pro" = "https://ark.cn-beijing.volces.com/api/v3"
 
@@ -46,5 +60,4 @@ engine = "edge"   # edge（默认 · 微软在线，免密钥）| moss（克隆�
 [advanced]
 # tavily_search_depth = "advanced"   # Tavily 搜索深度：basic | advanced
 # baike_appid = ""                    # 百度百科抓取 AppID（已内置默认，一般无需填）
-# 说明：thinking 预算、风控、分窗等每任务专业参数不在此处，随模型档案与创作台参数走，
-#       避免把内部调参全塞进全局配置。
+# 说明：thinking 预算、风控、分窗等每任务专业参数不在此处，随模型档案与创作台参数走。

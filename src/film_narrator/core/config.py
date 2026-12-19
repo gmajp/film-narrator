@@ -102,6 +102,34 @@ def key_for_env(env_name: str) -> str:
     return keys().get(env_name, "")
 
 
+PROVIDER_DEFAULT_BASE = {"dashscope": DASHSCOPE_BASE, "ark": ARK_BASE}
+
+
+def providers() -> dict:
+    """[providers.<name>] → {name: {base_url, api_key}}。"""
+    raw = load().get("providers") or {}
+    out = {}
+    for name, cfg in raw.items():
+        if not isinstance(cfg, dict):
+            continue
+        nm = str(name).strip()
+        base = str(cfg.get("base_url") or PROVIDER_DEFAULT_BASE.get(nm, "")).strip()
+        out[nm] = {"base_url": base, "api_key": str(cfg.get("api_key") or "").strip()}
+    return out
+
+
+def key_for_base_url(base: str) -> str:
+    """按 base_url 命中 [providers] 登记的密钥，让第三方厂商的 key 实时生效（无需写进 JSON）。"""
+    b = (base or "").strip().rstrip("/")
+    if not b:
+        return ""
+    for prov in providers().values():
+        pb = prov["base_url"].rstrip("/")
+        if pb and pb == b and prov["api_key"]:
+            return prov["api_key"]
+    return ""
+
+
 def _infer_base(model: str, bases: dict) -> str:
     if model in bases:
         return str(bases[model]).strip()
@@ -112,12 +140,21 @@ def _infer_base(model: str, bases: dict) -> str:
 def models() -> dict:
     """[models] → {task: {"active": 模型名, "profiles": [{model, base}, ...]}}。
 
-    profiles = 默认模型 + alternatives 备选，按 model 名去重；base 由 [models.bases]
-    覆盖，否则 doubao*→方舟、其余→百炼。
+    base 解析优先级：[models.using].<task> 指向的 [providers] 端点 > [models.bases].<model>
+    > 按模型名推断（doubao*→方舟，其余→百炼）。plot 恒为 qwen3.8-omni-flash（百炼）。
     """
     m = load().get("models") or {}
     alts = m.get("alternatives") or {}
     bases = m.get("bases") or {}
+    using = m.get("using") or {}
+    provs = providers()
+
+    def resolve_base(task, model):
+        pname = str(using.get(task) or "").strip()
+        if task != "plot" and pname in provs and provs[pname]["base_url"]:
+            return provs[pname]["base_url"]
+        return _infer_base(model, bases)
+
     out = {}
     for task in ("plot", "cast", "narration", "match"):
         active = m.get(task)
@@ -129,7 +166,7 @@ def models() -> dict:
             x = str(x).strip()
             if x and x not in names:
                 names.append(x)
-        profiles = [{"model": n, "base": _infer_base(n, bases)} for n in names]
+        profiles = [{"model": n, "base": resolve_base(task, n)} for n in names]
         out[task] = {"active": (str(active).strip() if active else ""), "profiles": profiles}
     return out
 
@@ -143,9 +180,9 @@ def tts_engine() -> str:
     return eng if eng in ("edge", "moss", "baidu") else "edge"
 
 # 已知字段白名单：出现未知键时报错，避免拼错静默失效（专业配置的基本盘）
-KNOWN_TOP = {"keys", "models", "tts", "advanced"}
+KNOWN_TOP = {"keys", "models", "tts", "advanced", "providers"}
 KNOWN_KEYS = set(KEY_ENV)
-KNOWN_MODEL_TASKS = {"plot", "cast", "narration", "match", "alternatives", "bases"}
+KNOWN_MODEL_TASKS = {"plot", "cast", "narration", "match", "alternatives", "bases", "using"}
 KNOWN_TTS = {"engine"}
 
 
@@ -167,6 +204,13 @@ def warnings() -> list:
     for k in (d.get("tts") or {}):
         if k not in KNOWN_TTS:
             out.append(f"未知配音项 tts.{k}（可用：engine）")
+    provs = providers()
+    for name, cfg in provs.items():
+        if cfg["api_key"] and not cfg["base_url"]:
+            out.append(f"providers.{name} 填了 api_key 但缺 base_url")
+    for task, pname in ((d.get("models") or {}).get("using") or {}).items():
+        if str(pname).strip() and str(pname).strip() not in provs:
+            out.append(f"models.using.{task} 指向未定义的 provider「{pname}」")
     return out
 
 

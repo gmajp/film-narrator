@@ -5,6 +5,7 @@
 
 ## [Unreleased]
 ### Added
+- `config.toml` 支持 `[providers]` + `[models.using]`：任意 OpenAI 兼容第三方厂商（智谱/DeepSeek/自建等）在 config 里注册 base_url+api_key 即可被某任务选用，密钥按 base_url 实时解析，无需再手改 JSON；除固定的 tavily 与剧情理解模型外，cast/narration/match 均可自定义。
 - `config.toml` 增加未知字段校验（`doctor` 列出拼错的段/键）与可选 `[advanced]` 调优段（`tavily_search_depth`、`baike_appid`，注入角色表子进程），并在 providers.md 写明优先级：环境变量 > config.toml > secrets.env > 内置默认。
 - 单一配置文件 `~/.film-narrator/config.toml`（NarratoAI 风格）：密钥与各任务模型收进一个文件，含 `[keys]`、`[models]`、可选 `[models.alternatives]` 比稿备选与 `[models.bases]` 端点覆盖；新增 `core/config.py` 读取、`config.example.toml` 模板，`doctor` 报告其加载状态。
 - 新增 `core/runtime.py`：把流水线子进程的解释器解析、依赖探测、pid 文件登记与跨平台进程终止收敛到一处。创作台启动即探测分镜解释器是否真的具备 numpy/opencv/av/scenedetect，缺依赖当场告警并给出修复命令，不再让子进程在 import 阶段静默崩溃。
