@@ -14,6 +14,7 @@
 - CI 新增端到端 `smoke` job：真实起服务、上传两镜头样片、跑完分镜抽帧并断言产物 json，覆盖此前从未被执行过的流水线子进程路径；按 ubuntu + windows 双平台矩阵跑（fail-fast 关闭），把分镜在 Windows 上的进程/进程树管理从「代码正确」变「实测通过」。
 
 ### Changed
+- `.env.example` 补全为项目实际读取的密钥清单：新增各任务可选密钥 `NARRATION_API_KEY`、`MATCH_API_KEY` 与 `BAIDU_BAIKE_APPID`，并按功能分组、逐项注明用途与必填/可选（对齐 NarratoAI 的配置文档写法）。
 - 部署与访问安全从 README 移入 `docs/deployment.md`：README 只留三行指引与链接，绑定地址、鉴权细节、SSH 隧道、反代、健康检查与凭据存放集中到部署文档，`docs/index.md` 与 `mkdocs.yml` 导航同步。
 - 下拉展开层跟随界面主题：原生 `select` 的弹层由系统绘制（浅色底、选中条跟随 macOS 强调色），与深色界面不符。现在收起态仍是原生控件，展开层由共享片段接管，支持鼠标与键盘操作，创作台与剪辑台共用同一份实现。
 - 解说稿生成走 `NARRATION_API_BASE` 时保留服务商语义：方舟映射别名并发送 `thinking`，百炼发送 `enable_thinking`，其它端点不发送思考字段。
