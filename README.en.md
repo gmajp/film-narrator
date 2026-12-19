@@ -78,7 +78,7 @@ film-narrator doctor
 mkdir -p ~/.film-narrator
 cp -n config.example.toml ~/.film-narrator/config.toml
 chmod 600 ~/.film-narrator/config.toml
-"${EDITOR:-nano}" ~/.film-narrator/config.toml   # fill [keys], tweak [models] if needed
+"${EDITOR:-nano}" ~/.film-narrator/config.toml
 ```
 
 **Windows PowerShell**
