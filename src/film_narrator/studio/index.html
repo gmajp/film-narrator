@@ -337,7 +337,7 @@ async function onGen(fresh){var b=$("gbtn");
      b.disabled=true;let r2=await api("/api/script_start",{fresh:!!fresh,listen:true});b.disabled=false;
      if(r2.err){toast(r2.err);return}
      toast(r2.resumed?('续跑：跳过已完成的 '+r2.skip+' 窗'):(fresh?'全新重跑开始':'开始生成'));
-     G.run=true;G.wd=0;paintGen(true);ltab('log');gpoll()});
+     G.run=true;G.wd=0;paintGen(true);ltab('log');if(fresh)load();gpoll()});
    return
  }
  if(r&&r.confirm==="regen_script"){              // 重新生成剧本：下游定稿/稿子/成片会脱钩，确认后才继续
@@ -346,7 +346,7 @@ async function onGen(fresh){var b=$("gbtn");
      if(r4.err){toast(r4.err);return}
      if(r4.confirm&&r4.confirm!=="regen_script"){toast("请先处理："+(r4.msg||""),7000);return}
      toast(r4.resumed?('续跑：跳过已完成的 '+r4.skip+' 窗'):(fresh?'全新重跑开始':'开始生成'));
-     G.run=true;G.wd=0;paintGen(true);ltab('log');gpoll()});
+     G.run=true;G.wd=0;paintGen(true);ltab('log');if(fresh)load();gpoll()});
    return
  }
  if(r&&r.confirm==="low_srt_cover"){            // 字幕覆盖度太低：确认后才继续（不硬拦）
@@ -357,11 +357,11 @@ async function onGen(fresh){var b=$("gbtn");
      if(r3.err){toast(r3.err);return}
      if(r3.confirm){toast("请先处理："+(r3.msg||""),7000);return}
      toast(r3.resumed?('续跑：跳过已完成的 '+r3.skip+' 窗'):(fresh?'全新重跑开始':'开始生成'));
-     G.run=true;G.wd=0;paintGen(true);ltab('log');gpoll()});
+     G.run=true;G.wd=0;paintGen(true);ltab('log');if(fresh)load();gpoll()});
    return
  }
  toast(r.resumed?('续跑：跳过已完成的 '+r.skip+' 窗'):(fresh?'全新重跑开始':'开始生成'));
- G.run=true;G.wd=0;paintGen(true);ltab('log');gpoll()}
+ G.run=true;G.wd=0;paintGen(true);ltab('log');if(fresh)load();gpoll()}
 async function gpoll(){const d=await fetch("/api/script_status").then(x=>x.json()).catch(()=>null);if(!d)return;
  var wasRun=G.run;G.run=!!d.running;
  var pct=d.running?(d.pct||0):(d.done?100:(d.pct||0));$("gfill").style.width=pct+'%';   // 未运行时也按磁盘进度画条

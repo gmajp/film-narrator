@@ -890,6 +890,10 @@ def start_script(fresh=False,listen=False,force=False,regen_ok=False):
                     while dst.exists(): k+=1; dst=q.parent/("作廢重跑_%s_%d"%(q.name,k))
                     q.rename(dst)
         except Exception: pass
+        try:   # 重跑即换稿：先摘掉①的数据源指针，界面留白；跑完由 _set_script_pointers 重新挂上
+            cfg=loadj(CFG_FP,{}); cfg["script_marked"]=""; cfg["script_json"]=""
+            savej(CFG_FP,cfg); PR.update(cfg)
+        except Exception: pass
     # 断点续跑（261209 改）：同视频＋同关键帧索引＋同字幕 ＋有已完成窗 → 复用「完成窗最多」的目录。
     #   · 角色表变化【不再阻断】：它只是人名/关系先验，改一个字不该让几十窗结果作废重跑（那是白烧钱）；
     #     旧窗按当时角色表生成，仅记一条提示。要连旧窗一起按新表重出，请点「重跑」。
@@ -1152,7 +1156,9 @@ def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag,profile):
             _report_win_fail(w,raw,od,1)   # 当场报告，继续跑其它窗
         while True:
             if SCRIPT.get("stopreq"):
-                SCRIPT["stopped"]=True; _slog("已停止：已完成的窗都保留，再点『生成剧本』会自动接着跑剩下的"); _killall(); break
+                if not SCRIPT.get("stopped"):
+                    SCRIPT["stopped"]=True; _slog("已停止：已完成的窗都保留，再点『生成剧本』会自动接着跑剩下的")
+                _killall(); break
             _allow = N if _RAMP<=0 else min(N, 1 + int((time.time()-_launch0)/_RAMP))  # 慢启动：在飞数随时间升到N
             while len(run) < _allow and i < len(todo):   # 空槽优先填新窗
                 try: run.append(_mk(todo[i],"gen",False))
@@ -1167,7 +1173,9 @@ def _script_pump(vp,sp,rp,kfdir,kfidx,outdir,tag,profile):
                 run.remove(it); lf.close(); _sync()
                 SCRIPT["windows_done"]=len(list((raw/"parsed").glob("*.json")))
                 if SCRIPT.get("stopreq"):
-                    SCRIPT["stopped"]=True; _slog("已停止：已完成的窗都保留，再点『生成剧本』会自动接着跑剩下的"); _killall(); break
+                    if not SCRIPT.get("stopped"):
+                        SCRIPT["stopped"]=True; _slog("已停止：已完成的窗都保留，再点『生成剧本』会自动接着跑剩下的")
+                    _killall(); break
                 if kind=="gen" and (raw/"parsed"/(w+".json")).exists():
                     _ok(w); continue
                 cnt[w]=cnt.get(w,0)+1
