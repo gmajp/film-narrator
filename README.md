@@ -80,7 +80,7 @@ if (!(Test-Path "$HOME/.film-narrator/secrets.env")) {
 notepad "$HOME/.film-narrator/secrets.env"
 ```
 
-在 `~/.film-narrator/secrets.env` 中填写 `DASHSCOPE_API_KEY` 和 `TAVILY_API_KEY`。剧情理解默认使用 `qwen3.8-omni-flash`，也可改用小米 MiMo 开放平台的 `mimo-v2.6-flash`，密钥申请与模型权限详见[配置指南](docs/providers.md)。
+在 `~/.film-narrator/secrets.env` 中填写 `DASHSCOPE_API_KEY` 和 `TAVILY_API_KEY`。剧情理解使用 `qwen3.8-omni-flash`，密钥申请与模型权限详见[配置指南](docs/providers.md)。
 
 默认配置会将关键帧、原声片段和文本发送至在线服务，调用可能产生费用。
 

@@ -734,16 +734,10 @@ def _script_conc():
     try: return max(1,int(_llm_cfg().get("SCRIPT_CONCURRENCY") or 6))
     except Exception: return 4
 
-def _mimo_key():
-    return _sec("MIMO_API_KEY")
-
 def _plot_profile():
     custom = models.read("plot")
     model = custom.get("model") or models.PLOT_MODEL
-    if model == models.MIMO_MODEL:
-        base, key = models.MIMO_BASE, _mimo_key()
-    else:
-        base, key = _script_api_base(), _script_key()
+    base, key = _script_api_base(), _script_key()
     prof = dict(models.DEFAULT, model=model, base=base, key=key,
                 units=custom.get("units", WINDOW_MAX_UNITS),
                 concurrency=custom.get("concurrency", _script_conc()))
@@ -875,9 +869,9 @@ def start_script(fresh=False,listen=False,force=False,regen_ok=False):
         except Exception: return ""
     sig={"video":vp,"kfidx":kfidx.name,"srt":_fp1(sp),"role":_fp1(rp)}
     profile=_plot_profile()
-    if profile["model"] not in (models.PLOT_MODEL, models.MIMO_MODEL):
-        return {"err":"未识别的剧情理解模型，请在模型设置中重新选择"}
-    if not profile["key"]: return {"err":"请先在 secrets.env 配置该模型的 API Key（DASHSCOPE_API_KEY 或 MIMO_API_KEY）"}
+    if profile["model"] != models.PLOT_MODEL:
+        return {"err":"剧情理解仅支持 qwen3.8-omni-flash，请在模型设置中恢复默认配置"}
+    if not profile["key"]: return {"err":"请先在 secrets.env 配置 DASHSCOPE_API_KEY"}
     sig["profile"]=models.fingerprint(profile)
     if fresh:   # 全新重跑：该视频所有运行目录归档为 作廢重跑_*（不删除，可回滚）
         try:
@@ -2465,7 +2459,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
         if u=="/healthz":       # 探针豁免接口：容器健康检查用，不携带口令
             return self._j({"ok":True})
         if u=="/api/model_settings":
-            self._j(dict(models.public(), ready={"plot":[m for m,k in ((models.PLOT_MODEL,_script_key()),(models.MIMO_MODEL,_mimo_key())) if k]})); return
+            self._j(dict(models.public(), ready={"plot":[models.PLOT_MODEL] if _script_key() else []})); return
         if u in _ROUTE:
             # 默认给外壳（页面实例常驻）；embed=1 是外壳里的帧要的裸页面，shell=0 退回旧行为
             if self._arg("embed")=="1" or self._arg("shell")=="0":
@@ -2876,7 +2870,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 data=json.loads(self.rfile.read(n))
                 if data.get("task")=="plot" and not data.get("reset"):
                     m=str(data.get("model") or "")
-                    if (m==models.MIMO_MODEL and not _mimo_key()) or (m==models.PLOT_MODEL and not _script_key()):
+                    if m==models.PLOT_MODEL and not _script_key():
                         raise ValueError("该模型的密钥未配置，请先在 secrets.env 填写对应 API Key")
                 models.save(data)
             except (json.JSONDecodeError,UnicodeError,OSError):

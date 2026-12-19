@@ -732,30 +732,24 @@ warmMedia();
  const byId=id=>document.getElementById(id), error=byId("modelError"), endpoint="/api/model_settings";
  let saved={};
  function update(){
-   const mimo=f.plotModel.value==="mimo-v2.6-flash";
-   for(const opt of f.thinking.options) opt.disabled=mimo&&!["default","off"].includes(opt.value);
-   f.thinking.options[0].textContent=mimo?"开启思考":"模型默认";
-   if(mimo&&f.thinking.selectedOptions[0].disabled) f.thinking.value="default";
    f.budget.disabled=f.budget.parentElement.hidden=f.thinking.value!=="budget";
  }
  byId("modelOpen").onclick=async()=>{
    try{
      saved=await (await fetch(endpoint)).json();
-     const item=saved.plot||{}, ready=(saved.ready&&saved.ready.plot)||[];
-     const list=[...new Set(item.model&&!ready.includes(item.model)?[item.model,...ready]:ready)];
+     const cfg=saved.plot||{}, list=(saved.ready&&saved.ready.plot)||[];
      f.plotModel.replaceChildren(...list.map(m=>new Option(m,m)));
      byId("modelNone").hidden=list.length>0;
      f.plotModel.disabled=!list.length;
      byId("modelSubmit").disabled=!list.length;
-     f.plotModel.value=item.model||list[0]||"";
-     for(const [k,v] of Object.entries({frames:170,units:100,output:32000,concurrency:6,thinking:"budget",budget:8192,...item})) if(f[k]) f[k].value=v;
+     f.plotModel.value=list.includes(cfg.model)?cfg.model:(list[0]||"");
+     for(const [k,v] of Object.entries({frames:170,units:100,output:32000,concurrency:6,thinking:"budget",budget:8192,...cfg})) if(f[k]) f[k].value=v;
      error.textContent="";update();dialog.showModal();
    }
    catch{toast("无法读取模型配置，请检查创作台服务")}
  };
  f.plotModel.onchange=()=>{
-   if(f.plotModel.value==="mimo-v2.6-flash") f.thinking.value="default";
-   else if(f.thinking.value==="default") f.thinking.value="budget";
+   if(f.thinking.value==="default") f.thinking.value="budget";
    update();
  };
  f.thinking.onchange=update;

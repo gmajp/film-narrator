@@ -10,8 +10,6 @@ from urllib.parse import urlsplit
 HOME = Path.home() / ".film-narrator"
 TASKS = ("plot", "cast", "narration", "match")
 PLOT_MODEL = "qwen3.8-omni-flash"
-MIMO_MODEL = "mimo-v2.6-flash"
-MIMO_BASE = "https://api.xiaomimimo.com/v1"
 DEFAULT = dict(frames=170, units=100, output=32000, concurrency=6, thinking="budget", budget=8192)
 LIMITS = {
     "frames": (22, 10000),
@@ -56,13 +54,11 @@ def save(data):
         raise ValueError("请检查模型配置")
     if task == "plot":
         model = model.strip()
-        if model not in (PLOT_MODEL, MIMO_MODEL):
-            raise ValueError(f"剧情理解仅支持 {PLOT_MODEL} 和 {MIMO_MODEL}")
+        if model != PLOT_MODEL:
+            raise ValueError(f"剧情理解仅支持 {PLOT_MODEL}")
         mode = data.get("thinking", "default")
         if mode not in ("default", "off", "budget", "low", "medium", "high"):
             raise ValueError("未知思考模式")
-        if model == MIMO_MODEL and mode not in ("default", "off"):
-            raise ValueError("MiMo 仅支持开启或关闭思考")
         item = dict(model=model, thinking=mode)
         for k, (lo, hi) in LIMITS.items():
             if k == "budget" and mode != "budget":

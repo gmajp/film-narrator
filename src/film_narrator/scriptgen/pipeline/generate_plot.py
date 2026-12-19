@@ -3,7 +3,7 @@
   ① 本段关键帧序列（按播放顺序，每张图前带标签 F<n> t=<秒>，镜头首帧标切点＝v17l 双轨版）
   ② 从单轴 mp4 现场分离的本段音频轨（16k 单声道 mp3，base64 data URL）
   ③ 本段 OCR 字幕（三桶注入：台词行＝逐行必收 / 画面文字＝由 action 承载 / 疑读行＝听音自判）
-→ 多模态模型（qwen3.8-omni-flash / mimo-v2.6-flash）单趟生成 → v17 SCHEMA 的剧本 JSON（含 sound 行）。
+→ qwen3.8-omni-flash 单趟生成 → v17 SCHEMA 的剧本 JSON（含 sound 行）。
 
 口径（已定，不再改）：
   · 字幕是文字真源：en 逐字照抄字幕英文（连写/标点/大小写保留），zh 以字幕中译为准；
@@ -632,27 +632,6 @@ def write_diag(path, **kw):
         pass
 
 
-MIMO_MODEL = "mimo-v2.6-flash"
-
-
-def mimo_request(api_key, body, content):
-    """MiMo 开放平台请求适配：鉴权走 api-key 头，长度上限用 max_completion_tokens；
-    内容部分不识别 DashScope 专用字段（max_pixels、音频 format），一并剥除。"""
-    req_headers = {"api-key": api_key, "Content-Type": "application/json"}
-    req_body = dict(body)
-    req_body["max_completion_tokens"] = req_body.pop("max_tokens")
-    req_body.pop("stream_options", None)
-    req_body.pop("temperature", None)   # v2.6 深度思考下服务端固定取值，传了也无效
-    req_body["messages"] = [dict(m) for m in body["messages"]]
-    req_body["messages"][-1]["content"] = [
-        {"type": "input_audio", "input_audio": {"data": part["input_audio"]["data"]}}
-        if part["type"] == "input_audio" else
-        {k: v for k, v in part.items() if k != "max_pixels"}
-        for part in content
-    ]
-    return req_headers, req_body
-
-
 def call_model(api_base, api_key, model, content, max_output_tokens, extra_payload=None, system_text="", diag_path=None):
     msgs = ([{"role": "system", "content": system_text}] if system_text else []) + [{"role": "user", "content": content}]
     body = {"model": model, "messages": msgs,
@@ -671,8 +650,6 @@ def call_model(api_base, api_key, model, content, max_output_tokens, extra_paylo
         wait_timeout = 90
     if wait_timeout > 0:
         headers["X-DashScope-Wait-Timeout"] = str(wait_timeout)
-    if model == MIMO_MODEL:
-        headers, body = mimo_request(api_key, body, content)
     url = api_base.rstrip("/") + "/chat/completions"
     max_attempts = int(os.environ.get("SP_MAX_ATTEMPTS", "1"))
     stream_silence = float(os.environ.get("SP_STREAM_SILENCE", "240"))
@@ -720,8 +697,7 @@ def call_model(api_base, api_key, model, content, max_output_tokens, extra_paylo
                 plog("-", "FAIL", f"HTTP {resp.status_code}［{_cls}］{text[:180]}")
                 raise RuntimeError(f"模型 HTTP {resp.status_code}［{_cls}］: {text[:400]}")
             threading.Thread(target=_stream_timeout_guard, daemon=True).start()
-            # MiMo 等 OpenAI 兼容端点的 SSE 头是裸 text/event-stream（无 charset）。
-            # requests 对无 charset 的 text 响应按 HTTP 规范回退 ISO-8859-1，中文会整段乱码。
+            # SSE 响应头无 charset 时，requests 按 HTTP 规范回退 ISO-8859-1，中文会整段乱码。
             if not resp.encoding or "charset" not in (resp.headers.get("Content-Type") or "").lower():
                 resp.encoding = "utf-8"
             parts, reasoning, usage, finish = [], [], {}, None
@@ -1738,8 +1714,6 @@ def build_prev_block(history, max_chars=5200):
 
 
 def thinking_options(args):
-    if getattr(args, "model", "") == MIMO_MODEL:
-        return {"thinking": {"type": "disabled" if args.no_thinking else "enabled"}}
     if getattr(args, "no_thinking", False):
         return {"enable_thinking": False}
     if getattr(args, "reasoning_effort", None):
@@ -2183,7 +2157,7 @@ def main():
     ap.add_argument("--scenes", default="", help="切窗清单 window_segments.json（必传）")
     ap.add_argument("--keyframes", default="", help="关键帧目录（必传）")
     ap.add_argument("--scene-ids", default="W01,W02,W03,W04")
-    ap.add_argument("--model", choices=["qwen3.8-omni-flash", MIMO_MODEL], default="qwen3.8-omni-flash")
+    ap.add_argument("--model", choices=["qwen3.8-omni-flash"], default="qwen3.8-omni-flash")
     ap.add_argument("--api-base", default=os.environ.get("SP_API_BASE", "https://dashscope.aliyuncs.com/compatible-mode/v1"))
     ap.add_argument("--api-key-env", default="QWEN_API_KEY")
     ap.add_argument("--output-dir", required=True)

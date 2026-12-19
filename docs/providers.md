@@ -20,7 +20,7 @@ TAVILY_API_KEY=
 | 任务 | 默认模型 | 接口要求 |
 |---|---|---|
 | 角色表 | `qwen-plus` | 非流式文本生成，按指定格式输出表格 |
-| 剧情理解 | `qwen3.8-omni-flash` / `mimo-v2.6-flash` | 二选一，需同时接收多图、原声和文本 |
+| 剧情理解 | `qwen3.8-omni-flash` | 需同时接收多图、原声和文本 |
 | 解说稿 | `kimi-k3.1-pro` | 流式文本生成，能容纳完整剧本和长篇输出 |
 | 画面匹配 | `deepseek-v4-pro` | 流式文本生成，按要求返回镜头编号和匹配表 |
 
@@ -29,7 +29,7 @@ TAVILY_API_KEY=
 **① 内容理解 → 模型设置** 只配置剧情理解：选择模型、调整生成参数。模型下拉只列出密钥已配置的服务，接口地址由程序固定。
 
 - 角色表和画面匹配默认使用上表模型。② 解说稿页面的模型下拉只列出密钥可用的模型：百炼系需 `DASHSCOPE_API_KEY`，豆包需 `ARK_API_KEY`。如需为角色表、解说稿或画面匹配配置兼容模型，手动编辑 `~/.film-narrator/` 下的 `cast.json`、`narration.json` 或 `match.json`（字段 `model`、`base`、`key`），保存后重启创作台，该任务即固定使用所配置的模型。
-- 剧情理解可选 `qwen3.8-omni-flash`（需 `DASHSCOPE_API_KEY`，阿里云百炼）和 `mimo-v2.6-flash`（需 `MIMO_API_KEY`，在[小米 MiMo 开放平台](https://mimo.mi.com/platform/console/api-keys)获取，接口 `https://api.xiaomimimo.com/v1`），思考模式仅支持开启或关闭。默认每窗最多 170 帧、100 个字幕单元，思考预算 8192，输出上限 32000，并发 6。更改分窗或生成参数可能导致整片重新生成。MiMo 接口不执行删帧探测和关思考重试。
+- 剧情理解仅支持 `qwen3.8-omni-flash`（需 `DASHSCOPE_API_KEY`，阿里云百炼）。默认每窗最多 170 帧、100 个字幕单元，思考预算 8192，输出上限 32000，并发 6。更改分窗或生成参数可能导致整片重新生成。
 - 网页设置供本机所有项目共用，下次生成生效。剧情理解的密钥只从 `~/.film-narrator/secrets.env` 读取，不写入配置副本；配置文件权限为 `0600`。
 
 ## 语音合成
