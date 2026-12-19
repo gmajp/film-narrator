@@ -10,7 +10,49 @@ from film_narrator.core.secrets import key
 LIGHT = Path(__file__).parent / "studio" / "lightocr"
 
 
-def doctor() -> int:
+TASK_LABELS = {"cast": "角色表", "narration": "解说稿", "match": "画面匹配"}
+
+
+def check_models() -> bool:
+    """逐个探测本机已配置的文本模型，只打印结论，不输出密钥。"""
+    from film_narrator.core import model_check
+    from film_narrator.core.secrets import key_for_base
+    from film_narrator.narration.generate import resolve_model
+    from film_narrator.studio import model_settings as profiles
+
+    ok = True
+    print("文本模型档案")
+    for task in profiles.TEXT_TASKS:
+        profiles.ensure(task, [(m, b) for m, b in profiles.DEFAULT_MODELS[task]
+                               if key_for_base(b)])
+        rows, active = profiles.entries(task)
+        label = TASK_LABELS.get(task, task)
+        if profiles.corrupt(task):
+            print(f"  {label}  ✗ 配置文件无法解析：{profiles.path(task)}")
+            ok = False
+            continue
+        if not rows:
+            print(f"  {label}  未配置模型档案")
+            continue
+        for row in rows:
+            tag = "（当前生效）" if row["id"] == active else ""
+            try:
+                base = model_check.validate_base(row["base"])
+                model = model_check.validate_model(row["model"])
+            except ValueError as exc:
+                print(f"  {label}  {row['model']}{tag}  ✗ {exc}")
+                ok = False
+                continue
+            # 方舟的模型名是别名，真实 id 带日期；管线里会映射，探测也必须先映射
+            if model_check.provider(base) == "ark":
+                model = resolve_model(model)
+            good, msg = model_check.probe(model, base, row.get("key") or key_for_base(base))
+            print(f"  {label}  {model}{tag}  {'✓' if good else '✗'} {msg}")
+            ok = ok and good
+    return ok
+
+
+def doctor(models: bool = False) -> int:
     print("Python", sys.version.split()[0])
     checks = {cmd: bool(shutil.which(cmd)) for cmd in ("ffmpeg", "ffprobe")}
     for module in ("av", "cv2", "scenedetect", "edge_tts", "playwright", "requests"):
@@ -24,7 +66,10 @@ def doctor() -> int:
     else:
         ocr = shutil.which("node") and (LIGHT / "node_modules/@arcships/light-ocr").is_dir()
     print("OCR (可选)", "已安装" if ocr else "未检测到")
-    return int(not all(checks.values()))
+    ready = all(checks.values())
+    if models:
+        ready = check_models() and ready
+    return int(not ready)
 
 
 def setup_ocr() -> int:

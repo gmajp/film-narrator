@@ -38,6 +38,18 @@ def key(*names: str) -> str:
     return ""
 
 
+BASE_SECRET = {"ark": ("ARK_API_KEY",),
+               "dashscope": ("DASHSCOPE_API_KEY", "QWEN_API_KEY", "LLM_API_KEY")}
+
+
+def key_for_base(base: str) -> str:
+    """模型档案没填 key 时，按接口地址取该服务商在 secrets.env 里的密钥。"""
+    from film_narrator.core.model_check import provider
+
+    names = BASE_SECRET.get(provider(base))
+    return key(*names) if names else ""
+
+
 def masked(*names: str) -> str:
     v = key(*names)
     if len(v) > 18:

@@ -17,7 +17,9 @@ def main(argv=None) -> int:
     commands = parser.add_subparsers(dest="cmd", required=True)
     studio = commands.add_parser("studio", aliases=["all"], help="启动创作台")
     studio.add_argument("--port", type=int, default=8800)
-    commands.add_parser("doctor", help="离线检查运行环境")
+    doctor_cmd = commands.add_parser("doctor", help="离线检查运行环境")
+    doctor_cmd.add_argument("--models", action="store_true",
+                        help="同时探测 ~/.film-narrator 里已配置的文本模型")
     setup = commands.add_parser("setup", help="安装可选组件")
     setup.add_argument("component", choices=["ocr"])
     args = parser.parse_args(argv)
@@ -25,7 +27,7 @@ def main(argv=None) -> int:
     if args.cmd in ("doctor", "setup"):
         from film_narrator.environment import doctor, setup_ocr
 
-        return doctor() if args.cmd == "doctor" else setup_ocr()
+        return doctor(args.models) if args.cmd == "doctor" else setup_ocr()
     script = Path(root) / STUDIO_REL
     if not script.is_file():
         parser.error(f"找不到创作台入口 {script}")

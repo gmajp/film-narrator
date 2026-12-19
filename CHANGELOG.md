@@ -5,26 +5,30 @@
 
 ## [Unreleased]
 ### Added
-- 容器/远程部署访问鉴权：`FILM_NARRATOR_CONTAINER=1` 或显式 `FILM_NARRATOR_TOKEN` 时启用访问口令（地址栏一次性地址种 Cookie / `Authorization` Bearer 头均可），`/healthz` 探针豁免（Docker 健康检查与 CI 经探针或 `Authorization` 头访问）；本地 127.0.0.1 模式行为不变；
-- 修复容器模式在 macOS 上因监听地址反查缓慢导致的启动超时；鉴权集成测试改用空闲端口重试启动。
-- 项目页拖拽排序：默认「自定义顺序」档，像手机挪 app 图标一样拖动卡片，顺序持久化到 `projects/index.json`；
-  支持键盘 `Alt+←/→` 调整，触屏长按 200ms 进入拖拽。
+- 容器/远程部署访问鉴权：`FILM_NARRATOR_CONTAINER=1` 或显式 `FILM_NARRATOR_TOKEN` 时启用访问口令（一次性地址种 Cookie / `Authorization` Bearer 头 / `studio_auth` Cookie 三种方式），`/healthz` 探针豁免，本地 127.0.0.1 模式行为不变。
+- 文本任务改为配置驱动：角色表／解说稿／画面匹配的可选模型完全来自 `~/.film-narrator/<task>.json`，代码里不再保留内置模型名单。创作台首次读取时按默认表生成该文件（只写密钥可用的服务商），此后界面与管线只读文件。每个任务支持多个档案，② 解说稿下拉可来回切换比稿。
+- 档案的 `key` 留空即复用 `secrets.env` 中对应服务商的密钥；密钥只留在本机 `0600` 文件，不入库、不进浏览器、也不经网页写入。
+- 新增 `film-narrator doctor --models`，对每个档案发一条单 token 请求，校验端点、密钥与模型 ID。
+- 项目页拖拽排序：默认「自定义顺序」档，拖动卡片重排并持久化到 `projects/index.json`，支持键盘 `Alt+←/→`，触屏长按 200ms 进入拖拽。
 
 ### Changed
-- ① 内容理解「导出」下载的文件改为带时间标记的 marked 版，与「导入」要求的格式一致，可直接重新导入；
+- 解说稿生成走 `NARRATION_API_BASE` 时保留服务商语义：方舟映射别名并发送 `thinking`，百炼发送 `enable_thinking`，其它端点不发送思考字段。
+- ① 内容理解「导出」下载的文件改为带时间标记的 marked 版，与「导入」要求的格式一致，可直接重新导入。
+- `film-narrator studio` 自动拉起剪辑台，移除 `editor` 子命令。
+- 新建/复制项目弹窗的「备注」输入框高度减半。
+- 移除「第一人称简易版」提示词档位，`gen_style()` 对已删档位自动回落。
+- 剧本生成脚本更名 `single_pass_plot.py` → `generate_plot.py`，与 `combine_plots.py` 构成 generate/combine 配对。
+- 代码中不再出现本机私有路径，流水线解释器与归档落点改由环境变量指定。
 
 ### Fixed
-- 流式响应中文乱码：部分服务端 SSE 响应头不带 charset，requests 按 HTTP 规范回退 ISO-8859-1 解码，
-  导致整段正文乱码、JSON 解析失败；现对无 charset 的流强制按 UTF-8 解码；
-- ① 内容理解「导出」按钮无反应：`do_export()` 未把导出结果返回给接口，前端拿不到文件路径；
+- 打包缺失资源文件：`pyproject.toml` 未开启 `include-package-data`，构建出的 wheel 只含 `.py`，创作台页面、提示词模板与配置全部落空。`pip install -e .` 不受影响，非可编辑安装会直接不可用。现补齐 package-data 并新增打包回归测试。
+- `state/` 目录缺失导致保存失败：该目录不入库，新克隆的仓库里没有它，此前任何一次模型／风格／参数选择都会因父目录不存在而中断请求。
+- 停止剧本生成时重复输出两行「已停止」日志；全新重跑不再把上一次的窗口结果混进当前视图。
+- ① 内容理解「导出」按钮无反应：`do_export()` 未把结果返回给接口，前端拿不到文件路径。
+- 容器模式在 macOS 上因监听地址反查缓慢导致启动超时。
 
-### Changed
-- 模型设置弹窗只配置剧情理解（模型为 `qwen3.8-omni-flash`，接口地址由程序固定）；② 解说稿的模型下拉按密钥可用性过滤。角色表、画面匹配的兼容模型改为编辑 `~/.film-narrator/` 下对应的 json 文件；
-- `film-narrator studio` 自动拉起剪辑台（原需两条命令，且单跑 studio 时 ③ 视频合成不可用）；移除 `editor` 子命令。
-- 新建/复制项目弹窗的「备注」输入框高度减半（82px → 40px）。
-- 移除「第一人称简易版」提示词档位；`gen_style()` 对已删档位自动回落，避免状态悬空。
-- 剧本生成脚本更名：`scriptgen/管线/single_pass_plot.py` → `generate_plot.py`，与 `combine_plots.py` 构成 generate/combine 配对；所有调用点与文档同步。
-- 代码中不再出现本机私有路径：流水线解释器与删除归档落点改由环境变量指定。
+### Migration
+- 若本机已存在旧格式的 `~/.film-narrator/narration.json`（单档案），读取时会自动迁移为档案列表，且该任务的模型下拉此后只显示你登记的模型。想恢复默认名单，删除该文件后重开创作台即可。
 
 ## 0.1.0
 ### Added

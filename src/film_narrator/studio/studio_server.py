@@ -44,7 +44,8 @@ PINNED=(os.environ.get("VZB_PROJECT") or "").strip()
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/"src"))
 from film_narrator.studio import model_settings as models, platform_tasks as tasks
-from film_narrator.narration.generate import _is_dashscope
+from film_narrator.core import model_check
+from film_narrator.core.secrets import key_for_base
 
 _TXT_EXT=(".md",".txt",".json",".jsonl",".csv",".tsv",".srt",".log")
 def _safe_txt(p):
@@ -734,6 +735,27 @@ def _script_conc():
     try: return max(1,int(_llm_cfg().get("SCRIPT_CONCURRENCY") or 6))
     except Exception: return 4
 
+def _base_provider(base):
+    """服务商识别与密钥回落都在 core 里实现，CLI 的 doctor 走同一套。"""
+    return model_check.provider(base)
+
+
+def _base_key(base):
+    who = _base_provider(base)
+    if who == "ark":
+        return ark_key()          # 方舟还兼容旧的 state/ark_key.json 落盘位置
+    return key_for_base(base)
+
+
+def _text_profile(task):
+    """文本任务当前生效的模型档案。配置是唯一来源：文件不存在时先按默认表落盘。"""
+    models.ensure(task, [(m, b) for m, b in models.DEFAULT_MODELS[task] if _base_key(b)])
+    prof = models.read(task)
+    if prof and not prof.get("key"):
+        prof["key"] = _base_key(prof.get("base", ""))
+    return prof
+
+
 def _plot_profile():
     custom = models.read("plot")
     model = custom.get("model") or models.PLOT_MODEL
@@ -1283,7 +1305,10 @@ def push_hist():
 def loadj(p,d):
     try: return json.loads(p.read_text(encoding="utf-8"))
     except Exception: return d
-def savej(p,x): p.write_text(json.dumps(x,ensure_ascii=False,indent=1),encoding="utf-8")
+def savej(p,x):
+    # state/ 不入库（.gitignore），新克隆的仓库里没有这个目录，写之前必须自建
+    Path(p).parent.mkdir(parents=True, exist_ok=True)
+    Path(p).write_text(json.dumps(x, ensure_ascii=False, indent=1), encoding="utf-8")
 def parse_script():
     sm = PR.get("script_marked","")
     if sm and Path(sm).is_file():
@@ -1497,8 +1522,9 @@ def pipe_run():
         try:
             cfg2=dict(cfg); cfg2["script_marked"]=str(f)
             savej(CFG_FP,cfg2)
-            match=models.read("match")
-            match_env={"MATCH_API_KEY":match["key"],"MATCH_API_BASE":match["base"],"MATCH_MODEL":match["model"]} if match else {}
+            match=_text_profile("match")
+            match_env=({"MATCH_API_KEY":match["key"],"MATCH_API_BASE":match["base"],
+                        "MATCH_MODEL":match["model"]} if match.get("model") and match.get("key") else {})
             steps=[("① 句子表",[sys.executable,str(ROOT/"src/film_narrator/synthesis/scripts/build_sentences.py")],{}),
                    ("② 场匹配 LLM",[sys.executable,str(ROOT/"src/film_narrator/synthesis/scripts/scene_match.py")],
                     {**match_env,"LINES":"%s_lines.tsv"%ver,"TABOUT":"剪辑表_%s.tsv"%ver}),
@@ -1622,10 +1648,6 @@ def _exp_tail(d,fp,jfp,outdir,tag,txt):
             "beats":d["stats"]["lines"]+d["stats"]["shots"]+d["stats"]["sfx"]}
 GEN={"running":False,"done":False,"stopped":False,"log":"","out":""}
 GENPROC=None
-GENMODEL_FP=BASE/"state/gen_model.json"
-NARR_MODELS = ["kimi-k3.1-pro","deepseek-v4.1-flash","qwen3.8-max","qwen3.8-flash","qwen4-max",
-               "doubao-seed-evolving","doubao-seed-2.1-lite","doubao-seed-2.1-pro","doubao-seed-2.1-turbo"]
-def gen_model(): return loadj(GENMODEL_FP,{"model":"kimi-k3.1-pro"}).get("model","kimi-k3.1-pro")
 GENSTYLE_FP=BASE/"state/gen_style.json"
 GENTHINK_FP=BASE/"state/gen_thinking.json"
 def gen_thinking(): return loadj(GENTHINK_FP,{"thinking":"on"}).get("thinking","on")
@@ -2130,9 +2152,6 @@ def _shell(active):
         return s.encode("utf-8")
     except Exception:
         return None
-
-def narration_key(model):
-    return _sec("DASHSCOPE_API_KEY","QWEN_API_KEY","LLM_API_KEY") if _is_dashscope(model) else ark_key()
 
 def ark_key():
     return os.getenv("ARK_API_KEY") or _sec("ARK_API_KEY") or loadj(BASE/"state/ark_key.json",{}).get("key","")
@@ -2693,15 +2712,16 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             try: self._j(dict(editor.job))
             except Exception: self._j({"busy":False,"done":0,"total":0,"down":True})
         elif u=="/api/gen_model":
-            custom=models.read("narration")
-            if custom:
-                self._j({"model":custom["model"],"options":[custom["model"]],"custom":True}); return
-            opts=[m for m in NARR_MODELS if narration_key(m)]
-            cur=gen_model()
-            if cur not in opts:
-                cur=opts[0] if opts else ""
-                if cur: savej(GENMODEL_FP,{"model":cur})
-            self._j({"model":cur,"options":opts})
+            # 下拉完全来自 ~/.film-narrator/narration.json，代码里不保留任何模型名
+            _text_profile("narration")
+            active, rows = models.options("narration")
+            ids = [r["id"] for r in rows]
+            cur = active if active in ids else (ids[0] if ids else "")
+            if cur and cur != active:
+                models.save({"task": "narration", "action": "select", "id": cur})
+            chosen = next((r for r in rows if r["id"] == cur), rows[0] if rows else {})
+            self._j({"model": cur, "options": rows, "configured": bool(rows),
+                     "thinking": bool(_base_provider(chosen.get("base", "")))})
         elif u=="/api/gen_style": self._j({"style":gen_style(),"options":list(GEN_STYLES)})
         elif u=="/api/gen_thinking": self._j({"thinking":gen_thinking()})
         elif u=="/api/gen_params": self._j({**gen_params_active(),"words_default":list(GEN_WORDS_DEFAULT),
@@ -2716,7 +2736,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             f=newest_final()
             cfg=loadj(CFG_FP,{})
             self._j({"final":str(f) if f else "","final_mtime":f.stat().st_mtime if f else 0,
-                     "drafts":list_drafts(),"haskey":bool(models.read("narration") or narration_key(gen_model())),
+                     "drafts":list_drafts(),"haskey":bool(_text_profile("narration").get("key")),
                      "draft":cfg.get("draft",""),"ver":cfg.get("ver","")})
         elif u=="/api/prompt":
             self._j({"text":PROMPT_FP.read_text(encoding="utf-8") if PROMPT_FP.exists() else ""})
@@ -2868,6 +2888,9 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 n=int(self.headers.get("Content-Length",0))
                 if not 0<n<=16384: raise ValueError("配置大小异常")
                 data=json.loads(self.rfile.read(n))
+                if data.get("task") in models.TEXT_TASKS:
+                    # 密钥不进浏览器：文本任务在本页只能切换，新增/删除改磁盘配置文件
+                    raise ValueError("文本模型请在 ~/.film-narrator 的配置文件里维护，网页只能切换已配置的模型")
                 if data.get("task")=="plot" and not data.get("reset"):
                     m=str(data.get("model") or "")
                     if m==models.PLOT_MODEL and not _script_key():
@@ -2988,8 +3011,8 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             _tv=(_sec("TAVILY_API_KEY") or _cfg.get("TAVILY_API_KEY") or "").strip()
             if not _tv:
                 self._j({"err":"生成角色表需要 TAVILY_API_KEY，请在 ~/.film-narrator/secrets.env 中填写后重启创作台"},400); return
-            cast=models.read("cast")
-            if not cast and not _llm_key(): self._j({"err":"未配置模型密钥，请先配置 API 密钥后再生成角色表"},400); return
+            cast=_text_profile("cast")
+            if not cast.get("key"): self._j({"err":"未配置可用的角色表模型，请编辑 ~/.film-narrator/cast.json 后重开创作台"},400); return
             if not ROLE_RUNNER.exists(): self._j({"err":"缺少角色表管线"},500); return
             if ROLE["running"]: self._j({"err":"角色表正在生成"},409); return
             _nm=vp or sp or cs or cf
@@ -3639,7 +3662,10 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             self._j({"ok":True,"rows":len(rows),"narr":sum(1 for r_ in rows if not r_[4]),"orig":sum(1 for r_ in rows if r_[4]),"unmatched":unmatched,"ts_ok":ts_ok,"ts_miss":ts_miss,"ts_rev":ts_rev,"ts_gap":ts_gap,"gapdetail":[[n,s,[[a,b] for a,b in sk]] for n,s,sk in GAPLOG[:20]],"changed":len(rows),"draft":Path(dr).name})
         elif u=="/api/pipe_run": self._j(pipe_run())
         elif u=="/api/gen_model":
-            savej(GENMODEL_FP,{"model":str(b.get("model") or "kimi-k3.1-pro")}); self._j({"ok":True})
+            mid=str(b.get("model") or "")
+            if not models.has("narration",mid):
+                self._j({"ok":False,"err":"该模型不在 ~/.film-narrator/narration.json 里"}); return
+            models.save({"task":"narration","action":"select","id":mid}); self._j({"ok":True})
         elif u=="/api/gen_params":
             cur=gen_params(); out={}
             for k,lo,hi,nm in GPR_FIELDS:
@@ -3803,13 +3829,13 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             if GEN["running"]: self._j({"ok":False,"err":"running"}); return
             f=newest_final()
             if not f: do_export(); f=newest_final()
-            custom=models.read("narration")
-            model=custom.get("model") or gen_model()
-            k=custom.get("key") or narration_key(model)
+            custom=_text_profile("narration")
+            model=custom.get("model") or ""
+            k=custom.get("key") or ""
+            if not (model and k):
+                self._j({"ok":False,"err":"未配置可用的解说稿模型，请编辑 ~/.film-narrator/narration.json 后重开创作台"}); return
             gen_env=dict(os.environ)
-            if custom: gen_env.update(NARRATION_API_BASE=custom["base"],NARRATION_API_KEY=k)
-            elif not _is_dashscope(model): gen_env["ARK_API_KEY"]=k
-            if not k: self._j({"ok":False,"err":"nokey"}); return
+            gen_env.update(NARRATION_API_BASE=custom["base"],NARRATION_API_KEY=k)
             import subprocess,time as _tm
             outdir=out_write("解说稿")/("studio_"+_tm.strftime("%m%d_%H%M"))
             stl=gen_style(); pf=str(GEN_STYLES.get(stl, ROOT/"src/film_narrator/narration/prompts/第三人称顺叙.md"))

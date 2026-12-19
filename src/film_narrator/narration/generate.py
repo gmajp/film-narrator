@@ -144,8 +144,16 @@ def main():
         key = os.environ.get("NARRATION_API_KEY")
         if not key:
             sys.exit("缺少 NARRATION_API_KEY")
-        url = os.environ["NARRATION_API_BASE"].rstrip("/") + "/chat/completions"
+        base = os.environ["NARRATION_API_BASE"].rstrip("/")
+        url = base + "/chat/completions"
+        low = base.lower()
+        # 走自定义地址时仍按服务商语义发参数：方舟要 thinking 开关与真实模型 id，
+        # 百炼要 enable_thinking；其它端点不发送思考字段，免得被严格校验拒掉。
         model, thinking, effort, extra = a.model, False, "", None
+        if "volces" in low or "/ark" in low:
+            model, thinking, effort = resolve_model(a.model), (a.thinking == "on"), a.effort
+        elif "dashscope" in low or "aliyuncs" in low:
+            extra = {"enable_thinking": (a.thinking == "on")}
     elif _is_dashscope(a.model):
         dskey = _ds_key()
         if not dskey:

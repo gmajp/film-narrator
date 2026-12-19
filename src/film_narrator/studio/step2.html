@@ -362,12 +362,18 @@ async function loadStyle(){const m=await(await fetch("/api/gen_style")).json();
 async function setStyle(v){await api("/api/gen_style",{style:v});toast("解说风格："+v);refreshFp();}
 async function loadModel(){const m=await(await fetch("/api/gen_model")).json();
  const select=$("genmodel");
- select.replaceChildren(...m.options.map(o=>new Option(o,o,false,o===m.model)));
- select.disabled=!!m.custom;
- select.title=m.custom?"由 ~/.film-narrator/narration.json 配置":"解说稿模型（仅列出密钥可用的模型）";
- $("genthink").closest(".genrow").style.display=m.custom?"none":"";}
+ // 页面每次从磁盘读、服务进程只在启动时加载一次代码，两者版本会错位：
+ // 旧进程返回字符串数组，新进程返回对象数组。统一成对象，避免下拉渲染成一片空白。
+ const opts=(m.options||[]).map(o=>typeof o==="string"?{id:o,label:o,model:o}:o);
+ select.replaceChildren(...(opts.length?opts.map(o=>new Option(o.label||o.model,o.id,false,o.id===m.model))
+   :[new Option("未配置模型，请编辑 ~/.film-narrator/narration.json","")]));
+ select.disabled=!opts.length;
+ select.title=opts.length?"来自 ~/.film-narrator/narration.json":"解说稿模型来自本机配置文件，首次启动会自动生成";
+ $("genthink").closest(".genrow").style.display=m.thinking===false?"none":"";}
 if(window.BroadcastChannel) new BroadcastChannel("studio-models").onmessage=()=>loadModel();
-async function setModel(v){await api("/api/gen_model",{model:v});toast("生成模型："+v);}
+async function setModel(v){const r=await api("/api/gen_model",{model:v});
+ if(r&&r.ok===false)return toast(r.err||"切换失败");
+ const o=$("genmodel").selectedOptions[0];toast("生成模型："+((o&&o.textContent)||v));}
 async function genResume(){const st=await(await fetch("/api/gen_status")).json();
  if(st.running){startPoll();return;}
  if(st.done){$("genst").textContent="上次生成完成 ✓";}
