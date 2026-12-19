@@ -33,7 +33,7 @@ Check plot details and dialogue against the original, revise the draft or import
 
 ## Quick start
 
-Supported platforms include Windows, macOS and Linux. We recommend Python 3.11. Install Git and FFmpeg and make sure `git`, `ffmpeg` and `ffprobe` are on your PATH.
+Supported platforms include Windows, macOS and Linux. **Python 3.9 or newer is required**, 3.11 recommended. Install Git and FFmpeg and make sure `git`, `ffmpeg` and `ffprobe` are on your PATH. Before creating the venv, run `python3 --version` to confirm it is 3.9+ — the `python3` in a conda base is often 3.8 and will fail to install.
 
 ### 1. Install
 
@@ -44,6 +44,7 @@ git clone https://github.com/gmajp/film-narrator.git
 cd film-narrator
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 python -m pip install -e ".[pipeline]"
 python -m playwright install chromium
 ```
@@ -54,6 +55,7 @@ python -m playwright install chromium
 git clone https://github.com/gmajp/film-narrator.git
 Set-Location film-narrator
 python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -e ".[pipeline]"
 .\.venv\Scripts\python.exe -m playwright install chromium
 ```
