@@ -89,12 +89,7 @@ if (!(Test-Path "$HOME/.film-narrator/config.toml")) {
 }
 notepad "$HOME/.film-narrator/config.toml"
 ```
-
 最少填 `[keys]` 里的 `dashscope` 和 `tavily` 两项即可跑默认流程。
-
-> 老用户可不迁移：没有 `config.toml` 时，程序仍读旧的 `~/.film-narrator/secrets.env` 与 `<task>.json`，行为不变。
-
-默认配置会将关键帧、原声片段和文本发送至在线服务，调用可能产生费用。
 
 ### 3. 启动
 
