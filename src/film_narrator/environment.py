@@ -53,12 +53,25 @@ def check_models() -> bool:
 
 
 def doctor(models: bool = False) -> int:
-    print("Python", sys.version.split()[0])
+    from film_narrator.core import runtime as _rt
+    root = Path(__file__).resolve()
+    while not (root / "pyproject.toml").is_file() and root != root.parent:
+        root = root.parent
+    py, src = _rt.pipeline_python(root)
+    probe = _rt.probe_interpreter(py)
+    print(f"流水线解释器 {probe.get('exe') or py} （来源：{src}）")
+    if probe.get("python_version"):
+        print("  Python", probe["python_version"])
     checks = {cmd: bool(shutil.which(cmd)) for cmd in ("ffmpeg", "ffprobe")}
-    for module in ("av", "cv2", "scenedetect", "edge_tts", "playwright", "requests"):
+    for module in _rt.REQUIRED_MODULES:
+        checks[module] = module not in probe.get("missing", [module])
+    for module in ("edge_tts", "playwright", "requests"):
         checks[module] = importlib.util.find_spec(module) is not None
     checks["默认模型密钥"] = bool(key("DASHSCOPE_API_KEY", "QWEN_API_KEY"))
     checks["Tavily"] = bool(key("TAVILY_API_KEY"))
+    if not probe.get("ok"):
+        _miss = "、".join(probe.get("missing") or [probe.get("error") or "未知"])
+        print(f"  ⚠ 分镜/抽帧子进程缺依赖，界面会启动即报警：{_miss}")
     for name, ready in checks.items():
         print(name, "OK" if ready else "缺失")
     if sys.platform == "win32":

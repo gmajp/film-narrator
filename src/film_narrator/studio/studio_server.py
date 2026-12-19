@@ -26,17 +26,16 @@ def _repo_root():
         if (_a/"pyproject.toml").is_file() and (_a/"src"/"film_narrator").is_dir(): return _a
     raise SystemExit("找不到 film-narrator 仓库根")
 ROOT=_repo_root()
+PIPELINE_PY_SRC = ""   # 流水线解释器的解析来源，供启动横幅与 doctor 显式回显
 def _pipeline_py(names):
-    """流水线子进程解释器：按名找环境变量 → FILM_NARRATOR_PYTHON → 仓库 .venv → 当前解释器。
+    """流水线子进程解释器：委托 runtime.pipeline_python，并记下解析来源。
 
+    顺序：按名环境变量 → FILM_NARRATOR_PYTHON → 仓库 .venv → 当前解释器。
     默认值不含任何个人目录——本机请用环境变量或仓库外配置指定带 opencv/scenedetect 的环境。
     """
-    for n in names + ("FILM_NARRATOR_PYTHON",):
-        v = (os.environ.get(n) or "").strip()
-        if v:
-            return v
-    venv = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    return str(venv) if venv.is_file() else sys.executable
+    py, src = _rt.pipeline_python(ROOT, names)
+    globals()["PIPELINE_PY_SRC"] = src
+    return py
 
 
 # 网关按 pid 拉起的"钉死 worker"：VZB_PROJECT 存在 → 本进程只服务这一个项目，绝不切项目/写 current
@@ -44,7 +43,7 @@ PINNED=(os.environ.get("VZB_PROJECT") or "").strip()
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/"src"))
 from film_narrator.studio import model_settings as models, platform_tasks as tasks
-from film_narrator.core import model_check
+from film_narrator.core import model_check, runtime as _rt
 from film_narrator.core.secrets import key_for_base
 
 _TXT_EXT=(".md",".txt",".json",".jsonl",".csv",".tsv",".srt",".log")
@@ -388,33 +387,47 @@ def _fj_progress(outdir,duration=0):
     elif det_done: phase="抽帧"
     else: phase="分镜"
     return n,round(det_pct,1),round(samp_pct,1),phase
-def _fj_already_running(stem):
-    """只认真正在跑的分镜抽取进程：命令行必须同时含脚本名与 "-i …<stem>…"，
-       避免任何只是文本里提到这些词shell被误判成分镜运行中。"""
+_FJ_FAIL = ".fn_fail"   # 分镜失败标记：写在产物目录内（点开头、非 .json，绝不污染 glob("*.json")）
+def _fj_running(outdir, video):
+    """该视频目录是否真有分镜进程在跑：只认 pid 文件登记的进程（跨平台、按目录隔离）。"""
+    return bool(_rt.running_from_pidfile(outdir, expect={"video": video}))
+def _fj_fail_read(outdir):
     try:
-        pat=r"extract_keyframes[^[:space:]]*\.py.*-i[[:space:]].*"+re.escape(stem)
-        out=subprocess.run(["pgrep","-f",pat],capture_output=True,text=True).stdout.split()
-        return bool(out)
-    except Exception: return False
+        return (Path(outdir)/_FJ_FAIL).read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+def _fj_fail_write(outdir, msg):
+    try: (Path(outdir)/_FJ_FAIL).write_text(msg, encoding="utf-8")
+    except OSError: pass
+def _fj_fail_clear(outdir):
+    try: (Path(outdir)/_FJ_FAIL).unlink()
+    except OSError: pass
+def _fj_log_tail(outdir, n=6):
+    """取 _fenjing.log 末尾若干行——失败时把真实原因（如 ModuleNotFoundError）透到界面。"""
+    try:
+        raw = (Path(outdir)/"_fenjing.log").read_bytes()[-8000:]
+        tail = [ln.strip() for ln in raw.decode("utf-8", "replace").splitlines() if ln.strip()]
+        return "\n".join(tail[-n:])
+    except OSError:
+        return ""
 def _fj_alive():
     return FJ_PROC is not None and FJ_PROC.poll() is None
-def _fj_stop():
-    """停掉当前所有分镜进程（含其 ffmpeg 解码子进程，靠进程组一并杀）。"""
+def _fj_stop(outdir=None):
+    """停掉当前分镜进程（含其 ffmpeg 子进程，靠进程组一并杀），并清掉本目录登记。
+
+    不再用 pgrep 扫全局进程：Windows 上根本没有 pgrep/killpg，旧写法在 Windows 静默失效，
+    导致重复点击会叠加多个抽取进程抢同一 --clean-output 目录、互相写坏。"""
     global FJ_PROC
     if FJ_PROC is not None and FJ_PROC.poll() is None:
-        try: tasks.stop_tree(FJ_PROC.pid)
+        try: _rt.terminate_tree(FJ_PROC.pid)
         except Exception: pass
-    if tasks.WINDOWS:
-        FJ_PROC=None; return
-    try:
-        pids=subprocess.run(["pgrep","-f","extract_keyframes"],capture_output=True,text=True).stdout.split()
-        for pid in pids:
-            try: os.killpg(int(pid), signal.SIGTERM)      # 组长=分镜python，负向杀整组含ffmpeg
-            except Exception:
-                try: os.kill(int(pid), signal.SIGTERM)
-                except Exception: pass
-    except Exception: pass
     FJ_PROC=None
+    if outdir:
+        info = _rt.read_pidfile(outdir)
+        if info:
+            try: _rt.terminate_tree(info["pid"])
+            except Exception: pass
+        _rt.clear_pidfile(outdir)
 
 def start_fenjing(video):
     global FENJING, FJ_PROC
@@ -423,27 +436,30 @@ def start_fenjing(video):
     with _FJ_LOCK:
         stem=_fj_stem(video); outdir=str(fj_dir(video))   # 项目独立：projects/<id>/素材/分镜/<stem>
         if FENJING["video"]==video and (FENJING["running"] or FENJING["done"]): return
-        if _fj_already_running(stem):
+        if _fj_running(outdir, video):   # 本目录已有分镜进程在跑（含重启后凭 pid 文件认出）
             dur=FENJING.get("duration") or 0
             if not dur:
                 try: dur=float(subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",video],capture_output=True,text=True).stdout.strip() or 0)
                 except Exception: dur=0
             nn,det,samp,ph=_fj_progress(outdir,dur)
             FENJING.update(running=True,done=False,video=video,outdir=outdir,err="",keyframes=nn,det_pct=det,samp_pct=samp,pct=_fj_overall(det,samp),duration=dur,phase=ph)
-            def watch_detached():   #  detached 进程监视：退出后按磁盘产物落定，绝不把 running 悬死
-                while _fj_already_running(stem): time.sleep(5)
+            def watch_detached():   # 无句柄的登记进程：轮询 pid 文件，退出后按磁盘产物落定，绝不把 running 悬死
+                while _fj_running(outdir, video): time.sleep(5)
                 nn2,det2,samp2,ph2=_fj_progress(outdir,dur)
                 FENJING.update(keyframes=nn2,det_pct=det2,samp_pct=samp2,pct=_fj_overall(det2,samp2),phase=ph2)
+                _rt.clear_pidfile(outdir)
                 if list(Path(outdir).glob("*.json")): FENJING.update(running=False,done=True,pct=100,det_pct=100,samp_pct=100,phase="完成")
-                elif FENJING.get("video")==video: FENJING.update(running=False,done=False,err="分镜进程已退出（未见汇总json，可能失败或被停）")
+                elif FENJING.get("video")==video: FENJING.update(running=False,done=False,err=_fj_fail_read(outdir) or "分镜进程已退出（未见汇总json，可能失败或被停）")
             _TH.Thread(target=watch_detached,daemon=True).start(); return
         if list(Path(outdir).glob("*.json")):
+            _fj_fail_clear(outdir); _rt.clear_pidfile(outdir)
             FENJING.update(running=False,done=True,pct=100,video=video,outdir=outdir,err=""); return
         try:
             dur=float(subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",video],capture_output=True,text=True).stdout.strip() or 0)
         except Exception: dur=0
         os.makedirs(outdir,exist_ok=True)
-        _fj_stop()   # 覆盖上传：先停掉上一个还在跑的分镜（含ffmpeg），保证同时只有一个
+        _fj_stop(outdir)   # 覆盖/重跑：先停掉本目录上一轮还在跑的分镜，保证同一目录只有一个
+        _fj_fail_clear(outdir)   # 新一轮开始前清掉上一轮失败标记，避免旧 err 残留
         cmd=[_EXTRACT_PY,str(_EXTRACT_SCRIPT),"-i",video,"-o",outdir,
              "--scene-threshold","0.35","--min-shot-seconds","0.4","--analysis-fps","4.0",
              "--image-width","640","--analysis-width","320","--dedup-threshold","12","--dedup-window","4",
@@ -453,6 +469,7 @@ def start_fenjing(video):
             proc=subprocess.Popen(cmd,stdout=logf,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,start_new_session=True,env=dict(os.environ,DETECTOR_PROGRESS="1"))
         except Exception as e:
             FENJING.update(running=False,done=False,err="启动失败:"+str(e)[:120]); return
+        _rt.write_pidfile(outdir, proc.pid, {"video": video, "stem": stem})
         FENJING.update(proj=_cur_id(),running=True,done=False,pct=0,keyframes=0,duration=dur,err="",out=outdir,started=int(time.monotonic()),video=video,outdir=outdir)
         FJ_PROC=proc
     if proc is None: return
@@ -463,23 +480,33 @@ def start_fenjing(video):
         nn,det,samp,ph=_fj_progress(outdir,dur); FENJING.update(keyframes=nn,det_pct=det,samp_pct=samp,phase=ph)
         global FJ_PROC
         if FJ_PROC is proc: FJ_PROC=None
-        if proc.returncode==0: FENJING.update(running=False,done=True,pct=100,det_pct=100,samp_pct=100,phase="完成")
-        else: FENJING.update(running=False,done=False,err="分镜失败(退出码%s)"%proc.returncode,pct=_fj_overall(det,samp))
+        _rt.clear_pidfile(outdir)
+        if proc.returncode==0:
+            _fj_fail_clear(outdir); FENJING.update(running=False,done=True,pct=100,det_pct=100,samp_pct=100,phase="完成")
+        else:
+            tail=_fj_log_tail(outdir)
+            msg="分镜失败(退出码%s)"%proc.returncode+("："+tail if tail else "")
+            _fj_fail_write(outdir, msg)   # 落盘标记：重启/换项目后仍能按目录还原"失败"而非误判 running
+            FENJING.update(running=False,done=False,err=msg,pct=_fj_overall(det,samp))
       except Exception as _e:
         FENJING.update(running=False,done=False,err="分镜监视异常:"+str(_e)[:80])
     threading.Thread(target=monitor,daemon=True).start()
 def _fenjing_view():
-    """按【当前项目】分镜产物派生状态：运行中给实时(分镜/抽帧两段)；有汇总json=完成100；否则0。重启/换标签页不失真。"""
+    """按【当前项目】分镜产物派生状态：运行中给实时(分镜/抽帧两段)；有汇总json=完成100；否则0。重启/换标签页不失真。
+
+    running 与 err 互斥：只要判为运行中就把 err 清空；只有进程确已退出且无产物时才读失败标记。"""
     vid=PR.get("src_video","")
     blank={"running":False,"done":False,"pct":0,"det_pct":0,"samp_pct":0,"phase":"","keyframes":0,"duration":0,"err":"","out":"","started":0,"video":"","outdir":""}
     if not vid or not Path(vid).exists(): return blank
     stem=_fj_stem(vid); outdir=str(fj_dir(vid))   # 与 start_fenjing 同源，按当前项目解析
+    alive=_fj_running(outdir, vid)
     if FENJING.get("video")==vid and FENJING.get("running"):
-        if (FJ_PROC is None or FJ_PROC.poll() is not None) and not _fj_already_running(stem):
-            FENJING.update(running=False,done=False)
+        if not alive:
+            FENJING.update(running=False,done=False)   # 进程已没：落到下面按磁盘产物/失败标记判定
         else:
-            return {k:v for k,v in FENJING.items()}
-    if _fj_already_running(stem):
+            snap=dict(FENJING); snap["err"]=""          # 运行中绝不带 err
+            return snap
+    if alive:
         dur=FENJING.get("duration") or 0
         if not dur:
             try: dur=float(subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",vid],capture_output=True,text=True).stdout.strip() or 0)
@@ -488,11 +515,12 @@ def _fenjing_view():
         return {"running":True,"done":False,"pct":_fj_overall(det,samp),"det_pct":det,"samp_pct":samp,"phase":ph,"keyframes":nn,"duration":dur,"err":"","out":outdir,"started":FENJING.get("started",0),"video":vid,"outdir":outdir}
     dur=FENJING.get("duration") if FENJING.get("video")==vid else 0
     if list(Path(outdir).glob("*.json")):
+        _fj_fail_clear(outdir)   # 产物齐全即成功，清掉可能的旧失败标记
         nn,_,_,_=_fj_progress(outdir,dur or 1)
         # 注意：不写回 FENJING（全局单槽，覆盖会抹掉其他项目正在运行的状态——261211 p006 假"停了"根因）
         return {"running":False,"done":True,"pct":100,"det_pct":100,"samp_pct":100,"phase":"完成","keyframes":nn,"duration":dur,"err":"","out":outdir,"started":0,"video":vid,"outdir":outdir,"proj":_cur_id()}
     nn,det,samp,ph=_fj_progress(outdir,dur or 0)
-    return {"running":False,"done":False,"pct":_fj_overall(det,samp),"det_pct":det,"samp_pct":samp,"phase":ph,"keyframes":nn,"duration":dur,"err":"","out":outdir,"started":0,"video":vid,"outdir":outdir}
+    return {"running":False,"done":False,"pct":_fj_overall(det,samp),"det_pct":det,"samp_pct":samp,"phase":ph,"keyframes":nn,"duration":dur,"err":_fj_fail_read(outdir),"out":outdir,"started":0,"video":vid,"outdir":outdir}
 def _maybe_start_fenjing(video):
     try: start_fenjing(video)
     except Exception: pass
@@ -3174,8 +3202,10 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             start_fenjing(vp)
             self._j({"ok":True,"running":bool(FENJING.get("running")),"done":bool(FENJING.get("done"))}); return
         if u=="/api/fenjing_stop":
-            _fj_stop()
-            FENJING.update(running=False,done=False,err="")   # 手动停止：清 running，已跑进度仍由日志派生
+            od=str(fj_dir(PR.get("src_video","") or "x")) if PR.get("src_video") else None
+            _fj_stop(od)
+            if od: _fj_fail_clear(od)   # 手动停止不算失败，清掉标记，进度仍由日志派生
+            FENJING.update(running=False,done=False,err="")
             self._j({"ok":True}); return
         if u=="/api/upstream_setup":
             ok=upstream.start_setup(b.get("profile") or None)
@@ -3932,6 +3962,19 @@ class _Server(ThreadingHTTPServer):
 if __name__=="__main__":
     port=int(sys.argv[1]) if len(sys.argv)>1 else 8800
     print("创作台: http://localhost:%d"%port)
+    # 启动即探测分镜/抽帧子进程真正用的解释器，缺依赖当场报警——否则子进程会在
+    # import 阶段静默崩掉，界面上只见"点了没反应"（261219 launchd 未 bootstrap 的故障根因）。
+    _probe = _rt.probe_interpreter(_EXTRACT_PY)
+    if _probe.get("ok"):
+        print("流水线解释器: %s（%s · Python %s）" % (
+            _probe.get("exe"), PIPELINE_PY_SRC or "当前进程解释器",
+            _probe.get("python_version", "?")))
+    else:
+        miss = "、".join(_probe.get("missing") or []) or (_probe.get("error") or "未知")
+        print("⚠ 流水线解释器缺少依赖（分镜/抽帧/合成会失败）：%s" % miss)
+        print("  当前解析：%s（%s）" % (_EXTRACT_PY, PIPELINE_PY_SRC or "当前进程解释器"))
+        print("  修复：在仓库 .venv 里执行 pip install -e '.[pipeline]'，"
+              "或用 FILM_NARRATOR_PYTHON 指定带 numpy/opencv-python/av/scenedetect 的解释器。")
     editor.initialize()
     tok=_auth_init()
     host="0.0.0.0" if os.getenv("FILM_NARRATOR_CONTAINER")=="1" else "127.0.0.1"

@@ -444,7 +444,8 @@ async function fjp(){if(__fjp_busy)return;__fjp_busy=true;
   else if(d.running){ if(det<50){txt='\u89e3\u7801 '+Math.round(det*2)+'%';} else if(det<100){txt='\u5206\u955c '+Math.round((det-50)*2)+'%';} else {txt='\u62bd\u5e27 '+samp+'%';} }
   else {txt='\u5f85\u5f00\u59cb';}
   var st=document.getElementById('fjstat');
-  if(st){st.textContent=txt;st.style.color=d.err?'#e78585':(d.running?'var(--acc)':'var(--dim)');}
+  if(st){st.textContent=txt;st.style.color=d.err?'#e78585':(d.running?'var(--acc)':'var(--dim)');
+    st.title=d.err||'';}
   var btn=document.getElementById('fjbtn'); if(btn)btn.textContent=d.running?'\u25a0 \u505c\u6b62':'\u25b6 \u5206\u955c\u62bd\u5e27'; var wl=document.getElementById('fjwall'); if(wl){wl.style.display=(!d.running&&d.done)?'':'none';wl.title='人工审阅分镜：删片头/片尾/废镜头、合并/拆分镜头（自动保存，下次生成生效）';}
  }catch(_){}finally{__fjp_busy=false;}
 }
