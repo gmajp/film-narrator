@@ -1369,7 +1369,8 @@ class EditorRoutes:
     def _get(self):
         u=self.path.split("?")[0]
         if u=="/":
-            page=HTML.replace("__PID__",_pf.active_id() or "").replace("__MOVIE_NAME__",os.path.basename(SRC)).replace("__SRCW__",str(_src_wh()[0])).replace("__SRCH__",str(_src_wh()[1])).replace("__JSVER__",html_hash()).encode(); self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Content-Length",str(len(page))); self.send_header("Cache-Control","no-store"); self.end_headers(); self.wfile.write(page)
+            page=(_select_layer() and HTML.replace("</body>",_select_layer()+"</body>",1) or HTML)
+            page=page.replace("__PID__",_pf.active_id() or "").replace("__MOVIE_NAME__",os.path.basename(SRC)).replace("__SRCW__",str(_src_wh()[0])).replace("__SRCH__",str(_src_wh()[1])).replace("__JSVER__",html_hash()).encode(); self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Content-Length",str(len(page))); self.send_header("Cache-Control","no-store"); self.end_headers(); self.wfile.write(page)
         elif u=="/api/rows":
             qm=re.search(r'idx=(\d+)',self.path); only=int(qm.group(1)) if qm else None
             out=[]
@@ -1769,6 +1770,15 @@ class EditorRoutes:
         else: self._j({"err":"404"},404)
 
 HTML=(BASE/"editor.html").read_text(encoding="utf-8")
+
+def _select_layer():
+    """与创作台共用同一份主题化下拉浮层（文件读取，不跨包 import）。"""
+    try:
+        f=(BASE.parent.parent/"studio"/"下拉.html").read_text(encoding="utf-8")
+        j=f.rfind("</body>")
+        return f if j<0 else f[:j]+f[j+len("</body>"):]
+    except Exception:
+        return ""
 
 def initialize():
     try:

@@ -2071,6 +2071,16 @@ def _controls_css():
     except Exception: return ""
 
 _TH_CACHE={}
+def _select_layer():
+    """主题化下拉浮层片段：原生 select 展开后由系统绘制，跟深色界面不搭。
+    单点维护在 下拉.html，按 mtime 记忆化，改样式不用重启服务。"""
+    try:
+        f=BASE/"下拉.html"; k=int(f.stat().st_mtime)
+        if _TH_CACHE.get("sm")!=k or not _TH_CACHE.get("smv"):
+            _TH_CACHE.update(sm=k,smv=f.read_text(encoding="utf-8"))
+        return _TH_CACHE["smv"]
+    except Exception: return ""
+
 def _theme_css():
     """主题层单点维护在 theme.css；按 mtime 记忆化，改样式不用重启服务。"""
     try:
@@ -2101,6 +2111,9 @@ def _page(name,tab):
             s=_ins_head(s,'<script id=cfmjs>'+_CFM_JS+'</script>')
         if "id=pstjs" not in s:                  # 页面状态层：刷新/切页再回来，本页保持离开时的样子
             s=_ins_head(s,'<script id=pstjs>'+_PST_JS+'</script>')
+        _sm=_select_layer()                       # 下拉浮层：注入到 </body> 前，须在页面脚本之后
+        if _sm and "id=selcss" not in s:
+            j=s.rfind("</body>"); s=s[:j]+_sm+s[j:] if j>=0 else s+_sm
         film=str((PR.get("name") if isinstance(PR,dict) else "") or "").strip()
         if film: s=s.replace("<title>"+tab+" · 电影解说</title>","<title>"+tab+" · "+film+"</title>",1)
 

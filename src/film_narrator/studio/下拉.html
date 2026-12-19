@@ -1,0 +1,88 @@
+<!-- ── 主题化下拉浮层（共享片段）──────────────────────────────────────────────
+   原生 <select> 的收起态样式各页已经调好，但展开后是系统渲染的浅色弹层，
+   选中条还跟着 macOS 的强调色，和深色界面完全不搭。这里只接管展开层：
+   控件本身仍是原生 select（值、change、title、disabled 全部照旧），
+   点击/回车/空格时拦下系统弹窗，改画一层主题化的列表。
+   注入点：studio_server._page() 与剪辑台 routes 共用这一份。 -->
+<style id=selcss>
+.selmenu{position:fixed;z-index:9999;display:none;min-width:120px;max-height:min(320px,58vh);overflow:auto;
+ padding:4px;background:var(--elev,#182030);border:1px solid var(--line2,rgba(255,255,255,.14));
+ border-radius:10px;box-shadow:0 14px 34px rgba(0,0,0,.55);color:var(--txt,#e6ebf2);
+ font:13px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.selmenu.on{display:block}
+.selmenu [role=option]{display:flex;align-items:center;gap:7px;padding:7px 10px;border-radius:7px;
+ cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.selmenu [role=option]::before{content:"";width:13px;flex:0 0 auto}
+/* 顺序有讲究：.hot 必须写在选中态之前，否则键盘高亮会把选中行的蓝底盖掉 */
+.selmenu [role=option].hot{background:var(--accbg,#16233a);outline:1px solid rgba(122,165,255,.4)}
+.selmenu [role=option][aria-selected=true]{background:var(--acc,#4f8cff);color:#fff}
+.selmenu [role=option][aria-selected=true]::before{content:"✓"}
+.selmenu [role=option][aria-selected=true].hot{background:var(--acc,#4f8cff);filter:brightness(1.15)}
+.selmenu [role=option][aria-disabled=true]{opacity:.4;cursor:default}
+</style>
+<script id=seljs>
+(function(){
+var menu=null,owner=null,hot=-1,seq=0;
+function rows(sel){return [].slice.call(sel.options).map(function(o,i){
+  return {i:i,t:o.textContent,off:o.disabled||!!(o.parentElement&&o.parentElement.disabled)}})}
+function clean(){if(!menu)return;
+  menu.remove();menu=null;
+  if(owner)owner.removeAttribute('aria-expanded');owner=null;hot=-1}
+function show(sel){
+  clean();
+  var rs=rows(sel);
+  menu=document.createElement('div');menu.className='selmenu on';menu.setAttribute('role','listbox');
+  menu.innerHTML=rs.map(function(r,n){var id='selop'+(seq++);r.id=id;
+    return '<div id='+id+' role="option" data-n="'+n+'" aria-selected="'+(r.i===sel.selectedIndex)+'"'
+      +(r.off?' aria-disabled="true"':'')+'>'+(r.t||'（空）').replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>'}).join('');
+  document.body.appendChild(menu);owner=sel;hot=sel.selectedIndex<0?0:sel.selectedIndex;
+  sel.setAttribute('aria-expanded','true');place();mark();
+  menu.addEventListener('pointerdown',function(e){e.stopPropagation()},true);
+  menu.addEventListener('mousedown',function(e){e.preventDefault();e.stopPropagation();
+    var el=e.target.closest('[data-n]');if(el)pick(sel,+el.dataset.n)},true);
+  menu.addEventListener('mousemove',function(e){var el=e.target.closest('[data-n]');
+    if(el&&!rows(owner)[+el.dataset.n].off){hot=+el.dataset.n;mark()}});
+}
+function place(){var r=owner.getBoundingClientRect();if(r.bottom<0||r.top>window.innerHeight){clean();return}
+  var h=menu.offsetHeight;
+  menu.style.left=Math.max(8,Math.min(r.left,window.innerWidth-menu.offsetWidth-8))+'px';
+  menu.style.top=(r.bottom+6+h<window.innerHeight?r.bottom+6:Math.max(8,r.top-h-6))+'px';
+  menu.style.minWidth=r.width+'px'}
+function mark(){[].forEach.call(menu.children,function(el,n){
+    el.classList.toggle('hot',n===hot&&!el.hasAttribute('aria-disabled'))});
+  var c=menu.children[hot];if(c)c.scrollIntoView({block:'nearest'});
+  if(c)owner.setAttribute('aria-activedescendant',c.id)}
+function pick(sel,n){var rs=rows(sel),r=rs[n];if(!r||r.off)return;
+  if(sel.selectedIndex!==r.i){sel.selectedIndex=r.i;
+    sel.dispatchEvent(new Event('input',{bubbles:true}));
+    sel.dispatchEvent(new Event('change',{bubbles:true}))}
+  clean();sel.focus()}
+function pickable(rs,i,d){var n=rs.length;for(var k=0;k<n;k++){i=(i+d+n)%n;if(!rs[i].off)return i}return i}
+document.addEventListener('pointerdown',function(e){
+  if(menu&&!menu.contains(e.target))clean('outside@'+(e.target.tagName||''));
+  var sel=e.target.closest?e.target.closest('select'):null;
+  if(!sel||sel.disabled||sel.multiple||sel.size>1)return;
+  e.preventDefault();sel.focus();if(owner===sel){clean();return}show(sel)},true);
+document.addEventListener('mousedown',function(e){                 // 双保险：macOS 上仍要压住原生弹层
+  var sel=e.target.closest?e.target.closest('select'):null;
+  if(sel&&!sel.disabled&&!sel.multiple&&sel.size<2)e.preventDefault()},true);
+document.addEventListener('keydown',function(e){
+  if(menu){var rs=rows(owner);
+    if(e.key==='Escape'){e.preventDefault();var s=owner;clean();s.focus();return}
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();
+      hot=pickable(rs,hot,e.key==='ArrowDown'?1:-1);mark();return}
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(owner,hot);return}
+    if(e.key==='Tab'){clean();return}return}
+  var s=document.activeElement;
+  if(s&&s.tagName==='SELECT'&&(e.key===' '||e.key==='Enter')&&!s.disabled&&!s.multiple&&s.size<2){
+    e.preventDefault();show(s)}},true);
+// 注意：菜单自身的滚动（键盘方向键触发 scrollIntoView）也会冒泡到这里，
+// 早先写成"滚动即关闭"，结果刚打开就被自己关掉。这里改成跟随重定位，
+// 只有浮层或它的宿主已经不在文档里才真正清理。
+function follow(){if(menu&&owner&&owner.isConnected)place();else clean()}
+window.addEventListener('scroll',function(e){
+  if(e.target&&e.target!==document&&menu&&(menu===e.target||menu.contains(e.target)))return;
+  follow()},true);
+window.addEventListener('resize',function(){follow()});   // 窗口变化时跟随重定位，不直接关掉
+})();
+</script>
