@@ -5,9 +5,8 @@
 [![CI](https://github.com/gmajp/film-narrator/actions/workflows/ci.yml/badge.svg)](https://github.com/gmajp/film-narrator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-film-narrator 能将一部电影整理成可编辑的分场剧本，生成解说稿，并为每句解说匹配原片镜头。
+film-narrator 能将一部电影转成剧本，生成解说稿，并合成视频。
 
-你可以对照原片核对剧情和台词，改写或导入自己的解说稿，在时间轴上调整配音与画面的节奏，最后导出带字幕的解说视频。
 
 ## 界面预览
 
