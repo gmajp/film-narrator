@@ -78,6 +78,7 @@ film-narrator doctor
 mkdir -p ~/.film-narrator
 cp -n .env.example ~/.film-narrator/secrets.env
 chmod 600 ~/.film-narrator/secrets.env
+"${EDITOR:-nano}" ~/.film-narrator/secrets.env   # open the file and fill in your API keys
 ```
 
 **Windows PowerShell**
