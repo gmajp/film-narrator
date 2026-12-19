@@ -136,6 +136,18 @@ def resolve(task, pid):
     return {}
 
 
+def seed(task, key_ok=None):
+    """首次落盘用的 (model, base) 列表。有 config.toml 且声明了该任务就用它声明的
+    （尊重显式配置，不按密钥过滤）；否则回落到内置默认表，并按 key_ok(base) 去掉没密钥的服务商。"""
+    from film_narrator.core import config
+    if config.exists():
+        profs = (config.models().get(task) or {}).get("profiles") or []
+        if profs:
+            return [(x["model"], x["base"]) for x in profs]
+    pairs = DEFAULT_MODELS.get(task, [])
+    return [(m, b) for m, b in pairs if (key_ok(b) if key_ok else True)]
+
+
 def ensure(task, pairs):
     """首次使用时按默认表落盘，让配置文件成为唯一可读来源。已存在则不动。"""
     target = path(task)

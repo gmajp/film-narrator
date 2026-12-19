@@ -6,14 +6,15 @@
 
 1. 在[阿里云百炼](https://bailian.console.aliyun.com/)创建与默认接口地域匹配的密钥，确认账号可调用下表中的四个模型。模型调用可能产生费用。
 2. 在 [Tavily 控制台](https://app.tavily.com/)获取密钥。Tavily 提供免费额度，额度和超额费用以[官方定价](https://www.tavily.com/pricing)为准。
-3. 按 [README](../README.md) 创建配置文件。在 `~/.film-narrator/secrets.env` 中填写以下两项，保留已有的其他配置。每行一个变量，值无需引号，行尾不要写注释。
+3. 按 [README](../README.md) 复制 `config.example.toml` 为 `~/.film-narrator/config.toml`，在 `[keys]` 段填写下面两项（保留已有的其他配置）。
 
-```dotenv
-DASHSCOPE_API_KEY=
-TAVILY_API_KEY=
+```toml
+[keys]
+dashscope = ""
+tavily = ""
 ```
 
-也可通过进程环境变量提供密钥。新文件缺少的项仍可从旧版 `~/.codex/secrets.env` 读取。运行 `film-narrator doctor` 离线检查基础依赖及默认凭据是否存在，不验证账号权限。修改文件后请重启创作台。请勿将密钥写入仓库中的 [配置模板](../.env.example)。
+也可用进程环境变量提供密钥；没有 `config.toml` 时仍读旧的 `~/.film-narrator/secrets.env` 与 `<task>.json`，老配置不受影响。运行 `film-narrator doctor` 离线检查基础依赖与凭据是否存在，不验证账号权限。修改配置后请重启创作台。请勿把真实密钥写入仓库里的模板 [config.example.toml](../config.example.toml)。
 
 ## 按任务配置
 

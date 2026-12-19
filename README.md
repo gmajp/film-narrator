@@ -69,28 +69,30 @@ film-narrator doctor
 
 仅提取画面中的硬字幕时需要[安装 OCR](docs/providers.md#字幕与-ocr)。已有 SRT 字幕可直接导入。
 
-### 2. 配置密钥
+### 2. 配置
 
 **macOS / Linux**
 
 ```bash
 mkdir -p ~/.film-narrator
-cp -n .env.example ~/.film-narrator/secrets.env
-chmod 600 ~/.film-narrator/secrets.env
-"${EDITOR:-nano}" ~/.film-narrator/secrets.env   # 打开文件，填入你的 API Key
+cp -n config.example.toml ~/.film-narrator/config.toml
+chmod 600 ~/.film-narrator/config.toml
+"${EDITOR:-nano}" ~/.film-narrator/config.toml   # 填 [keys]，按需改 [models]
 ```
 
 **Windows PowerShell**
 
 ```powershell
 New-Item -ItemType Directory -Force "$HOME/.film-narrator" | Out-Null
-if (!(Test-Path "$HOME/.film-narrator/secrets.env")) {
-    Copy-Item .env.example "$HOME/.film-narrator/secrets.env"
+if (!(Test-Path "$HOME/.film-narrator/config.toml")) {
+    Copy-Item config.example.toml "$HOME/.film-narrator/config.toml"
 }
-notepad "$HOME/.film-narrator/secrets.env"
+notepad "$HOME/.film-narrator/config.toml"
 ```
 
-在 `~/.film-narrator/secrets.env` 中填写 `DASHSCOPE_API_KEY` 和 `TAVILY_API_KEY`。**这里只放密钥，不选模型**——用哪个模型由首次启动自动生成的 `~/.film-narrator/{cast,narration,match}.json` 决定，可在创作台②的下拉里切换（剧情理解固定 `qwen3.8-omni-flash`）。密钥申请与模型配置详见[配置指南](docs/providers.md)。
+最少填 `[keys]` 里的 `dashscope` 和 `tavily` 两项即可跑默认流程。`[models]` 已给出各任务默认模型；想比稿就在 `[models.alternatives]` 里多列几个，创作台 ② 的下拉里可切换（剧情理解固定 `qwen3.8-omni-flash`）。密钥申请与完整配置见[配置指南](docs/providers.md)。
+
+> 老用户可不迁移：没有 `config.toml` 时，程序仍读旧的 `~/.film-narrator/secrets.env` 与 `<task>.json`，行为不变。
 
 默认配置会将关键帧、原声片段和文本发送至在线服务，调用可能产生费用。
 

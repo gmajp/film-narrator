@@ -26,11 +26,18 @@ def _load_file(path: pathlib.Path) -> dict:
 
 
 def key(*names: str) -> str:
-    """按给定名字依次找：环境变量 → secrets.env。都没有 → ""。"""
+    """按给定名字依次找：环境变量 → config.toml [keys] → secrets.env。都没有 → ""。
+
+    config.toml 是新的单一入口；没有它时行为与旧版完全一致（仍读 secrets.env）。"""
     for n in names:
         v = os.environ.get(n)
         if v:
             return v.strip()
+    from film_narrator.core import config
+    ck = config.keys()
+    for n in names:
+        if ck.get(n):
+            return ck[n]
     d = {**_load_file(LEGACY), **_load_file(SECRETS)}
     for n in names:
         if d.get(n):

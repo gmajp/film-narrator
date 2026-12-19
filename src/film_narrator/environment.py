@@ -23,8 +23,7 @@ def check_models() -> bool:
     ok = True
     print("文本模型档案")
     for task in profiles.TEXT_TASKS:
-        profiles.ensure(task, [(m, b) for m, b in profiles.DEFAULT_MODELS[task]
-                               if key_for_base(b)])
+        profiles.ensure(task, profiles.seed(task, key_for_base))
         rows, active = profiles.entries(task)
         label = TASK_LABELS.get(task, task)
         if profiles.corrupt(task):
@@ -53,7 +52,13 @@ def check_models() -> bool:
 
 
 def doctor(models: bool = False) -> int:
+    from film_narrator.core import config as _cfg
     from film_narrator.core import runtime as _rt
+    if _cfg.exists():
+        _err = _cfg.error()
+        print("配置文件 config.toml " + ("解析失败：" + _err if _err else "已加载"))
+    else:
+        print("配置文件 config.toml 未使用（回落到 secrets.env + <task>.json）")
     root = Path(__file__).resolve()
     while not (root / "pyproject.toml").is_file() and root != root.parent:
         root = root.parent

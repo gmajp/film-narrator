@@ -70,28 +70,30 @@ film-narrator doctor
 
 [Install OCR](docs/providers.md#字幕与-ocr) only to extract burned-in subtitles. You can import SRT files directly.
 
-### 2. Configure API keys
+### 2. Configure
 
 **macOS / Linux**
 
 ```bash
 mkdir -p ~/.film-narrator
-cp -n .env.example ~/.film-narrator/secrets.env
-chmod 600 ~/.film-narrator/secrets.env
-"${EDITOR:-nano}" ~/.film-narrator/secrets.env   # open the file and fill in your API keys
+cp -n config.example.toml ~/.film-narrator/config.toml
+chmod 600 ~/.film-narrator/config.toml
+"${EDITOR:-nano}" ~/.film-narrator/config.toml   # fill [keys], tweak [models] if needed
 ```
 
 **Windows PowerShell**
 
 ```powershell
 New-Item -ItemType Directory -Force "$HOME/.film-narrator" | Out-Null
-if (!(Test-Path "$HOME/.film-narrator/secrets.env")) {
-    Copy-Item .env.example "$HOME/.film-narrator/secrets.env"
+if (!(Test-Path "$HOME/.film-narrator/config.toml")) {
+    Copy-Item config.example.toml "$HOME/.film-narrator/config.toml"
 }
-notepad "$HOME/.film-narrator/secrets.env"
+notepad "$HOME/.film-narrator/config.toml"
 ```
 
-Set `DASHSCOPE_API_KEY` and `TAVILY_API_KEY` in `~/.film-narrator/secrets.env`. **This file holds keys only, not model choices** — which model runs is decided by the `~/.film-narrator/{cast,narration,match}.json` profiles generated on first launch and switchable from the studio's step ② dropdown (scene analysis is fixed to `qwen3.8-omni-flash`). See the [configuration guide](docs/providers.md) for API keys and model setup.
+Filling `dashscope` and `tavily` under `[keys]` is enough for the default flow. `[models]` already sets a default model per task; to compare models, list more under `[models.alternatives]` and switch from the studio step 2 dropdown (scene analysis is fixed to `qwen3.8-omni-flash`). See the [configuration guide](docs/providers.md) for where to get keys and full setup.
+
+> No migration needed: without a `config.toml`, the app still reads the legacy `~/.film-narrator/secrets.env` and `<task>.json` exactly as before.
 
 By default, the app sends keyframes, audio clips and text to online services. Usage charges may apply.
 

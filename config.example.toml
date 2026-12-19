@@ -1,0 +1,41 @@
+# film-narrator 配置模板
+# 用法：复制为 ~/.film-narrator/config.toml 后编辑。密钥和模型都在这一个文件里。
+#   mkdir -p ~/.film-narrator && cp config.example.toml ~/.film-narrator/config.toml
+# 密钥请填你自己的，切勿把真实 key 提交进仓库；config.toml 权限应为 0600。
+# 没有这个文件时，程序回落到旧的 ~/.film-narrator/secrets.env 与 <task>.json，老配置照常可用。
+
+[keys]
+# 必填 · 阿里云百炼：剧情理解与文本任务的默认服务商
+# 申请：https://bailian.console.aliyun.com/
+dashscope = ""
+# 必填 · Tavily 联网搜集角色表资料，有免费额度
+# 申请：https://app.tavily.com/
+tavily = ""
+
+# 可选 · 为单个任务或服务商另填密钥（留空则复用 dashscope）
+script = ""       # 剧情理解（全模态 omni）单独一把
+narration = ""    # 解说稿走自定义端点
+match = ""        # 画面匹配走自定义端点
+ark = ""          # 火山方舟 / 豆包：https://console.volcengine.com/ark
+
+# 可选 · 语音合成（默认 Edge TTS 无需密钥）
+baidu_api_key = ""
+baidu_secret_key = ""
+moss = ""
+
+[models]
+# 每个任务用哪个模型。剧情理解受全模态能力限制，固定 qwen3.8-omni-flash。
+plot = "qwen3.8-omni-flash"
+cast = "qwen-plus"
+narration = "kimi-k3.1-pro"
+match = "deepseek-v4-pro"
+
+# 可选 · 比稿备选：给某任务多列几个模型，创作台 ② 的下拉里可来回切换
+[models.alternatives]
+# cast = ["qwen3.7-flash"]
+# narration = ["deepseek-v4.1-flash", "qwen4-max", "doubao-seed-2.1-pro"]
+# match = ["deepseek-v4.1-flash"]
+
+# 可选 · 非百炼模型的接口地址。不写则 doubao* 走火山方舟、其余走百炼。
+[models.bases]
+# "doubao-seed-2.1-pro" = "https://ark.cn-beijing.volces.com/api/v3"

@@ -105,3 +105,7 @@ htmlcov/
 
 # README 界面预览截图(允许入库)
 !docs/screenshots/*.png
+
+# config.toml 是用户本机配置（真值），绝不入库；模板 config.example.toml 保留
+config.toml
+!config.example.toml

@@ -780,7 +780,7 @@ def _base_key(base):
 
 def _text_profile(task):
     """文本任务当前生效的模型档案。配置是唯一来源：文件不存在时先按默认表落盘。"""
-    models.ensure(task, [(m, b) for m, b in models.DEFAULT_MODELS[task] if _base_key(b)])
+    models.ensure(task, models.seed(task, _base_key))
     prof = models.read(task)
     if prof and not prof.get("key"):
         prof["key"] = _base_key(prof.get("base", ""))

@@ -5,6 +5,7 @@
 
 ## [Unreleased]
 ### Added
+- 单一配置文件 `~/.film-narrator/config.toml`（NarratoAI 风格）：密钥与各任务模型收进一个文件，含 `[keys]`、`[models]`、可选 `[models.alternatives]` 比稿备选与 `[models.bases]` 端点覆盖；新增 `core/config.py` 读取、`config.example.toml` 模板，`doctor` 报告其加载状态。
 - 新增 `core/runtime.py`：把流水线子进程的解释器解析、依赖探测、pid 文件登记与跨平台进程终止收敛到一处。创作台启动即探测分镜解释器是否真的具备 numpy/opencv/av/scenedetect，缺依赖当场告警并给出修复命令，不再让子进程在 import 阶段静默崩溃。
 - 容器/远程部署访问鉴权：`FILM_NARRATOR_CONTAINER=1` 或显式 `FILM_NARRATOR_TOKEN` 时启用访问口令（一次性地址种 Cookie / `Authorization` Bearer 头 / `studio_auth` Cookie 三种方式），`/healthz` 探针豁免，本地 127.0.0.1 模式行为不变。
 - 文本任务改为配置驱动：角色表／解说稿／画面匹配的可选模型完全来自 `~/.film-narrator/<task>.json`，代码里不再保留内置模型名单。创作台首次读取时按默认表生成该文件（只写密钥可用的服务商），此后界面与管线只读文件。每个任务支持多个档案，② 解说稿下拉可来回切换比稿。
@@ -14,6 +15,7 @@
 - CI 新增端到端 `smoke` job：真实起服务、上传两镜头样片、跑完分镜抽帧并断言产物 json，覆盖此前从未被执行过的流水线子进程路径；按 ubuntu + windows 双平台矩阵跑（fail-fast 关闭），把分镜在 Windows 上的进程/进程树管理从「代码正确」变「实测通过」。
 
 ### Changed
+- 配置入口改为 `config.toml`（README/providers 同步）；完全向后兼容——没有 `config.toml` 时仍读旧的 `secrets.env` 与 `<task>.json`，老用户无需迁移。
 - `.env.example` 补全为项目实际读取的密钥清单：新增各任务可选密钥 `NARRATION_API_KEY`、`MATCH_API_KEY` 与 `BAIDU_BAIKE_APPID`，并按功能分组、逐项注明用途与必填/可选（对齐 NarratoAI 的配置文档写法）。
 - 部署与访问安全从 README 移入 `docs/deployment.md`：README 只留三行指引与链接，绑定地址、鉴权细节、SSH 隧道、反代、健康检查与凭据存放集中到部署文档，`docs/index.md` 与 `mkdocs.yml` 导航同步。
 - 下拉展开层跟随界面主题：原生 `select` 的弹层由系统绘制（浅色底、选中条跟随 macOS 强调色），与深色界面不符。现在收起态仍是原生控件，展开层由共享片段接管，支持鼠标与键盘操作，创作台与剪辑台共用同一份实现。
