@@ -58,6 +58,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m playwright install chromium
 ```
 
+> Run these one at a time. If `git clone` can't reach GitHub (on Windows this usually shows `schannel: failed to receive handshake, SSL/TLS connection failed`), the later commands fail in the wrong directory and look like install errors when the real problem is the failed clone. Fix the clone first: retry once; or run `git config --global http.version HTTP/1.1` and retry; make sure the system date and time are correct (clock skew breaks the TLS handshake); if it still fails, download **Code → Download ZIP** from the repository page, extract it, and continue inside that folder.
+
 Run a health check to confirm the dependencies are in place:
 
 ```bash
