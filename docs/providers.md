@@ -76,7 +76,7 @@ film-narrator doctor --models
 | 百度语音 | `BAIDU_API_KEY` 和 `BAIDU_SECRET_KEY` |
 | MOSS | `MOSS_API_KEY` 及可用的克隆音色 ID |
 
-其他语音服务需要对应的接口适配。文本模型的 Base URL 设置不适用于配音。
+默认 Edge TTS 免密钥。要**克隆音色**：在 `config.toml` 的 `[keys]` 填 `moss`（MOSS）或 `baidu_api_key` + `baidu_secret_key`（百度），并把 `[tts] engine` 设为 `moss` 或 `baidu` 作为默认引擎；具体克隆音色 ID 在**剪辑台**里为每个角色挑选。`[tts] engine` 只是默认值，剪辑台可随时切换覆盖。其他语音服务需要对应接口适配，文本模型的 Base URL 设置不适用于配音。
 
 ## 字幕与 OCR
 

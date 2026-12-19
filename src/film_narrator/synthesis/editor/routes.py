@@ -26,6 +26,7 @@ import sys as _ps;_ps.path.insert(0,str(GEN/"scripts"))
 import profile as _pf
 from film_narrator.services import timeline as _ops
 from film_narrator.capabilities import media as _mp
+from film_narrator.core import config as _cfg
 import glob as _glob
 try:
     from . import qc_flash as _qf
@@ -91,7 +92,7 @@ def _tts_secret(name):
 
 def _moss_cfg():
     c=_vj(TTS_CFG,{}); return c.get("MOSS_API_KEY","") or _tts_secret("MOSS_API_KEY"), c.get("MOSS_TTS_MODEL","moss-tts-2.0-flash-preview"), c.get("MOSS_BASE","https://api.mosi.cn/v1"), (c.get("voices") or {})
-def voice_sel(): return _vj(VOICE_SEL,{"mode":"edge"})
+def voice_sel(): return _vj(VOICE_SEL,{"mode":_cfg.tts_engine()})   # 默认引擎取 config [tts].engine，无则 edge
 def _voice_tag():
     v=voice_sel(); m=v.get("mode","edge")
     if m=="moss":  return "moss:"+str(v.get("voice_id",""))

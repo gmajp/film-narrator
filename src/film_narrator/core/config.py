@@ -132,3 +132,12 @@ def models() -> dict:
         profiles = [{"model": n, "base": _infer_base(n, bases)} for n in names]
         out[task] = {"active": (str(active).strip() if active else ""), "profiles": profiles}
     return out
+
+def tts_engine() -> str:
+    """[tts] engine：剪辑台的默认配音引擎，取 edge / moss / baidu（默认 edge）。
+
+    只是默认值；实际引擎与克隆音色仍可在剪辑台里切换覆盖。音色 ID 在剪辑台选，
+    不在此配置（每个角色可不同）。"""
+    t = load().get("tts") or {}
+    eng = str(t.get("engine") or "edge").strip().lower()
+    return eng if eng in ("edge", "moss", "baidu") else "edge"

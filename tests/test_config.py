@@ -52,3 +52,12 @@ def test_secrets_key_reads_config(monkeypatch, tmp_path):
     _write(monkeypatch, tmp_path, "[keys]\nark = 'ark-from-config'\n")
     monkeypatch.delenv("ARK_API_KEY", raising=False)
     assert secrets.key("ARK_API_KEY") == "ark-from-config"
+
+def test_tts_engine_default_and_override(monkeypatch, tmp_path):
+    # 无 [tts] → edge；写了非法值也回落 edge；moss 生效
+    _write(monkeypatch, tmp_path, "[keys]\ndashscope = 'x'\n")
+    assert config.tts_engine() == "edge"
+    _write(monkeypatch, tmp_path, "[tts]\nengine = 'moss'\n")
+    assert config.tts_engine() == "moss"
+    _write(monkeypatch, tmp_path, "[tts]\nengine = 'nonsense'\n")
+    assert config.tts_engine() == "edge"

@@ -15,6 +15,7 @@
 - CI 新增端到端 `smoke` job：真实起服务、上传两镜头样片、跑完分镜抽帧并断言产物 json，覆盖此前从未被执行过的流水线子进程路径；按 ubuntu + windows 双平台矩阵跑（fail-fast 关闭），把分镜在 Windows 上的进程/进程树管理从「代码正确」变「实测通过」。
 
 ### Changed
+- 配置按功能分组，新增 `[tts]` 段：`engine`（edge/moss/baidu）成为剪辑台配音的默认引擎（UI 仍可覆盖）；`config.example.toml` 明确标注文本模型除剧情理解外均可换、以及 MOSS/百度音色克隆的填法。
 - 配置入口改为 `config.toml`（README/providers 同步）；完全向后兼容——没有 `config.toml` 时仍读旧的 `secrets.env` 与 `<task>.json`，老用户无需迁移。
 - `.env.example` 补全为项目实际读取的密钥清单：新增各任务可选密钥 `NARRATION_API_KEY`、`MATCH_API_KEY` 与 `BAIDU_BAIKE_APPID`，并按功能分组、逐项注明用途与必填/可选（对齐 NarratoAI 的配置文档写法）。
 - 部署与访问安全从 README 移入 `docs/deployment.md`：README 只留三行指引与链接，绑定地址、鉴权细节、SSH 隧道、反代、健康检查与凭据存放集中到部署文档，`docs/index.md` 与 `mkdocs.yml` 导航同步。

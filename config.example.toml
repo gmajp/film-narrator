@@ -1,41 +1,43 @@
 # film-narrator 配置模板
-# 用法：复制为 ~/.film-narrator/config.toml 后编辑。密钥和模型都在这一个文件里。
+# 复制为 ~/.film-narrator/config.toml 后编辑：密钥与模型都在这一个文件里。
 #   mkdir -p ~/.film-narrator && cp config.example.toml ~/.film-narrator/config.toml
-# 密钥请填你自己的，切勿把真实 key 提交进仓库；config.toml 权限应为 0600。
+# 密钥填你自己的，切勿提交进仓库；config.toml 权限应为 0600。
 # 没有这个文件时，程序回落到旧的 ~/.film-narrator/secrets.env 与 <task>.json，老配置照常可用。
 
+# ─────────────────────────  密钥（按功能分组）  ─────────────────────────
 [keys]
-# 必填 · 阿里云百炼：剧情理解与文本任务的默认服务商
-# 申请：https://bailian.console.aliyun.com/
-dashscope = ""
-# 必填 · Tavily 联网搜集角色表资料，有免费额度
-# 申请：https://app.tavily.com/
-tavily = ""
+# —— 大模型 / 联网搜索（文本任务）——
+dashscope = ""   # 必填 · 阿里云百炼：剧情理解与文本任务默认。https://bailian.console.aliyun.com/
+tavily    = ""   # 必填 · Tavily 联网搜集角色表资料，有免费额度。https://app.tavily.com/
+ark       = ""   # 可选 · 火山方舟 / 豆包模型。https://console.volcengine.com/ark
+script    = ""   # 可选 · 剧情理解单独一把密钥（留空则复用 dashscope）
+narration = ""   # 可选 · 解说稿走自定义端点
+match     = ""   # 可选 · 画面匹配走自定义端点
+# 兼容：QWEN_API_KEY / LLM_API_KEY 会被当作 dashscope 的别名自动识别，一般无需单列。
 
-# 可选 · 为单个任务或服务商另填密钥（留空则复用 dashscope）
-script = ""       # 剧情理解（全模态 omni）单独一把
-narration = ""    # 解说稿走自定义端点
-match = ""        # 画面匹配走自定义端点
-ark = ""          # 火山方舟 / 豆包：https://console.volcengine.com/ark
-
-# 可选 · 语音合成（默认 Edge TTS 无需密钥）
-baidu_api_key = ""
+# —— 语音合成 / 音色克隆（默认 Edge TTS 免密钥；不克隆可不填）——
+moss             = ""   # 克隆音色（MOSS）：填此项后，在剪辑台把配音引擎选为 MOSS 并挑克隆音色
+baidu_api_key    = ""   # 百度语音（另一路合成/克隆）：需与下面 secret 成对填写
 baidu_secret_key = ""
-moss = ""
 
+# ─────────────────────────  文本模型（除剧情理解外都可换）  ─────────────────────────
 [models]
-# 每个任务用哪个模型。剧情理解受全模态能力限制，固定 qwen3.8-omni-flash。
-plot = "qwen3.8-omni-flash"
-cast = "qwen-plus"
-narration = "kimi-k3.1-pro"
-match = "deepseek-v4-pro"
+plot      = "qwen3.8-omni-flash"   # 剧情理解 / 剧本生成：固定，受全模态能力限制，请勿改
+cast      = "qwen-plus"             # 角色表
+narration = "kimi-k3.1-pro"         # 解说稿
+match     = "deepseek-v4-pro"       # 画面匹配
 
 # 可选 · 比稿备选：给某任务多列几个模型，创作台 ② 的下拉里可来回切换
 [models.alternatives]
-# cast = ["qwen3.7-flash"]
+# cast      = ["qwen3.7-flash"]
 # narration = ["deepseek-v4.1-flash", "qwen4-max", "doubao-seed-2.1-pro"]
-# match = ["deepseek-v4.1-flash"]
+# match     = ["deepseek-v4.1-flash"]
 
-# 可选 · 非百炼模型的接口地址。不写则 doubao* 走火山方舟、其余走百炼。
+# 可选 · 非百炼模型的接口地址。不写则 doubao* 走火山方舟、其余走百炼
 [models.bases]
 # "doubao-seed-2.1-pro" = "https://ark.cn-beijing.volces.com/api/v3"
+
+# ─────────────────────────  配音引擎（默认值，剪辑台仍可覆盖）  ─────────────────────────
+[tts]
+engine = "edge"   # edge（默认 · 微软在线，免密钥）| moss（克隆）| baidu
+# 具体音色 / 克隆音在剪辑台里选（每个角色可不同）；用 moss 或 baidu 需先在 [keys] 填对应密钥。
