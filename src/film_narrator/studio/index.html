@@ -460,7 +460,7 @@ function draw(){
   h+='<div class="sc'+(collapsed.has(String(sc.no))?" folded":"")+'" style="contain-intrinsic-size:auto '+est+'px" data-no="'+sc.no+'" data-key="'+esc(sc.key)+'"><div class=sch data-t0="'+t0+'">'+sceneHeadHTML(sc)+
    "</div>"+
    '<div class=scbody>'+items+"</div></div>";}
- $("list").innerHTML=h||'<div style="color:var(--faint);padding:40px;text-align:center">无匹配</div>';
+ $("list").innerHTML=h||(G.run?'<div style="color:var(--faint);padding:40px;text-align:center">剧本生成中——已完成的窗口会实时出现在这里</div>':(D.scenes.length?'无匹配':'<div style="color:var(--faint);padding:40px;text-align:center">还没有剧本，点右上『生成剧本』开始</div>'));
  /* 事件委托（261209）：原来每次 draw 都要 querySelectorAll 两遍并给 2422 行、73 个场头逐个挂 onclick/ondblclick，
     纯浪费主线程。改成容器上一次性委托，行为与逐条绑定一致（.acts 内按钮仍跳过、行内 delIt 的 stopPropagation 照旧生效）。 */
  if(!$("list")._bound){$("list")._bound=1;
