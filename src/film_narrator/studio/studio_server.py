@@ -4,7 +4,7 @@
    数据源：config/影片.json → script_marked；编辑修订写 state/edits.json（覆盖层，不动原文件）
    编辑覆盖层：state/edits.json（改完直接可用，无审校闸门）
    启动：python3 studio_server.py 8800 → http://localhost:8800"""
-import json,re,os,secrets,socketserver,sys,time,random,mimetypes,urllib.parse,urllib.request,threading,subprocess,signal
+import json,re,os,secrets,socketserver,sys,time,random,mimetypes,urllib.parse,urllib.request,threading,subprocess,signal,errno,traceback
 import contextvars
 _PID_CV=contextvars.ContextVar('pid', default=None)   # 请求/任务级项目上下文，取代环境全局 current
 def _spawn(pid, target, *a, **k):
@@ -78,6 +78,9 @@ SRC_LEGACY={"视频":[ROOT/"output/01_预处理/上传素材",ROOT/"output/01_�
             "角色表资料":[ROOT/"output/04_角色表/资料"]}
 UPV_DIR=SRC_LEGACY["视频"][0]; UPS_DIR=SRC_LEGACY["字幕"][0]
 CHECK_PY=ROOT/"src/film_narrator/sourcecheck/scripts/check_source.py"
+# 上传体积上限（MB）。默认 8 GB 足够整部长片，超限直接 413，避免写满磁盘或拖死会话。
+try: MAX_UPLOAD_MB=max(1,int(os.environ.get("FILM_NARRATOR_MAX_UPLOAD_MB") or 8192))
+except ValueError: MAX_UPLOAD_MB=8192
 _BASE_VIDEO=PR.get("src_video","")
 OCR_STOP=False
 # —— OCR 并发：与开源项目保持一致的口径 ——
@@ -2397,14 +2400,22 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
         self.send_error(404)
 
     def log_message(self,*a): pass
+    def _body(self,bs):
+        """写响应体。浏览器随时可能断开（刷新、取消、keep-alive 被回收），
+           这时 sendall 抛的是连接类异常——继续往上抛只会让线程崩掉、
+           连已经生成的响应一起丢，客户端最终只看到"无响应"。"""
+        try:
+            self.wfile.write(bs)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            self.close_connection = True
     def _html(self,bs):
         self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8")
         self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(bs)))
-        self.end_headers(); self.wfile.write(bs)
+        self.end_headers(); self._body(bs)
     def _j(self,o,code=200):
         b=json.dumps(o,ensure_ascii=False).encode()
         self.send_response(code); self.send_header("Content-Type","application/json"); self.send_header("Cache-Control","no-store")
-        self.send_header("Content-Length",str(len(b))); self.end_headers(); self.wfile.write(b)
+        self.send_header("Content-Length",str(len(b))); self.end_headers(); self._body(b)
     def _file(self,fp,ctype,extra=None):
         try: size=os.path.getsize(fp)
         except Exception: return self._j({"err":"404"},404)
@@ -2428,7 +2439,8 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                     chunk=f.read(min(262144,rem)); 
                     if not chunk: break
                     self.wfile.write(chunk); rem-=len(chunk)
-        except (BrokenPipeError,ConnectionResetError): pass
+        except (BrokenPipeError,ConnectionResetError,OSError):
+            self.close_connection=True
 
     def _poster(self):
         out=_pstate("poster.jpg")
@@ -2843,10 +2855,19 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
         name=os.path.basename(self._arg("name") or "material.bin")
         name="".join(c for c in name if c not in '\x00<>:"/\\|?*').strip() or "material.bin"
         if not name.lower().endswith(allow): self._j({"err":"格式不支持"},400); return
+        got=int(self.headers.get("Content-Length",0)); left=got
+        limit=MAX_UPLOAD_MB*1048576
+        if got>limit:
+            # 仍把请求体读完再回 413：不读完就关连接，浏览器只能报"上传失败"，
+            # 真实原因永远传不回界面（>2GB 那次排查就是卡在这里）。
+            while left>0:
+                blk=self.rfile.read(min(1<<20,left))
+                if not blk: break
+                left-=len(blk)
+            self._j({"ok":False,"err":"文件超过上限 %d MB，可用环境变量 FILM_NARRATOR_MAX_UPLOAD_MB 调整"%MAX_UPLOAD_MB},413); return
         to_dir.mkdir(parents=True, exist_ok=True)
         # 先写同目录临时件：校验/体检不合格→删临时件即走，绝不留垃圾、绝不碰旧文件；合格→rename 原子转正
         ext=Path(name).suffix; tmp=to_dir/(".upload_%d%s"%(int(time.time()*1000),ext))
-        got=int(self.headers.get("Content-Length",0)); left=got
         try:
             with open(tmp,"wb") as fh:
                 while left>0:
@@ -3890,6 +3911,15 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             else: self._j({"ok":False})
         else: self._j({"err":"404"},404)
 class _Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """浏览器中途断开是常态（刷新、取消、keep-alive 回收），不是故障。
+           这类 traceback 实测在一份日志里出现过 1800+ 次，会把真正的错误埋掉。"""
+        exc=sys.exc_info()[1]
+        if isinstance(exc,(ConnectionResetError,BrokenPipeError,TimeoutError)): return
+        if isinstance(exc,OSError) and getattr(exc,"errno",None) in (errno.EINVAL,errno.EBADF,errno.EPIPE,errno.ECONNRESET,errno.ECONNABORTED):
+            return
+        traceback.print_exc()
+
     """HTTPServer.server_bind 会对监听地址做 getfqdn 反查；部分 macOS 网络下对
        0.0.0.0 的反查需等待 DNS 超时（可达 30s+），导致容器模式启动期间端口无法连接。
        跳过反查，直接填 server_name/server_port。"""

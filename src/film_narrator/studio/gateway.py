@@ -13,6 +13,28 @@ LOCK = threading.RLock()
 POOL = {}                    # pid -> {"studio":int,"editor":int,"sp":Popen,"ep":Popen,"last":float}
 _ext_lock = threading.Lock()
 
+# 单次搬运上限。macOS/BSD 的 send()/write() 拒绝超过 INT32_MAX(2GB) 的整块请求，
+# 早先把整个请求体读进内存再一次性发出，>2GB 的文件会直接 EINVAL 失败。
+CHUNK = 1 << 20
+SOCK_TIMEOUT = 120            # 单次 socket 操作超时，不是整请求超时
+
+
+def stream_copy(read, write, limit=None, chunk=CHUNK):
+    """把 read(n) 的字节流分块交给 write(b)，内存占用与总量无关。
+
+    limit 为 None 表示读到 EOF；返回实际搬动的字节数。
+    """
+    moved = 0
+    while limit is None or moved < limit:
+        want = chunk if limit is None else min(chunk, limit - moved)
+        blk = read(want)
+        if not blk:
+            break
+        write(blk)
+        moved += len(blk)
+    return moved
+
+
 def _free_port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
 
@@ -80,30 +102,57 @@ class Proxy(BaseHTTPRequestHandler):
     def _proxy(self):
         pid = self._pid()
         if not pid:
-            pid="_library"
+            pid = "_library"
         w = ensure(pid)
         if not w:
-            self.send_response(503); self.end_headers(); self.wfile.write(b"worker start failed"); return
+            self.send_response(503); self.send_header("Content-Length", "0"); self.end_headers(); return
         port = w[self.target_key]
-        length = self.headers.get("Content-Length")
-        body = self.rfile.read(int(length)) if length else None
-        hdrs = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "content-length", "connection")}
+        raw = (self.headers.get("Content-Length") or "").strip()
+        got = int(raw) if raw.isdigit() else 0
+        hdrs = {k: v for k, v in self.headers.items()
+                if k.lower() not in ("host", "content-length", "connection", "transfer-encoding")}
+        sent_head = False
+        c = None
         try:
-            c = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
-            c.request(self.command, self.path, body=body, headers=hdrs)
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=SOCK_TIMEOUT)
+            c.putrequest(self.command, self.path, skip_accept_encoding=True)
+            for k, v in hdrs.items():
+                c.putheader(k, v)
+            if got:
+                c.putheader("Content-Length", str(got))
+            c.endheaders()
+            if got:
+                stream_copy(self.rfile.read, c.send, got)      # 请求方向：边收边转
             r = c.getresponse()
             self.send_response(r.status, r.reason)
             for k, v in r.getheaders():
-                if k.lower() in ("transfer-encoding", "connection", "content-length"): continue
+                if k.lower() in ("connection", "content-length", "transfer-encoding"):
+                    continue
                 self.send_header(k, v)
-            data = r.read()
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-            c.close()
+            body = (r.headers.get("Content-Length") or "").strip()
+            if body.isdigit():
+                self.send_header("Content-Length", body)       # 原样透传，播放器依赖它
+                self.end_headers(); sent_head = True
+                stream_copy(r.read, self.wfile.write, int(body))
+            else:
+                data = r.read()                                # 无长度（HEAD/空体）：量都很小
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers(); sent_head = True
+                self.wfile.write(data)
+            self.wfile.flush()
         except Exception as e:
-            try: self.send_response(502); self.end_headers(); self.wfile.write(("proxy error: %s" % e).encode())
-            except Exception: pass
+            if not sent_head:                                  # 已经开始回吐就只能断连，不能再改状态码
+                try:
+                    msg = ("proxy error: %s" % e).encode()
+                    self.send_response(502); self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Length", str(len(msg))); self.end_headers(); self.wfile.write(msg)
+                except Exception:
+                    pass
+        finally:
+            if c is not None:
+                try: c.close()
+                except Exception: pass
+
 
     do_GET = do_POST = do_PUT = do_DELETE = do_HEAD = do_PATCH = _proxy
 

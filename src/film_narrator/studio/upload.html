@@ -281,9 +281,13 @@ sf.onchange=async()=>{const f=sf.files[0];if(!f)return;
  const r=await fetch('/api/upload_srt?name='+encodeURIComponent(f.name),{method:'POST',body:f}).then(x=>x.json());
  if(r.ok){await load();cues();}else logPush('sub','字幕上传失败：'+(r.err||''))};
 function upv(f){up.style.display='block';const x=new XMLHttpRequest();
+ const done=()=>{up.style.display='none';ds.textContent='mp4 / mov / mkv'};
  x.upload.onprogress=e=>{if(e.lengthComputable){up.firstElementChild.style.width=(e.loaded/e.total*100).toFixed(1)+'%';ds.textContent=Math.round(e.loaded/e.total*100)+'% · '+f.name}};
- x.onload=async()=>{up.style.display='none';ds.textContent='mp4 / mov / mkv';try{const o=JSON.parse(x.responseText);if(o.ok)await load();else if(o.err){ds.textContent='mp4 / mov / mkv';alert(o.err);}}catch(_){ds.textContent='上传失败'}};
- x.onerror=()=>{up.style.display='none';ds.textContent='上传失败'};
+ // 失败必须把状态码和响应内容带出来：只写"上传失败"四个字，用户和维护者都无从下手
+ x.onload=async()=>{done();let o=null;try{o=JSON.parse(x.responseText)}catch(_){}
+  if(o&&o.ok){await load();return}
+  alert((o&&o.err)||('上传失败（HTTP '+x.status+'）：'+String(x.responseText||x.statusText||'无响应内容').slice(0,160)))};
+ x.onerror=()=>{done();alert('上传中断：连接被服务端关闭，未收到任何响应。\n常见原因是文件过大或中间代理中断；可改用直连模式 film-narrator studio 重试')};
  x.open('POST','/api/upload_video?name='+encodeURIComponent(f.name));x.send(f)}
 function toggleOcr(on){mod('sub')}
 function toggleCastOcr(on){mod('cast')}

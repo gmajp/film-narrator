@@ -55,6 +55,16 @@ ssh -L 8800:localhost:8800 user@server
 
 **不要**把端口直接发布成 `8800:8800` 挂在公网 IP 上。那样同网段任何人都能打开创作台，触发计费任务、读取你上传的片源与剧本、改动项目文件。
 
+## 上传体积上限
+
+上传接口按 `FILM_NARRATOR_MAX_UPLOAD_MB` 限制请求体大小，默认 `8192`（8 GB）。超限会读完请求体再返回 413 与说明，不会静默断连。
+
+```bash
+FILM_NARRATOR_MAX_UPLOAD_MB=20480 film-narrator studio
+```
+
+网关（`gateway.py`）对请求体和响应都按 1 MB 分块搬运，不整块缓冲。这一点是硬性要求：macOS/BSD 的 `send()`/`write()` 拒绝超过 `INT32_MAX`（2 GiB）的单次请求，早先网关把整个请求体读进内存再一次性发出，2 GB 以上的视频会直接 `EINVAL` 失败，浏览器侧只显示"上传失败"。
+
 ## 健康检查
 
 镜像的 `HEALTHCHECK` 与 compose 配置都探测 `http://127.0.0.1:8800/healthz`，该路径不需要口令，因此容器编排平台能正常判断存活，即使鉴权已启用。
