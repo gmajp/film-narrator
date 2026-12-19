@@ -61,3 +61,18 @@ def test_tts_engine_default_and_override(monkeypatch, tmp_path):
     assert config.tts_engine() == "moss"
     _write(monkeypatch, tmp_path, "[tts]\nengine = 'nonsense'\n")
     assert config.tts_engine() == "edge"
+
+def test_warnings_flags_unknown_fields(monkeypatch, tmp_path):
+    _write(monkeypatch, tmp_path, "[keys]\ndashscope = 'x'\n[typo]\n")
+    w = config.warnings()
+    assert any("typo" in x for x in w)
+    _write(monkeypatch, tmp_path, "[keys]\nnope_key = 'x'\n")
+    assert any("nope_key" in x for x in config.warnings())
+
+
+def test_advanced_reads_tuning(monkeypatch, tmp_path):
+    _write(monkeypatch, tmp_path,
+           "[advanced]\ntavily_search_depth = 'advanced'\nbaike_appid = '123'\n")
+    assert config.advanced() == {"TAVILY_SEARCH_DEPTH": "advanced", "BAIDU_BAIKE_APPID": "123"}
+    _write(monkeypatch, tmp_path, "[keys]\ndashscope = 'x'\n")
+    assert config.advanced() == {}

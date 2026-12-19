@@ -57,6 +57,8 @@ def doctor(models: bool = False) -> int:
     if _cfg.exists():
         _err = _cfg.error()
         print("配置文件 config.toml " + ("解析失败：" + _err if _err else "已加载"))
+        for _w in _cfg.warnings():
+            print("  ⚠ " + _w)
     else:
         print("配置文件 config.toml 未使用（回落到 secrets.env + <task>.json）")
     root = Path(__file__).resolve()

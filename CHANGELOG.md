@@ -5,6 +5,7 @@
 
 ## [Unreleased]
 ### Added
+- `config.toml` 增加未知字段校验（`doctor` 列出拼错的段/键）与可选 `[advanced]` 调优段（`tavily_search_depth`、`baike_appid`，注入角色表子进程），并在 providers.md 写明优先级：环境变量 > config.toml > secrets.env > 内置默认。
 - 单一配置文件 `~/.film-narrator/config.toml`（NarratoAI 风格）：密钥与各任务模型收进一个文件，含 `[keys]`、`[models]`、可选 `[models.alternatives]` 比稿备选与 `[models.bases]` 端点覆盖；新增 `core/config.py` 读取、`config.example.toml` 模板，`doctor` 报告其加载状态。
 - 新增 `core/runtime.py`：把流水线子进程的解释器解析、依赖探测、pid 文件登记与跨平台进程终止收敛到一处。创作台启动即探测分镜解释器是否真的具备 numpy/opencv/av/scenedetect，缺依赖当场告警并给出修复命令，不再让子进程在 import 阶段静默崩溃。
 - 容器/远程部署访问鉴权：`FILM_NARRATOR_CONTAINER=1` 或显式 `FILM_NARRATOR_TOKEN` 时启用访问口令（一次性地址种 Cookie / `Authorization` Bearer 头 / `studio_auth` Cookie 三种方式），`/healthz` 探针豁免，本地 127.0.0.1 模式行为不变。

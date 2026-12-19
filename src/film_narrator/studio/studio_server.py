@@ -43,7 +43,7 @@ PINNED=(os.environ.get("VZB_PROJECT") or "").strip()
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/"src"))
 from film_narrator.studio import model_settings as models, platform_tasks as tasks
-from film_narrator.core import model_check, runtime as _rt
+from film_narrator.core import model_check, runtime as _rt, config as _cfgmod
 from film_narrator.core.secrets import key_for_base
 
 _TXT_EXT=(".md",".txt",".json",".jsonl",".csv",".tsv",".srt",".log")
@@ -3108,6 +3108,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             if _cfg.get("AI_BASE_URL"): env["LLM_API_BASE"]=_cfg["AI_BASE_URL"]
             if cast: env.update(LLM_API_BASE=cast["base"],LLM_API_STYLE="chat",LLM_DISABLE_THINKING="0")
             env["TAVILY_API_KEY"]=_tv
+            for _ak,_av in _cfgmod.advanced().items(): env[_ak]=_av   # config [advanced] 调优项注入
             cmd=[ROLE_PY,"-X","utf8",str(ROLE_RUNNER),vv,(cast.get("model") or _cfg.get("MODEL_NAME") or "qwen-plus")]
             ROLE.update(running=True,step="启动",err="",out="",log=[],rows=0,cov=None,done=0,stopped=False,
                         stopreq=False,started=int(time.monotonic()),vv=vv,slug=slug,proj=_cur_id(),matfp=str(MAT))

@@ -141,3 +141,41 @@ def tts_engine() -> str:
     t = load().get("tts") or {}
     eng = str(t.get("engine") or "edge").strip().lower()
     return eng if eng in ("edge", "moss", "baidu") else "edge"
+
+# 已知字段白名单：出现未知键时报错，避免拼错静默失效（专业配置的基本盘）
+KNOWN_TOP = {"keys", "models", "tts", "advanced"}
+KNOWN_KEYS = set(KEY_ENV)
+KNOWN_MODEL_TASKS = {"plot", "cast", "narration", "match", "alternatives", "bases"}
+KNOWN_TTS = {"engine"}
+
+
+def warnings() -> list:
+    """返回配置里的未知字段提示（不致命，供 doctor 显示）。解析失败另有 error()。"""
+    if error():
+        return []
+    d = load()
+    out = []
+    for k in d:
+        if k not in KNOWN_TOP:
+            out.append(f"未知配置段 [{k}]")
+    for k in (d.get("keys") or {}):
+        if k not in KNOWN_KEYS:
+            out.append("未知密钥项 keys." + k)
+    for k in (d.get("models") or {}):
+        if k not in KNOWN_MODEL_TASKS:
+            out.append(f"未知模型项 models.{k}（任务：plot/cast/narration/match）")
+    for k in (d.get("tts") or {}):
+        if k not in KNOWN_TTS:
+            out.append(f"未知配音项 tts.{k}（可用：engine）")
+    return out
+
+
+def advanced() -> dict:
+    """[advanced] 段：少量安全的调优项，缺省即用代码内置值。"""
+    a = load().get("advanced") or {}
+    out = {}
+    if a.get("tavily_search_depth"):
+        out["TAVILY_SEARCH_DEPTH"] = str(a["tavily_search_depth"]).strip()
+    if a.get("baike_appid"):
+        out["BAIDU_BAIKE_APPID"] = str(a["baike_appid"]).strip()
+    return out

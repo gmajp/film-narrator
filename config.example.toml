@@ -41,3 +41,10 @@ match     = "deepseek-v4-pro"       # 画面匹配
 [tts]
 engine = "edge"   # edge（默认 · 微软在线，免密钥）| moss（克隆）| baidu
 # 具体音色 / 克隆音在剪辑台里选（每个角色可不同）；用 moss 或 baidu 需先在 [keys] 填对应密钥。
+
+# ─────────────────────────  可选调优（留空即用内置默认）  ─────────────────────────
+[advanced]
+# tavily_search_depth = "advanced"   # Tavily 搜索深度：basic | advanced
+# baike_appid = ""                    # 百度百科抓取 AppID（已内置默认，一般无需填）
+# 说明：thinking 预算、风控、分窗等每任务专业参数不在此处，随模型档案与创作台参数走，
+#       避免把内部调参全塞进全局配置。

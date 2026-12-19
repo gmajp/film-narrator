@@ -16,6 +16,12 @@ tavily = ""
 
 也可用进程环境变量提供密钥；没有 `config.toml` 时仍读旧的 `~/.film-narrator/secrets.env` 与 `<task>.json`，老配置不受影响。运行 `film-narrator doctor` 离线检查基础依赖与凭据是否存在，不验证账号权限。修改配置后请重启创作台。请勿把真实密钥写入仓库里的模板 [config.example.toml](../config.example.toml)。
 
+## 配置优先级与校验
+
+同一项的取值优先级：**进程环境变量 > `config.toml` > 旧的 `secrets.env` > 内置默认**。所以临时改一次可用环境变量覆盖，长期配置写 `config.toml`。
+
+`config.toml` 只认已知的段与键（`[keys]`/`[models]`/`[tts]`/`[advanced]`）。写错名字不会静默失效——`film-narrator doctor` 会列出未知段/键提示，改文件后重跑即可核对。密钥与模型分处 `[keys]` 与 `[models]` 两段：密钥是机密、集中管理便于审计与 0600 权限；模型名非机密。一把 `dashscope` 密钥可同时服务多个任务，因此不重复内联到每个模型旁。
+
 ## 按任务配置
 
 | 任务 | 默认模型 | 接口要求 |
