@@ -2529,6 +2529,8 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             return self._handle_GET()
     def _handle_GET(self):
         u=self.path.split("?")[0]
+        if u in ("/","/index.html") and not _cur_id():   # 未建项目：先落到项目库
+            self.send_response(302); self.send_header("Location","/projects"); self.end_headers(); return
         if u=="/healthz":       # 探针豁免接口：容器健康检查用，不携带口令
             return self._j({"ok":True})
         if u=="/api/model_settings":
@@ -3752,6 +3754,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             savej(GENSTYLE_FP,{"style":st}); self._j({"ok":True,"style":st})
         elif u=="/api/project_create":
             film=(b.get("film") or "").strip(); year=str(b.get("year") or "").strip(); note=(b.get("note") or "").strip()
+            if not film: self._j({"ok":False,"err":"电影名称为必填项，请填写准确片名"}); return
             nm=(b.get("name") or "").strip() or film
             if not nm: self._j({"ok":False,"err":"请输入项目名或电影名称"}); return
             lst=_projects_load(); ids=[int(x["id"][1:]) for x in lst if str(x.get("id",""))[1:].isdigit()] or [0]
