@@ -33,7 +33,7 @@ Check plot details and dialogue against the original, revise the draft or import
 
 ## Quick start
 
-Supported platforms include Windows, macOS and Linux. **Python 3.9 or newer is required**, 3.11 recommended. Install Git and FFmpeg and make sure `git`, `ffmpeg` and `ffprobe` are on your PATH. Before creating the venv, run `python3 --version` to confirm it is 3.9+ — the `python3` in a conda base is often 3.8 and will fail to install.
+Supported platforms include Windows, macOS and Linux. **Python 3.9 or newer is required**, 3.11 recommended. Install Git and FFmpeg and make sure `git`, `ffmpeg` and `ffprobe` are on your PATH.
 
 ### 1. Install
 

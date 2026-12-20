@@ -32,7 +32,7 @@ film-narrator 能将一部电影转成剧本，生成解说稿，并合成视频
 
 ## 快速开始
 
-支持 Windows、macOS 和 Linux。需要 **Python 3.9 或更高**，推荐 3.11。请先安装 Git 和 FFmpeg，确保终端可以运行 `git`、`ffmpeg` 和 `ffprobe`。建虚拟环境前先跑 `python3 --version` 确认版本——conda base 里的 `python3` 常常是 3.8，装不上。
+支持 Windows、macOS 和 Linux。需要 **Python 3.9 或更高**，推荐 3.11。请先安装 Git 和 FFmpeg，确保终端可以运行 `git`、`ffmpeg` 和 `ffprobe`。
 
 ### 1. 安装
 
