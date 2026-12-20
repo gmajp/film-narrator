@@ -207,21 +207,17 @@ def test_secrets_key_precedence(monkeypatch, tmp_path):
     assert secrets.key("DASHSCOPE_API_KEY") == "env-wins"
 
 
-def test_template_self_validates():
+def test_template_self_validates(tmp_path, monkeypatch):
     """仓库里的 config.example.toml 必须能被新解析器读懂且无告警。"""
     import shutil
     src = pathlib.Path(__file__).resolve().parents[1] / "config.example.toml"
-    dst = pathlib.Path("/tmp/fn_template_check.toml")
+    dst = tmp_path / "config.toml"          # tmp_path 跨平台，Windows CI 上没有 /tmp
     shutil.copy(src, dst)
-    old = config.CONFIG_PATH
-    try:
-        config.CONFIG_PATH = dst
-        config._cache.update(sig=None, data={}, error="")
-        assert config.error() == ""
-        blocks = config.capability_blocks()
-        assert blocks["plot"]["active"] == "qwen3.8-omni-flash"
-        assert config.providers()["dashscope"]["api_key"] == ""
-        assert config.tts_engine() == "edge"
-    finally:
-        config.CONFIG_PATH = old
-        config._cache.update(sig=None, data={}, error="")
+    monkeypatch.setattr(config, "CONFIG_PATH", dst)
+    config._cache.update(sig=None, data={}, error="")
+    assert config.error() == ""
+    assert config.warnings() == []
+    blocks = config.capability_blocks()
+    assert blocks["plot"]["active"] == "qwen3.8-omni-flash"
+    assert config.providers()["dashscope"]["api_key"] == ""
+    assert config.tts_engine() == "edge"
