@@ -99,7 +99,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 <div class=mask id=mask onclick="if(event.target==this)closeNew()"><div class=dlg>
  <h3 id=dTitle>新建项目</h3>
- <div class=frow><div class=g1><label>电影名称</label><input type=text id=npFilm autocomplete=off oninput="syncName()"></div></div>
+ <div class=frow><div class=g1><label>电影名称<span style="color:#e5484d"> *</span></label><input type=text id=npFilm required autocomplete=off placeholder="必填 · 请填写准确片名" oninput="syncName()"></div></div>
  <div class=frow>
   <div class=g2><label>上映年份</label><input type=text id=npYear autocomplete=off inputmode=numeric maxlength=4></div>
   <div class=g1><label>导演</label><input type=text id=npDir autocomplete=off></div>
@@ -265,7 +265,7 @@ function editP(id){const p=findP(id);MODE="edit";EDIT_ID=id;$("dTitle").textCont
 async function doSave(){const nm=$("npName").value.trim()||$("npFilm").value.trim();if(!nm){toast("请填写项目名或电影名称");return;} const r=await(await fetch("/api/project_update",{method:"POST",body:JSON.stringify({id:EDIT_ID,name:nm,film:$("npFilm").value.trim(),year:$("npYear").value.trim(),director:$("npDir").value.trim(),note:$("npNote").value.trim()})})).json(); if(!r.ok){toast(r.err||"保存失败");return;}closeNew();toast("已保存");load();}
 async function doCreate(){const film=$("npFilm").value.trim(),year=$("npYear").value.trim(),dir=$("npDir").value.trim(),note=$("npNote").value.trim();
  let nm=$("npName").value.trim()||film;const f0=$("npVideo").files[0];if(!nm&&f0)nm=stem(f0.name);
- if(!nm){toast("请填写电影名称或项目名");return;}
+ if(!film){toast("电影名称为必填项，请填写准确片名");return;} if(!nm){toast("请填写电影名称或项目名");return;}
  const r=await(await fetch("/api/project_create",{method:"POST",body:JSON.stringify({name:nm,film:film,year:year,director:dir,note:note})})).json();
  if(!r.ok){toast(r.err||"创建失败");return;}
  const f=$("npVideo").files[0];closeNew();
