@@ -13,7 +13,7 @@ try:
 except Exception:
     _ks=None
 KEY=os.environ.get("MATCH_API_KEY","") if os.getenv("MATCH_API_BASE") else (_ks.key("DASHSCOPE_API_KEY","QWEN_API_KEY") if _ks else "")
-if not KEY: sys.exit("缺 key: 请设 DASHSCOPE_API_KEY 或写 ~/.codex/secrets.env")
+if not KEY: sys.exit("缺 key: 请设环境变量 DASHSCOPE_API_KEY 或在 ~/.film-narrator/config.toml 的 [providers.dashscope] 填 api_key")
 def arg(n,d):
     return sys.argv[sys.argv.index(n)+1] if n in sys.argv else d
 MODEL=arg("--model",os.getenv("MATCH_MODEL","deepseek-v4-pro")); ONLY=arg("--scenes",""); WORKERS=int(arg("--workers","8"))

@@ -89,7 +89,7 @@ if (!(Test-Path "$HOME/.film-narrator/config.toml")) {
 }
 notepad "$HOME/.film-narrator/config.toml"
 ```
-最少填 `[keys]` 里的 `dashscope` 和 `tavily` 两项即可跑默认流程。
+最少填百炼密钥（`[providers.dashscope]`）和 Tavily 密钥（`[tavily]`）两处即可跑默认流程。
 
 ### 3. 启动
 

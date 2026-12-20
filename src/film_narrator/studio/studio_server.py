@@ -748,14 +748,14 @@ def _proj_skeleton(pid):
     for k in ("名单","网站资料","生成","运行日志"):
         try: (PROJECTS/pid/"产物"/"角色表"/"资料"/k).mkdir(parents=True,exist_ok=True)
         except Exception: pass
-# 密钥不再硬编码：见 keysrc.py（环境变量 → ~/.film-narrator/secrets.env → 旧落盘位置）
+# 密钥不再硬编码：见 core/secrets.py（进程环境变量 → ~/.film-narrator/config.toml [providers.*]）
 SCRIPT={"running":False,"done":False,"stopped":False,"stopreq":False,"step":"","err":"",
         "out":"","log":[],"started":0,"elapsed":0,"windows_total":0,"windows_done":0,
         "outdir":"","video":"","procs":[]}
 SCRIPT_PROC=None
 
 def _script_key():
-    # omni 专用 key 优先：~/.film-narrator/secrets.env 的 SCRIPT_API_KEY（261211 账号拆分，omni 与文本模型分线）
+    # omni 专用 key 优先：config.toml [plot].api_key / 环境变量 SCRIPT_API_KEY（账号拆分，omni 与文本模型分线）
     return (_sec("SCRIPT_API_KEY","QWEN_API_KEY","DASHSCOPE_API_KEY","LLM_API_KEY")
             or _llm_cfg().get("SCRIPT_API_KEY","") or os.getenv("QWEN_API_KEY",""))
 def _script_model():
@@ -788,6 +788,7 @@ def _text_profile(task):
 
 
 def _plot_profile():
+    models.ensure("plot", [], models.plot_defaults())   # [plot] 块给 plot.json 首值
     custom = models.read("plot")
     model = custom.get("model") or models.PLOT_MODEL
     base, key = _script_api_base(), _script_key()
@@ -924,7 +925,7 @@ def start_script(fresh=False,listen=False,force=False,regen_ok=False):
     profile=_plot_profile()
     if profile["model"] != models.PLOT_MODEL:
         return {"err":"剧情理解仅支持 qwen3.8-omni-flash，请在模型设置中恢复默认配置"}
-    if not profile["key"]: return {"err":"请先在 secrets.env 配置 DASHSCOPE_API_KEY"}
+    if not profile["key"]: return {"err":"请先在 config.toml 的 [providers.dashscope] 配置 api_key"}
     sig["profile"]=models.fingerprint(profile)
     if fresh:   # 全新重跑：该视频所有运行目录归档为 作廢重跑_*（不删除，可回滚）
         try:
@@ -2956,7 +2957,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 if data.get("task")=="plot" and not data.get("reset"):
                     m=str(data.get("model") or "")
                     if m==models.PLOT_MODEL and not _script_key():
-                        raise ValueError("该模型的密钥未配置，请先在 secrets.env 填写对应 API Key")
+                        raise ValueError("该模型的密钥未配置，请先在 config.toml 对应 [providers.*] 填写 api_key")
                 models.save(data)
             except (json.JSONDecodeError,UnicodeError,OSError):
                 self._j({"err":"无法读取或保存本机配置"},400); return
@@ -3072,7 +3073,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             _cfg=_llm_cfg()
             _tv=(_sec("TAVILY_API_KEY") or _cfg.get("TAVILY_API_KEY") or "").strip()
             if not _tv:
-                self._j({"err":"生成角色表需要 TAVILY_API_KEY，请在 ~/.film-narrator/secrets.env 中填写后重启创作台"},400); return
+                self._j({"err":"生成角色表需要 Tavily 密钥，请在 ~/.film-narrator/config.toml 的 [tavily] 填写 api_key 后重启创作台"},400); return
             cast=_text_profile("cast")
             if not cast.get("key"): self._j({"err":"未配置可用的角色表模型，请编辑 ~/.film-narrator/cast.json 后重开创作台"},400); return
             if not ROLE_RUNNER.exists(): self._j({"err":"缺少角色表管线"},500); return

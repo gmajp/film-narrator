@@ -13,7 +13,7 @@ TEXT_TASKS = ("cast", "narration", "match")
 MAX_PROFILES = 20
 PLOT_MODEL = "qwen3.8-omni-flash"
 # 配置是模型的唯一来源：首次启动按这张表生成 ~/.film-narrator/<task>.json，
-# 之后界面只读文件，不再内置任何模型名。key 留空表示用 secrets.env 里该服务商的密钥。
+# 之后界面只读文件，不再内置任何模型名。key 留空表示用 config.toml 里该服务商的密钥。
 DASHSCOPE_BASE = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 ARK_BASE = "https://ark.cn-beijing.volces.com/api/v3"
 DEFAULT_MODELS = {
@@ -137,26 +137,46 @@ def resolve(task, pid):
 
 
 def seed(task, key_ok=None):
-    """首次落盘用的 (model, base) 列表。有 config.toml 且声明了该任务就用它声明的
-    （尊重显式配置，不按密钥过滤）；否则回落到内置默认表，并按 key_ok(base) 去掉没密钥的服务商。"""
+    """首次落盘用的 [(model, base, key)] 列表。有 config.toml 且能力块声明了该任务
+    就用它声明的（尊重显式配置，行内 api_key 一并带上，不按密钥过滤）；
+    否则回落到内置默认表，并按 key_ok(base) 去掉没密钥的服务商。"""
     from film_narrator.core import config
     if config.exists():
-        profs = (config.models().get(task) or {}).get("profiles") or []
+        profs = (config.capability_blocks().get(task) or {}).get("profiles") or []
         if profs:
-            return [(x["model"], x["base"]) for x in profs]
+            return [(x["model"], x["base"], x.get("key") or "") for x in profs]
     pairs = DEFAULT_MODELS.get(task, [])
-    return [(m, b) for m, b in pairs if (key_ok(b) if key_ok else True)]
+    return [(m, b, "") for m, b in pairs if (key_ok(b) if key_ok else True)]
 
 
-def ensure(task, pairs):
-    """首次使用时按默认表落盘，让配置文件成为唯一可读来源。已存在则不动。"""
+def plot_defaults():
+    """config.toml 的 [plot] 块 → save() 入参形式，供 plot.json 首次落盘作首值。
+    未配置返回 {}。界面改过 plot.json 后以文件为准（ensure 语义：已存在不动）。"""
+    from film_narrator.core import config
+    pp = config.plot_params()
+    if not pp:
+        return {}
+    d = {"model": PLOT_MODEL}
+    for k in ("thinking", "budget", "frames", "units", "output", "concurrency"):
+        if k in pp:
+            d[k] = pp[k]
+    return d
+
+
+def ensure(task, pairs, extra=None):
+    """首次使用时按默认表落盘，让配置文件成为唯一可读来源。已存在则不动。
+    extra 是给非文本档案（如 plot 生成参数）的首值字段。"""
     target = path(task)
     if target.exists():
         return
-    rows = [{"id": _pid(m, b), "label": m, "model": m, "base": b, "key": ""} for m, b in pairs]
-    if not rows:
+    rows = [{"id": _pid(m, b), "label": m, "model": m, "base": b, "key": k}
+            for m, b, k in pairs]
+    if rows:
+        _write(target, {"v": 1, "active": rows[0]["id"], "profiles": rows})
+    elif extra:
+        _write(target, dict(extra))
+    else:
         return
-    _write(target, {"v": 1, "active": rows[0]["id"], "profiles": rows})
     try:
         os.chmod(target, 0o600)
     except OSError:

@@ -28,7 +28,7 @@
       · 只写 blocked.json + blocked_frames.md，【不动】keyframes_edited.json、【不重切窗】、【不影响别的窗】
 
 用法：
-      export SCRIPT_API_KEY=sk-...      # 或写进 ~/.codex/secrets.env（走 keysrc 统一读取）
+      export SCRIPT_API_KEY=sk-...      # 或写进 config.toml [plot] 块的 api_key（走统一读取）
       python3 probe_moderation.py --run ../../../projects/p006/产物/剧本/run_web_261211_221522 \
               --scene-ids W06,W07 --dry-run          # 零网络看计划
       python3 probe_moderation.py --run <run目录> --scene-ids W06,W07
@@ -60,7 +60,7 @@ def resolve_key(names):
     try:
         if str(ROOT) not in sys.path:
             sys.path.insert(0, str(ROOT))
-        from keysrc import key               # 环境变量 → ~/.codex/secrets.env
+        from keysrc import key               # 环境变量 → config.toml
         v = key(*names)
         if v:
             return str(v).strip()

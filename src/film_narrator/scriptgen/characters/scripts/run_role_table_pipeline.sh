@@ -31,7 +31,7 @@ if [[ -z "$LLM_API_KEY" || -z "${TAVILY_API_KEY:-}" ]]; then
   export TAVILY_API_KEY=${TAVILY_API_KEY:-$(read_secret TAVILY_API_KEY)}
 fi
 if [[ -z "${TAVILY_API_KEY//[[:space:]]/}" ]]; then echo "生成角色表需要 TAVILY_API_KEY" >&2; exit 1; fi
-if [ -z "$LLM_API_KEY" ]; then echo "未找到大模型密钥：请设 LLM_API_KEY 或写 ~/.codex/secrets.env" >&2; exit 1; fi
+if [ -z "$LLM_API_KEY" ]; then echo "未找到大模型密钥：请设 LLM_API_KEY 或在 config.toml 的 [providers.dashscope] 填 api_key" >&2; exit 1; fi
 # 角色表固定是 12 列表格任务：关掉大模型思考，避免思考吃满输出预算导致"空表/超时"（261214）
 export LLM_DISABLE_THINKING=${LLM_DISABLE_THINKING:-1}
 echo "=== 角色表 $VV（$MODEL）start $(date '+%F %T') ==="; t0=$(date +%s)

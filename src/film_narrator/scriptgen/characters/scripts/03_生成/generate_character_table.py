@@ -545,7 +545,7 @@ def post_llm(payload: dict) -> dict:
         except Exception:
             api_key = ""
     if not api_key:
-        raise RuntimeError("缺少大模型密钥：请设 LLM_API_KEY / DASHSCOPE_API_KEY，或写 ~/.codex/secrets.env")
+        raise RuntimeError("缺少大模型密钥：请设 LLM_API_KEY / DASHSCOPE_API_KEY，或写 config.toml 的 [providers.dashscope]")
 
     headers = {
         "Authorization": f"Bearer {api_key}",

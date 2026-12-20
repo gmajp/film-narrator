@@ -6,21 +6,23 @@
 
 1. 在[阿里云百炼](https://bailian.console.aliyun.com/)创建与默认接口地域匹配的密钥，确认账号可调用下表中的四个模型。模型调用可能产生费用。
 2. 在 [Tavily 控制台](https://app.tavily.com/)获取密钥。Tavily 提供免费额度，额度和超额费用以[官方定价](https://www.tavily.com/pricing)为准。
-3. 按 [README](../README.md) 复制 `config.example.toml` 为 `~/.film-narrator/config.toml`，在 `[keys]` 段填写下面两项（保留已有的其他配置）。
+3. 按 [README](../README.md) 复制 `config.example.toml` 为 `~/.film-narrator/config.toml`，填下面两处即可（保留已有的其他配置）。
 
 ```toml
-[keys]
-dashscope = ""
-tavily = ""
+[providers.dashscope]
+api_key = ""          # 百炼密钥，各能力块共用
+
+[tavily]
+api_key = ""          # 联网搜索
 ```
 
-也可用进程环境变量提供密钥；没有 `config.toml` 时仍读旧的 `~/.film-narrator/secrets.env` 与 `<task>.json`，老配置不受影响。运行 `film-narrator doctor` 离线检查基础依赖与凭据是否存在，不验证账号权限。修改配置后请重启创作台。请勿把真实密钥写入仓库里的模板 [config.example.toml](../config.example.toml)。
+也可用进程环境变量临时覆盖密钥。运行 `film-narrator doctor` 离线检查基础依赖与凭据是否存在，不验证账号权限。修改配置后请重启创作台。请勿把真实密钥写入仓库里的模板 [config.example.toml](../config.example.toml)。
 
 ## 配置优先级与校验
 
-同一项的取值优先级：**进程环境变量 > `config.toml` > 旧的 `secrets.env` > 内置默认**。所以临时改一次可用环境变量覆盖，长期配置写 `config.toml`。
+同一项的取值优先级：**进程环境变量 > `config.toml` > 内置默认**。所以临时改一次可用环境变量覆盖，长期配置写 `config.toml`。
 
-`config.toml` 只认已知的段与键（`[keys]`/`[models]`/`[tts]`/`[advanced]`）。写错名字不会静默失效——`film-narrator doctor` 会列出未知段/键提示，改文件后重跑即可核对。密钥与模型分处 `[keys]` 与 `[models]` 两段：密钥是机密、集中管理便于审计与 0600 权限；模型名非机密。一把 `dashscope` 密钥可同时服务多个任务，因此不重复内联到每个模型旁。
+`config.toml` 只认已知的段与键（`[providers.*]`、`[plot]`/`[cast]`/`[narration]`/`[match]` 四个能力块、`[tavily]`/`[tts]`/`[advanced]`）。写错名字不会静默失效——`film-narrator doctor` 会列出未知段/键提示，改文件后重跑即可核对。密钥集中在 `[providers.*]` 注册、能力块按名字引用，同一把百炼密钥不需要在每个任务里重复填。
 
 ## 按任务配置
 
@@ -61,7 +63,7 @@ tavily = ""
 }
 ```
 
-- `key` 留空表示复用该服务商在 `config.toml`/`secrets.env` 里的密钥（百炼、方舟内置识别）；第三方端点的密钥推荐在 `config.toml` 的 `[providers]` 注册（见下），也可直接写在该档案的 `key` 里。密钥只留在本机，权限 `0600`，不回传页面、不写入仓库。
+- `key` 留空表示复用该服务商在 `config.toml` 的 `[providers.*]` 里注册的密钥（百炼、方舟内置识别）；第三方端点的密钥推荐在 `config.toml` 的 `[providers]` 注册（见下），也可直接写在该档案的 `key` 里。密钥只留在本机，权限 `0600`，不回传页面、不写入仓库。
 - `active` 填档案 `id`；留空或指向不存在的 id 时使用第一个档案。`id` 是模型名与地址拼接后的 8 位散列，自动生成的文件里已经写好。
 - `label` 可省略，默认与 `model` 相同，用于在下拉里区分同名模型。
 - 档案全部删掉后下拉不再回落到任何默认值，界面会提示未配置。
@@ -75,11 +77,12 @@ tavily = ""
 base_url = "https://open.bigmodel.cn/api/paas/v4"
 api_key  = "你的智谱key"
 
-[models.using]
-narration = "zhipu"     # 让解说稿走智谱
+[narration]
+provider = "zhipu"      # 让解说稿走智谱
+model    = "glm-4.7"
 ```
 
-`[models.using]` 指定某任务走哪个 provider；不写则默认百炼，模型名 `doubao*` 自动走方舟。程序按 `base_url` 命中 `[providers]` 实时取密钥，改完重开创作台生效。`[models.using]` 指向未注册的 provider、或 provider 填了 `api_key` 却缺 `base_url`，`film-narrator doctor` 会提示。
+能力块里写 `provider = "名字"` 即走对应端点与密钥；不写则默认百炼，模型名 `doubao*` 自动走方舟。也可以不注册 provider，直接在块里写行内 `base_url` + `api_key`。程序按 `base_url` 实时命中密钥，改完重开创作台生效。`provider` 指向未注册的名字、或 `providers` 填了 `api_key` 却缺 `base_url`（非内置商），`film-narrator doctor` 会提示。
 
 配置完成后校验：
 
@@ -97,7 +100,7 @@ film-narrator doctor --models
 | 百度语音 | `BAIDU_API_KEY` 和 `BAIDU_SECRET_KEY` |
 | MOSS | `MOSS_API_KEY` 及可用的克隆音色 ID |
 
-默认 Edge TTS 免密钥。要**克隆音色**：在 `config.toml` 的 `[keys]` 填 `moss`（MOSS）或 `baidu_api_key` + `baidu_secret_key`（百度），并把 `[tts] engine` 设为 `moss` 或 `baidu` 作为默认引擎；具体克隆音色 ID 在**剪辑台**里为每个角色挑选。`[tts] engine` 只是默认值，剪辑台可随时切换覆盖。其他语音服务需要对应接口适配，文本模型的 Base URL 设置不适用于配音。
+默认 Edge TTS 免密钥。要**克隆音色**：在 `config.toml` 的 `[tts]` 块填 `api_key`（MOSS）或 `baidu_api_key` + `baidu_secret_key`（百度），并把 `engine` 设为 `moss` 或 `baidu` 作为默认引擎；具体克隆音色 ID 在**剪辑台**里为每个角色挑选。`[tts] engine` 只是默认值，剪辑台可随时切换覆盖。其他语音服务需要对应接口适配，文本模型的 Base URL 设置不适用于配音。
 
 ## 字幕与 OCR
 

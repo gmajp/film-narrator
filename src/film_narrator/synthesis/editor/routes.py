@@ -1001,7 +1001,7 @@ def rows_sig(rows):
 def call_msgs(messages,maxtok=6000,prog=None):
     import urllib.request,time as _t
     key=(keysrc.key("DASHSCOPE_API_KEY","QWEN_API_KEY","LLM_API_KEY") if keysrc else "")
-    if not key: raise RuntimeError("缺 key: 请设环境变量 DASHSCOPE_API_KEY 或写 ~/.codex/secrets.env")
+    if not key: raise RuntimeError("缺 key: 请设环境变量 DASHSCOPE_API_KEY 或在 config.toml 的 [providers.dashscope] 填 api_key")
     # 动态读 matching_model.json，改模型免重启
     b={"model":_match_model(),"messages":messages,"max_tokens":maxtok,"temperature":0.2,"stream":True,"stream_options":{"include_usage":True}}
     req=urllib.request.Request(EP,data=json.dumps(b).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})

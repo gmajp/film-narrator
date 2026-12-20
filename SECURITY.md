@@ -13,6 +13,6 @@ https://github.com/gmajp/film-narrator/security/advisories/new
 
 ## 本项目的安全边界
 - 服务仅绑定 `127.0.0.1`，不对外网暴露。
-- API 密钥经 `keysrc.py` 从仓库外 `~/.codex/secrets.env` 读取，**绝不入库**；
+- API 密钥经 `core/secrets.py` 从仓库外 `~/.film-narrator/config.toml`（或进程环境变量）读取，**绝不入库**；
   `pre-commit` 钩子会在提交前拦截疑似密钥/PII/绝对路径。
 - 第三方 OCR 作为独立子进程运行，端口仅本机可达。

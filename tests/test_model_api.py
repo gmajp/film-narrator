@@ -97,7 +97,8 @@ def test_dropdown_lists_local_profiles(tmp_path):
 
         cfg = tmp_path / ".film-narrator"
         cfg.mkdir(parents=True, exist_ok=True)
-        (cfg / "secrets.env").write_text("DASHSCOPE_API_KEY=dummy\n", encoding="utf-8")
+        (cfg / "config.toml").write_text(
+            '[providers.dashscope]\napi_key = "dummy"\n', encoding="utf-8")
         narration = cfg / "narration.json"
 
         # 首次读取：按默认表落盘，且只落密钥可用的服务商（这台机器没有方舟 key）

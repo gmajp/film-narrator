@@ -31,7 +31,7 @@ projects/*/合成/undo/
 *.bak
 *.tmp
 
-# ── 261208 密钥治理：明文密钥不入版本库（真值在仓库外 ~/.codex/secrets.env）──
+# ── 密钥治理：明文密钥不入版本库（真值在仓库外 ~/.film-narrator/config.toml）──
 src/film_narrator/studio/state/llm_config.json
 src/film_narrator/studio/state/ark_key.json
 *.bak_*
@@ -55,10 +55,9 @@ dist/
 venv/
 env/
 
-# 环境变量与密钥（真值一律在仓库外 ~/.codex/secrets.env，任何 .env 不入库；*.example 模板保留）
+# 环境变量与密钥（真值一律在仓库外 ~/.film-narrator/config.toml，任何 .env 不入库）
 .env
 .env.*
-!.env.example
 
 # IDE / 编辑器配置
 .vscode/

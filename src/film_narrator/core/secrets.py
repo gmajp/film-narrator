@@ -1,34 +1,13 @@
-"""Read environment variables, then local configuration and legacy credentials."""
+"""Read credentials from the process environment, then config.toml."""
 from __future__ import annotations
 
 import os
-import pathlib
-
-LEGACY = pathlib.Path.home() / ".codex" / "secrets.env"
-SECRETS = pathlib.Path.home() / ".film-narrator" / "secrets.env"
-_cache: dict = {}
-
-
-def _load_file(path: pathlib.Path) -> dict:
-    if path in _cache:
-        return _cache[path]
-    d: dict = {}
-    try:
-        for ln in path.read_text(encoding="utf-8").splitlines():
-            ln = ln.strip()
-            if ln and not ln.startswith("#") and "=" in ln:
-                k, v = ln.split("=", 1)
-                d[k.strip()] = v.strip()
-    except Exception:
-        pass
-    _cache[path] = d
-    return d
 
 
 def key(*names: str) -> str:
-    """按给定名字依次找：环境变量 → config.toml [keys] → secrets.env。都没有 → ""。
+    """按给定名字依次找：进程环境变量 → config.toml（[providers.*]/能力块行内 key）。都没有 → ""。
 
-    config.toml 是新的单一入口；没有它时行为与旧版完全一致（仍读 secrets.env）。"""
+    config.toml 是唯一配置文件；环境变量优先级更高，便于临时覆盖。"""
     for n in names:
         v = os.environ.get(n)
         if v:
@@ -38,10 +17,6 @@ def key(*names: str) -> str:
     for n in names:
         if ck.get(n):
             return ck[n]
-    d = {**_load_file(LEGACY), **_load_file(SECRETS)}
-    for n in names:
-        if d.get(n):
-            return d[n]
     return ""
 
 

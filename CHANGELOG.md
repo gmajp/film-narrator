@@ -5,21 +5,23 @@
 
 ## [Unreleased]
 ### Added
-- `config.toml` 支持 `[providers]` + `[models.using]`：任意 OpenAI 兼容第三方厂商（智谱/DeepSeek/自建等）在 config 里注册 base_url+api_key 即可被某任务选用，密钥按 base_url 实时解析，无需再手改 JSON；除固定的 tavily 与剧情理解模型外，cast/narration/match 均可自定义。
-- `config.toml` 增加未知字段校验（`doctor` 列出拼错的段/键）与可选 `[advanced]` 调优段（`tavily_search_depth`、`baike_appid`，注入角色表子进程），并在 providers.md 写明优先级：环境变量 > config.toml > secrets.env > 内置默认。
-- 单一配置文件 `~/.film-narrator/config.toml`（NarratoAI 风格）：密钥与各任务模型收进一个文件，含 `[keys]`、`[models]`、可选 `[models.alternatives]` 比稿备选与 `[models.bases]` 端点覆盖；新增 `core/config.py` 读取、`config.example.toml` 模板，`doctor` 报告其加载状态。
+- `config.toml` 改为 NarratoAI 式能力块结构：`[providers.*]` 注册服务商（密钥填一次），`[plot]`/`[cast]`/`[narration]`/`[match]`/`[tavily]`/`[tts]` 各能力块自包含 provider、model 与可选参数；任意 OpenAI 兼容第三方厂商（智谱/DeepSeek/自建等）注册后能力块写 provider 名即可选用，密钥按 base_url 实时解析。除固定的 tavily 与剧情理解模型外，cast/narration/match 均可自定义。
+- `config.toml` 增加未知段/键校验（`doctor` 列出拼错项与未引用的 provider）与 `[advanced]` 调优段（`baike_appid`，注入角色表子进程）；providers.md 写明优先级：环境变量 > config.toml > 内置默认。
+- 单一配置文件 `~/.film-narrator/config.toml`：密钥与各能力块模型收进一个文件，能力块支持 `alternatives` 比稿备选与行内 `base_url`/`api_key` 端点覆盖；`core/config.py` 负责读取与校验，`config.example.toml` 为模板，`doctor` 报告加载状态。
 - 新增 `core/runtime.py`：把流水线子进程的解释器解析、依赖探测、pid 文件登记与跨平台进程终止收敛到一处。创作台启动即探测分镜解释器是否真的具备 numpy/opencv/av/scenedetect，缺依赖当场告警并给出修复命令，不再让子进程在 import 阶段静默崩溃。
 - 容器/远程部署访问鉴权：`FILM_NARRATOR_CONTAINER=1` 或显式 `FILM_NARRATOR_TOKEN` 时启用访问口令（一次性地址种 Cookie / `Authorization` Bearer 头 / `studio_auth` Cookie 三种方式），`/healthz` 探针豁免，本地 127.0.0.1 模式行为不变。
 - 文本任务改为配置驱动：角色表／解说稿／画面匹配的可选模型完全来自 `~/.film-narrator/<task>.json`，代码里不再保留内置模型名单。创作台首次读取时按默认表生成该文件（只写密钥可用的服务商），此后界面与管线只读文件。每个任务支持多个档案，② 解说稿下拉可来回切换比稿。
-- 档案的 `key` 留空即复用 `secrets.env` 中对应服务商的密钥；密钥只留在本机 `0600` 文件，不入库、不进浏览器、也不经网页写入。
+- 模型档案的 `key` 留空即复用 `config.toml` 中对应服务商的密钥；密钥只留在本机 `0600` 文件，不入库、不进浏览器、也不经网页写入。
 - 新增 `film-narrator doctor --models`，对每个档案发一条单 token 请求，校验端点、密钥与模型 ID。
 - 项目页拖拽排序：默认「自定义顺序」档，拖动卡片重排并持久化到 `projects/index.json`，支持键盘 `Alt+←/→`，触屏长按 200ms 进入拖拽。
 - CI 新增端到端 `smoke` job：真实起服务、上传两镜头样片、跑完分镜抽帧并断言产物 json，覆盖此前从未被执行过的流水线子进程路径；按 ubuntu + windows 双平台矩阵跑（fail-fast 关闭），把分镜在 Windows 上的进程/进程树管理从「代码正确」变「实测通过」。
 
+### Removed
+- 统一配置入口：移除 `.env.example`、`~/.codex/secrets.env` 与 `~/.film-narrator/secrets.env` 的文件读取，以及旧版 `[keys]`/`[models]`/`[models.using]`/`[models.bases]` 段。`~/.film-narrator/config.toml` 是唯一的密钥与模型配置文件（进程环境变量仍可临时覆盖）。`keysrc.py` 改为纯垫片，仅转发到 `core/secrets.py`，不再加载任何密钥文件。
+
 ### Changed
 - 配置按功能分组，新增 `[tts]` 段：`engine`（edge/moss/baidu）成为剪辑台配音的默认引擎（UI 仍可覆盖）；`config.example.toml` 明确标注文本模型除剧情理解外均可换、以及 MOSS/百度音色克隆的填法。
-- 配置入口改为 `config.toml`（README/providers 同步）；完全向后兼容——没有 `config.toml` 时仍读旧的 `secrets.env` 与 `<task>.json`，老用户无需迁移。
-- `.env.example` 补全为项目实际读取的密钥清单：新增各任务可选密钥 `NARRATION_API_KEY`、`MATCH_API_KEY` 与 `BAIDU_BAIKE_APPID`，并按功能分组、逐项注明用途与必填/可选（对齐 NarratoAI 的配置文档写法）。
+- 所有用户可见报错与文档（README/README.en/providers/deployment/getting-started/SECURITY/CONTRIBUTING）同步改为指向 `config.toml` 能力块；`<task>.json` 模型档案的首值改由对应能力块生成（`plot` 的生成参数同样来自 `[plot]` 块）。
 - 部署与访问安全从 README 移入 `docs/deployment.md`：README 只留三行指引与链接，绑定地址、鉴权细节、SSH 隧道、反代、健康检查与凭据存放集中到部署文档，`docs/index.md` 与 `mkdocs.yml` 导航同步。
 - 下拉展开层跟随界面主题：原生 `select` 的弹层由系统绘制（浅色底、选中条跟随 macOS 强调色），与深色界面不符。现在收起态仍是原生控件，展开层由共享片段接管，支持鼠标与键盘操作，创作台与剪辑台共用同一份实现。
 - 解说稿生成走 `NARRATION_API_BASE` 时保留服务商语义：方舟映射别名并发送 `thinking`，百炼发送 `enable_thinking`，其它端点不发送思考字段。

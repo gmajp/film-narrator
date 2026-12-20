@@ -22,5 +22,5 @@ pip install -e ".[dev]"          # 含 pytest / pytest-cov / ruff / mypy
 
 ## 约定
 - 数据一律落在 `projects/<id>/`，**不要**把媒体/运行态提交进仓库（见 `.gitignore`）。
-- 密钥只放仓库外 `~/.codex/secrets.env`，禁止写入代码或配置。
+- 密钥只放仓库外 `~/.film-narrator/config.toml`，禁止写入代码或配置。
 - 新逻辑请附最小测试；`src/film_narrator` 需通过 mypy。

@@ -60,7 +60,7 @@ def doctor(models: bool = False) -> int:
         for _w in _cfg.warnings():
             print("  ⚠ " + _w)
     else:
-        print("配置文件 config.toml 未使用（回落到 secrets.env + <task>.json）")
+        print("配置文件 config.toml 未找到：模型档案回落到 <task>.json，密钥仅认环境变量")
     root = Path(__file__).resolve()
     while not (root / "pyproject.toml").is_file() and root != root.parent:
         root = root.parent

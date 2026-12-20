@@ -91,4 +91,4 @@ FILM_NARRATOR_MAX_UPLOAD_MB=20480 film-narrator studio
 
 ## 凭据存放
 
-密钥只放在 `~/.film-narrator/secrets.env`（权限 `0600`）或进程环境变量里，仓库只提交不含真实值的模板 `.env.example`。文本任务的模型档案（`narration.json` 等）同样落在该目录，密钥不回传浏览器、也不经网页写入。详见[模型与密钥](providers.md)。
+密钥只放在 `~/.film-narrator/config.toml`（权限 `0600`）或进程环境变量里，仓库只提交不含真实值的模板 `config.example.toml`。文本任务的模型档案（`narration.json` 等）同样落在该目录，密钥不回传浏览器、也不经网页写入。详见[模型与密钥](providers.md)。

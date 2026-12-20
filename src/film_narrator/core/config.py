@@ -1,22 +1,25 @@
-"""单一配置文件 ~/.film-narrator/config.toml 的读取（NarratoAI 风格）。
+"""单一配置文件 ~/.film-narrator/config.toml 的读取（NarratoAI 风格·能力块结构）。
 
-把"密钥"和"每个任务用哪个模型"收进一个文件，用户只编辑这一处。不存在时一切
-回落到旧的 secrets.env + <task>.json，老配置继续可用——这是渐进迁移，不是替换。
+结构按"能力"组织，每块自包含（provider 名引用服务商，密钥只注册一次）：
 
-结构：
-    [keys]                 # 各服务商密钥，留空即不启用
-    dashscope = ""
-    tavily    = ""
-    ...
-    [models]               # 每个任务的默认模型（plot 固定 qwen3.8-omni-flash）
-    plot      = "qwen3.8-omni-flash"
-    cast      = "qwen-plus"
-    narration = "kimi-k3.1-pro"
-    match     = "deepseek-v4-pro"
-    [models.alternatives]  # 可选·比稿备选，下拉里额外出现的模型名
-    narration = ["deepseek-v4.1-flash", "qwen4-max"]
-    [models.bases]         # 可选·非默认服务商的接口地址；不写则 doubao*→方舟，其余→百炼
-    "doubao-seed-2.1-pro" = "https://ark.cn-beijing.volces.com/api/v3"
+    [providers.dashscope]     # 服务商注册表：api_key 在这里填一次
+    api_key = "sk-..."
+    [providers.zhipu]         # 任意 OpenAI 兼容端点照此新增
+    base_url = "https://open.bigmodel.cn/api/paas/v4"
+    api_key  = "..."
+
+    [plot]                    # 剧情理解（模型固定，块内可带生成参数）
+    provider = "dashscope"
+    model    = "qwen3.8-omni-flash"
+    [cast] / [narration] / [match]   # 文本任务：provider/model/行内 key/alternatives
+    [tavily]                  # 联网搜索
+    [tts]                     # 配音引擎与密钥
+    [advanced]                # 少量调优
+
+优先级：进程环境变量 > config.toml > 内置默认。缺失或损坏一律按"未配置"处理，
+错误原因经 error() 交给 doctor 报告。
+
+旧版 [keys]/[models]/[models.using]/[models.bases] 不再解析——新项目，无历史用户。
 """
 
 from __future__ import annotations
@@ -30,24 +33,20 @@ except ModuleNotFoundError:                       # pragma: no cover - 3.9/3.10
 
 CONFIG_PATH = pathlib.Path.home() / ".film-narrator" / "config.toml"
 
-# [keys] 里的短名 → 代码统一使用的环境变量名（与 secrets.key 对齐）
-KEY_ENV = {
-    "dashscope": "DASHSCOPE_API_KEY",
-    "qwen": "QWEN_API_KEY",
-    "llm": "LLM_API_KEY",
-    "script": "SCRIPT_API_KEY",
-    "narration": "NARRATION_API_KEY",
-    "match": "MATCH_API_KEY",
-    "ark": "ARK_API_KEY",
-    "tavily": "TAVILY_API_KEY",
-    "baidu_api_key": "BAIDU_API_KEY",
-    "baidu_secret_key": "BAIDU_SECRET_KEY",
-    "moss": "MOSS_API_KEY",
-    "baidu_baike_appid": "BAIDU_BAIKE_APPID",
-}
-
 DASHSCOPE_BASE = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-ARK_BASE = "https://ark.cn-beijing.volces.com/api/v3"
+ARK_BASE = "ark.cn-beijing"                       # 前缀匹配，完整地址见 _BUILTIN
+
+# 内置服务商：块里只写 provider 名即可，端点不用重复填
+_BUILTIN: dict = {
+    "dashscope": {"base_url": DASHSCOPE_BASE,
+                  "env": ("DASHSCOPE_API_KEY", "QWEN_API_KEY", "LLM_API_KEY")},
+    "ark": {"base_url": "https://ark.cn-beijing.volces.com/api/v3", "env": ("ARK_API_KEY",)},
+}
+BUILTIN_BASE = {k: v["base_url"] for k, v in _BUILTIN.items()}
+
+CAPABILITIES = ("plot", "cast", "narration", "match")
+PLOT_MODEL = "qwen3.8-omni-flash"
+THINKING_MODES = ("default", "off", "budget", "low", "medium", "high")
 
 _cache: dict = {"sig": None, "data": {}, "error": ""}
 
@@ -87,139 +86,225 @@ def exists() -> bool:
     return CONFIG_PATH.is_file()
 
 
-def keys() -> dict:
-    """[keys] → {环境变量名: 值}，只含非空项。"""
-    raw = load().get("keys") or {}
-    out = {}
-    for short, envname in KEY_ENV.items():
-        v = raw.get(short)
-        if v not in (None, ""):
-            out[envname] = str(v).strip()
-    return out
-
-
-def key_for_env(env_name: str) -> str:
-    return keys().get(env_name, "")
-
-
-PROVIDER_DEFAULT_BASE = {"dashscope": DASHSCOPE_BASE, "ark": ARK_BASE}
+def _s(v) -> str:
+    return str(v).strip() if v not in (None, "") else ""
 
 
 def providers() -> dict:
-    """[providers.<name>] → {name: {base_url, api_key}}。"""
+    """[providers.<name>] → {name: {base_url, api_key}}，内置商自动补端点。"""
     raw = load().get("providers") or {}
     out = {}
     for name, cfg in raw.items():
         if not isinstance(cfg, dict):
             continue
-        nm = str(name).strip()
-        base = str(cfg.get("base_url") or PROVIDER_DEFAULT_BASE.get(nm, "")).strip()
-        out[nm] = {"base_url": base, "api_key": str(cfg.get("api_key") or "").strip()}
+        nm = _s(name)
+        base = _s(cfg.get("base_url")) or BUILTIN_BASE.get(nm, "")
+        out[nm] = {"base_url": base.rstrip("/"), "api_key": _s(cfg.get("api_key"))}
+    return out
+
+
+def block(task: str) -> dict:
+    """取某个能力块（providers 之外的顶层表），非 dict 或空值一律归一成 {}。"""
+    v = load().get(task)
+    return {str(k): v[k] for k in v} if isinstance(v, dict) else ({} if v is None else v)
+
+
+def _block_rows(task: str) -> list:
+    """能力块 → [{model, base, key}]。base 优先级：行内 base_url > provider 端点 > 按名推断。"""
+    b = block(task)
+    if not isinstance(b, dict):
+        return []
+    provs = providers()
+    pname = _s(b.get("provider"))
+    base = _s(b.get("base_url"))
+    if not base:
+        if pname in provs and provs[pname]["base_url"]:
+            base = provs[pname]["base_url"]
+        else:
+            m0 = _s(b.get("model")).lower()
+            who = "ark" if (m0.startswith("doubao") or "-seed" in m0) else "dashscope"
+            base = BUILTIN_BASE[who]
+    key = _s(b.get("api_key"))
+    if not key and pname in provs:
+        key = provs[pname]["api_key"]
+
+    names, seen = [], set()
+    active = _s(b.get("model"))
+    if active:
+        names.append(active)
+        seen.add(active)
+    for x in (b.get("alternatives") or []):
+        x = _s(x)
+        if x and x not in seen:
+            names.append(x)
+            seen.add(x)
+    return [{"model": n, "base": base.rstrip("/"), "key": (key if n == active else "")}
+            for n in names]
+
+
+def capability_blocks() -> dict:
+    """{task: {"active": 模型名, "profiles": [{model, base, key}, ...]}}，四个能力。"""
+    out = {}
+    for task in CAPABILITIES:
+        rows = _block_rows(task)
+        active = rows[0]["model"] if rows else ""
+        out[task] = {"active": active, "profiles": rows}
+    return out
+
+
+# 兼容旧调用名：seed() 等只需要 {task: {active, profiles:[{model, base}]}}
+def models() -> dict:
+    out = capability_blocks()
+    for v in out.values():
+        for p in v["profiles"]:
+            p.pop("key", None)
     return out
 
 
 def key_for_base_url(base: str) -> str:
-    """按 base_url 命中 [providers] 登记的密钥，让第三方厂商的 key 实时生效（无需写进 JSON）。"""
+    """按接口地址命中已登记的密钥（[providers] 与能力块行内 key 都算）。"""
     b = (base or "").strip().rstrip("/")
     if not b:
         return ""
     for prov in providers().values():
-        pb = prov["base_url"].rstrip("/")
-        if pb and pb == b and prov["api_key"]:
+        if prov["base_url"] == b and prov["api_key"]:
             return prov["api_key"]
+    for task in CAPABILITIES:
+        for row in _block_rows(task):
+            if row["base"] == b and row["key"]:
+                return row["key"]
     return ""
 
 
-def _infer_base(model: str, bases: dict) -> str:
-    if model in bases:
-        return str(bases[model]).strip()
-    m = model.lower()
-    return ARK_BASE if (m.startswith("doubao") or "seed" in m) else DASHSCOPE_BASE
-
-
-def models() -> dict:
-    """[models] → {task: {"active": 模型名, "profiles": [{model, base}, ...]}}。
-
-    base 解析优先级：[models.using].<task> 指向的 [providers] 端点 > [models.bases].<model>
-    > 按模型名推断（doubao*→方舟，其余→百炼）。plot 恒为 qwen3.8-omni-flash（百炼）。
-    """
-    m = load().get("models") or {}
-    alts = m.get("alternatives") or {}
-    bases = m.get("bases") or {}
-    using = m.get("using") or {}
-    provs = providers()
-
-    def resolve_base(task, model):
-        pname = str(using.get(task) or "").strip()
-        if task != "plot" and pname in provs and provs[pname]["base_url"]:
-            return provs[pname]["base_url"]
-        return _infer_base(model, bases)
-
+def keys() -> dict:
+    """拍平成 {环境变量名: 值}，供 core.secrets 兜底使用。只含非空项。"""
     out = {}
-    for task in ("plot", "cast", "narration", "match"):
-        active = m.get(task)
-        extra = alts.get(task) or []
-        names = []
-        if active:
-            names.append(str(active).strip())
-        for x in extra:
-            x = str(x).strip()
-            if x and x not in names:
-                names.append(x)
-        profiles = [{"model": n, "base": resolve_base(task, n)} for n in names]
-        out[task] = {"active": (str(active).strip() if active else ""), "profiles": profiles}
+    for name, prov in providers().items():
+        envs = _BUILTIN.get(name, {}).get("env") or ()
+        if not envs:                                   # 第三方商名→按 provider 名大写猜测无意义，
+            envs = (f"{name.upper()}_API_KEY",)        # 留给 key_for_base_url 精确命中
+        if prov["api_key"]:
+            out[envs[0]] = prov["api_key"]
+    p = block("plot")
+    if isinstance(p, dict) and _s(p.get("api_key")):
+        out["SCRIPT_API_KEY"] = _s(p["api_key"])
+    t = block("tavily")
+    if isinstance(t, dict) and _s(t.get("api_key")):
+        out["TAVILY_API_KEY"] = _s(t["api_key"])
+    tt = block("tts")
+    if isinstance(tt, dict):
+        if _s(tt.get("api_key")):
+            out["MOSS_API_KEY"] = _s(tt["api_key"])
+        if _s(tt.get("baidu_api_key")):
+            out["BAIDU_API_KEY"] = _s(tt["baidu_api_key"])
+        if _s(tt.get("baidu_secret_key")):
+            out["BAIDU_SECRET_KEY"] = _s(tt["baidu_secret_key"])
     return out
 
-def tts_engine() -> str:
-    """[tts] engine：剪辑台的默认配音引擎，取 edge / moss / baidu（默认 edge）。
 
-    只是默认值；实际引擎与克隆音色仍可在剪辑台里切换覆盖。音色 ID 在剪辑台选，
-    不在此配置（每个角色可不同）。"""
-    t = load().get("tts") or {}
-    eng = str(t.get("engine") or "edge").strip().lower()
+def tts_engine() -> str:
+    """[tts] engine：剪辑台的默认配音引擎（edge/moss/baidu，默认 edge，UI 仍可覆盖）。"""
+    t = block("tts")
+    eng = _s(t.get("engine")).lower() if isinstance(t, dict) else ""
     return eng if eng in ("edge", "moss", "baidu") else "edge"
 
-# 已知字段白名单：出现未知键时报错，避免拼错静默失效（专业配置的基本盘）
-KNOWN_TOP = {"keys", "models", "tts", "advanced", "providers"}
-KNOWN_KEYS = set(KEY_ENV)
-KNOWN_MODEL_TASKS = {"plot", "cast", "narration", "match", "alternatives", "bases", "using"}
-KNOWN_TTS = {"engine"}
+
+def plot_params() -> dict:
+    """[plot] 块里的生成参数 → {thinking, budget, frames, units, output, concurrency}。
+
+    只返回用户显式写了且合法的项，键名与 model_settings.DEFAULT 对齐，
+    供 plot.json 首次落盘作首值；界面与 save() 仍可覆盖。
+    端点恒为百炼（该模型只在百炼提供），[plot] 的 provider/api_key 只决定取哪把密钥。"""
+    p = block("plot")
+    out: dict = {}
+    if not isinstance(p, dict):
+        return out
+    think = _s(p.get("thinking"))
+    if think:
+        out["thinking"] = think if think in THINKING_MODES else "default"
+    _lim = {"thinking_budget": ("budget", 1, 1000000), "frames": ("frames", 22, 10000),
+            "units": ("units", 8, 10000), "max_output_tokens": ("output", 1, 1000000),
+            "concurrency": ("concurrency", 1, 32)}
+    for k, (dst, lo, hi) in _lim.items():
+        if k in p and type(p[k]) is int and lo <= p[k] <= hi and not isinstance(p[k], bool):
+            out[dst] = p[k]
+        elif k in p:
+            out.setdefault("_bad", []).append(k)
+    return {k: v for k, v in out.items() if k != "_bad"}
+
+
+# 已知结构白名单：出现未知段/键即告警，避免拼错静默失效
+KNOWN_BLOCKS = {"providers", "plot", "cast", "narration", "match", "tavily", "tts", "advanced"}
+KNOWN_BLOCK_FIELDS = {
+    "plot": {"provider", "model", "api_key", "base_url", "frames", "units",
+             "max_output_tokens", "thinking", "thinking_budget", "concurrency"},
+    "cast": {"provider", "model", "api_key", "base_url", "alternatives"},
+    "narration": {"provider", "model", "api_key", "base_url", "alternatives"},
+    "match": {"provider", "model", "api_key", "base_url", "alternatives"},
+    "tavily": {"api_key", "depth"},
+    "tts": {"engine", "api_key", "baidu_api_key", "baidu_secret_key"},
+    "advanced": {"baike_appid"},
+    "providers": {"base_url", "api_key"},
+}
 
 
 def warnings() -> list:
-    """返回配置里的未知字段提示（不致命，供 doctor 显示）。解析失败另有 error()。"""
+    """配置里的未知段/键与明显误配提示（不致命，供 doctor 显示）。"""
     if error():
         return []
     d = load()
     out = []
     for k in d:
-        if k not in KNOWN_TOP:
-            out.append(f"未知配置段 [{k}]")
-    for k in (d.get("keys") or {}):
-        if k not in KNOWN_KEYS:
-            out.append("未知密钥项 keys." + k)
-    for k in (d.get("models") or {}):
-        if k not in KNOWN_MODEL_TASKS:
-            out.append(f"未知模型项 models.{k}（任务：plot/cast/narration/match）")
-    for k in (d.get("tts") or {}):
-        if k not in KNOWN_TTS:
-            out.append(f"未知配音项 tts.{k}（可用：engine）")
+        if k not in KNOWN_BLOCKS:
+            hint = "" if k not in ("keys", "models") else \
+                   "（新版结构：密钥在 [providers.*]，模型在能力块）"
+            out.append(f"未知配置段 [{k}]{hint}")
+    for task in CAPABILITIES:
+        b = block(task)
+        for k in b:
+            if k not in KNOWN_BLOCK_FIELDS[task]:
+                out.append(f"未知配置项 {task}.{k}")
+        if task == "plot" and _s(b.get("model")) and _s(b["model"]) != PLOT_MODEL:
+            out.append(f"plot.model 固定为 {PLOT_MODEL}，配置被忽略")
+        if task == "plot" and _s(b.get("provider")) not in ("", "dashscope", "qwen", "llm"):
+            out.append("plot 固定走百炼端点，provider 只决定取哪把密钥")
+        if task == "plot" and "thinking" in b and _s(b.get("thinking")) not in THINKING_MODES:
+            out.append(f"plot.thinking 取值无效（{'/'.join(THINKING_MODES)}）")
+        rows = _block_rows(task)
+        if rows and rows[0]["base"] and not rows[0]["key"]:
+            b2 = block(task)
+            if isinstance(b2, dict) and _s(b2.get("base_url")) and not _s(b2.get("api_key")):
+                out.append(f"{task} 填了 base_url 但缺 api_key/provider")
+    for sec in ("tavily", "tts", "advanced"):
+        b = block(sec)
+        for k in b:
+            if k not in KNOWN_BLOCK_FIELDS[sec]:
+                out.append(f"未知配置项 {sec}.{k}")
     provs = providers()
     for name, cfg in provs.items():
+        for k in (load().get("providers", {}).get(name) or {}):
+            if k not in KNOWN_BLOCK_FIELDS["providers"]:
+                out.append(f"未知配置项 providers.{name}.{k}")
         if cfg["api_key"] and not cfg["base_url"]:
             out.append(f"providers.{name} 填了 api_key 但缺 base_url")
-    for task, pname in ((d.get("models") or {}).get("using") or {}).items():
-        if str(pname).strip() and str(pname).strip() not in provs:
-            out.append(f"models.using.{task} 指向未定义的 provider「{pname}」")
+    used = {_s(block(t).get("provider")) for t in CAPABILITIES if isinstance(block(t), dict)}
+    used_bases = {p["base"] for t in CAPABILITIES for p in _block_rows(t)}
+    for name, cfg in provs.items():
+        if name in BUILTIN_BASE:
+            continue   # 内置商（百炼/方舟）的密钥全局可用：doubao* 等模型名自动路由，不经能力块引用
+        if name not in used and cfg["base_url"] not in used_bases:
+            out.append(f"providers.{name} 已注册、未被引用（可删，或让某能力块 provider 指向它）")
     return out
 
 
 def advanced() -> dict:
-    """[advanced] 段：少量安全的调优项，缺省即用代码内置值。"""
+    """跨进程注入的少量调优项（TAVILY_* 来自 [tavily]，其余来自 [advanced]）。"""
     a = load().get("advanced") or {}
+    t = block("tavily")
     out = {}
-    if a.get("tavily_search_depth"):
-        out["TAVILY_SEARCH_DEPTH"] = str(a["tavily_search_depth"]).strip()
-    if a.get("baike_appid"):
-        out["BAIDU_BAIKE_APPID"] = str(a["baike_appid"]).strip()
+    depth = _s(t.get("depth")) if isinstance(t, dict) else ""
+    if depth:
+        out["TAVILY_SEARCH_DEPTH"] = depth
+    if isinstance(a, dict) and _s(a.get("baike_appid")):
+        out["BAIDU_BAIKE_APPID"] = _s(a["baike_appid"])
     return out

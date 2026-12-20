@@ -125,7 +125,7 @@ def main():
     p.add_argument("--var", action="append", default=[], metavar="K=V",
                    help="额外占位符替换，可重复，如 --var 导演=M·N")
     p.add_argument("--key", default=os.getenv("ARK_API_KEY", "") or (__import__("keysrc").key("ARK_API_KEY") if _has_keysrc() else ""),
-                    help="API Key（或环境变量 ARK_API_KEY / ~/.codex/secrets.env）")
+                    help="API Key（或环境变量 ARK_API_KEY / config.toml 的 [providers.ark]）")
     p.add_argument("--max-tokens", type=int, default=32000)
     p.add_argument("--thinking", default="on", choices=["on", "off"])
     p.add_argument("--effort", default="", help="可选：low/high/max 等（按模型支持）")
@@ -157,7 +157,7 @@ def main():
     elif _is_dashscope(a.model):
         dskey = _ds_key()
         if not dskey:
-            sys.exit("缺少 DashScope key：~/.codex/qwen_key 或环境变量 DASHSCOPE_API_KEY")
+            sys.exit("缺少百炼密钥：~/.film-narrator/config.toml 的 [providers.dashscope] 或环境变量 DASHSCOPE_API_KEY")
         url = DASHSCOPE_URL; key = dskey; model = a.model; thinking = False; effort = ""
         extra = {"enable_thinking": (a.thinking == "on")}
     else:
