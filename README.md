@@ -32,7 +32,7 @@ film-narrator 能将一部电影转成剧本，生成解说稿，并合成视频
 
 ## 快速开始
 
-支持 Windows、macOS 和 Linux。需要 **Python 3.9 或更高**，推荐 3.11。请先安装 Git 和 FFmpeg，确保终端可以运行 `git`、`ffmpeg` 和 `ffprobe`。
+支持 Windows、macOS 和 Linux。需要 **Python 3.9 或更高**（推荐 3.11）、Git 与 FFmpeg。
 
 ### 1. 安装
 
@@ -59,9 +59,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m playwright install chromium
 ```
 
-> 逐条执行。若 `git clone` 连不上 GitHub（Windows 上常见 `schannel: failed to receive handshake, SSL/TLS connection failed`），后面几条会在错误目录里连锁报错，看着像安装失败其实是克隆没成功。先解决克隆再往下：重试一次；或 `git config --global http.version HTTP/1.1` 后重试；确认系统日期时间正确（时钟偏差会让 TLS 握手失败）；仍不行就在仓库页 **Code → Download ZIP** 下载解压，进入该目录再继续。
-
-装好后跑一次体检，确认依赖齐全：
+安装后运行体检确认依赖齐全：
 
 ```bash
 film-narrator doctor
