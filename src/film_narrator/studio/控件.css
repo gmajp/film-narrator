@@ -160,7 +160,7 @@ input[type=checkbox]{width:15px!important;height:15px!important}
 /* ══ I 组 窄屏策略：不折行、不藏东西，靠"降级为图标"腾位置 ══
    ≤1440px 次要动作转纯图标（title/aria-label 仍在）；≤1180px 再收窄左右留白；
    低于 1080px 走整页横向滚动（专业工具通用做法），绝不让工具条折成孤儿行。 */
-body{min-width:1080px}
+body:not(.pg-projects){min-width:1080px}   /* 项目库页是简单居中网格，不吃工作台 1080 兜底，否则窄屏按钮被顶出屏幕 */
 @media (max-width:1440px){
   .right .bar .lbl,.right .pvbar .lbl{display:none}
   .right .bar .undobtn,.right .pvbar .btn{padding:0 9px!important}
