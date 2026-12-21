@@ -1,0 +1,89 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "film-narrator"
+version = "0.1.0"
+description = "电影解说生产线：视频转剧本 / 解说稿 / 视频合成的端到端工具链"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "feifei" }]
+keywords = ["movie-recap", "narration", "video", "script", "tts", "ffmpeg"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: MacOS :: MacOS X",
+  "Operating System :: POSIX :: Linux",
+]
+# 创作台/剪辑工作台 主体仅标准库；重依赖属流水线子进程的独立环境，见 optional。
+dependencies = [
+  "tomli>=2.0; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-cov>=4.1", "pytest-timeout>=2.3", "ruff>=0.4", "mypy>=1.10"]
+pipeline = [
+  "numpy", "Pillow", "opencv-python", "av", "requests",
+  "beautifulsoup4", "pypinyin", "edge-tts", "scenedetect", "playwright",
+]
+
+[project.scripts]
+film-narrator = "film_narrator.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/gmajp/film-narrator"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# 创作台页面、提示词模板、抓取脚本与配置都是非 Python 文件，且散落在没有
+# __init__.py 的子目录里（按 PEP 420 命名空间导入可用，但不会自动进包）。
+# 不声明的话，构建出的 wheel 只含 .py，非可编辑安装直接打不开界面。
+# 这里刻意不用 include-package-data + MANIFEST 通配：那会把本机 node_modules
+# 与 state/ 一起卷进包里。
+[tool.setuptools.package-data]
+"film_narrator" = ["py.typed", "narration/prompts/*.md"]
+"film_narrator.scriptgen" = ["*.md", "characters/*.md", "characters/prompts/*.md",
+                             "characters/scripts/*.sh", "pipeline/*.md", "pipeline/prompts/*.md"]
+"film_narrator.sourcecheck" = ["*.md"]
+"film_narrator.storyboard" = ["*.md", "scripts/*.txt"]
+"film_narrator.studio" = ["*.css", "*.html", "*.md", "*.spr", "lightocr/*.json",
+                          "lightocr/*.mjs", "自检/*.mjs", "自检/*.sh"]
+"film_narrator.synthesis" = ["*.md", "config/*.json", "editor/*.html", "editor/*.json",
+                             "editor/*.md", "prompts/*.md", "scripts/*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src/film_narrator/core", "src/film_narrator/cli.py"]
+ignore_missing_imports = true
+
+
+[tool.coverage.run]
+source = ["src/film_narrator"]
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.ruff.lint.per-file-ignores]
+# 遗留文件搬迁先 grandfather：只隔离其历史紧凑风格，新代码仍受全规则约束
+"src/film_narrator/services/timeline.py" = ["E701", "E702", "E501"]
+"src/film_narrator/capabilities/media.py" = ["E701", "E702"]
+"src/film_narrator/sourcecheck/**" = ["E701","E702","E501","E741","UP","W291","W293","I001"]
+"src/film_narrator/storyboard/**" = ["E701","E702","E501","E741","UP","W291","W293","I001","B"]
+"src/film_narrator/scriptgen/**" = ["E701","E702","E501","E741","E401","E402","E731","UP","W291","W293","W391","I001","B","F401","F841","F811","F601"]
+"src/film_narrator/studio/**" = ["E701","E702","E703","E501","E741","E401","E402","E731","E722","UP","W291","W293","W391","I001","B","F401","F841","F811","F601"]
+"src/film_narrator/narration/**" = ["E701","E702","E501","E741","E401","E402","E731","E722","UP","W291","W293","W391","I001","B","F401","F841","F811","F601"]
+"src/film_narrator/synthesis/**" = ["E701","E702","E501","E741","E401","E402","E731","E722","UP","W291","W293","W391","I001","B","F401","F841","F811","F601"]

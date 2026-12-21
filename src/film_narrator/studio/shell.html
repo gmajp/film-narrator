@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0a0c0f"><link rel="icon" href="data:,"><title>工作台 · 电影解说</title><style>
+/* ── 工作台外壳（261214）────────────────────────────────────────────────────
+   业内主流的「切页不重载」：单文档 + 客户端路由 + 页面实例常驻（keep-alive）。
+   四个工序页各占一个 iframe，切页只改可见性，文档不销毁 —— ① 那 3.8 万个节点、
+   筛选、滚动、正在播的视频，切走再回来一个都不动，也一次请求都不发。
+
+   为什么用 iframe 而不是把四页合成一个 SPA：四页各自有 1.8MB 内联脚本和大量同名全局
+   （$ / load / render / draw / fmt / esc / V / MODE …），内联 onclick 又直接引用全局函数，
+   合到一个作用域必然撞名；iframe 让每页保持原样，改动面最小、可逐页回退。
+   （③ 视频合成本来就是 iframe 嵌 视频编辑器，这个模式仓库里已经在用了。）
+
+   隐藏用 visibility 而不是 display：display:none 会让帧内布局塌陷、scrollTop 归零，
+   回来就变成"位置没了"；visibility 保留布局，位置原封不动，也不参与命中测试。 */
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;background:#0a0c0f;overflow:hidden}
+.f{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0a0c0f;visibility:hidden}
+.f.on{visibility:visible}
+</style></head><body>
+<!--CFG-->
+<script>
+(function(){
+var C=window.__SHELL||{},views=C.views||[],map=C.map||{},host={},order=[],cur="";
+function url(r){return r+(r.indexOf('?')<0?'?':'&')+'project='+encodeURIComponent(C.pid||'')+'&embed=1'}
+function ensure(r){ var f=host[r]; if(f) return f;
+  f=document.createElement('iframe'); f.className='f';
+  f.setAttribute('allow','fullscreen; autoplay; clipboard-read; clipboard-write; picture-in-picture');   // 全屏/复制必须放行给帧内
+  f.title=map[r]||r;                       // 无障碍：每个帧有可读名字
+  f.src=url(r); host[r]=f; order.push(r); document.body.appendChild(f); return f; }
+function mute(f){ try{ var d=f.contentDocument; if(!d)return; var vs=d.querySelectorAll('video');
+  for(var i=0;i<vs.length;i++){ if(!vs[i].paused) vs[i].pause(); } }catch(e){} }   // 看不见的页面不该出声
+function show(r,push){
+  if(!map[r]) r = views.length?views[0].path:'/';
+  var f=ensure(r); cur=r;
+  for(var i=0;i<order.length;i++){ var g=host[order[i]], on=(order[i]===r);
+    if(g.classList.contains('on')!==on){ g.classList.toggle('on',on); if(!on) mute(g); } }
+  document.title=map[r]+(C.film?(' · '+C.film):'');
+  if(push){ try{ history.pushState({r:r},'',r+(C.pid?('?project='+encodeURIComponent(C.pid)):'')) }catch(e){} }
+  try{ f.contentWindow.focus() }catch(e){}   // 焦点跟着进新帧，页内快捷键（F／⌘S／Esc）才继续有效
+}
+window.__go=function(u){ var p=String(u||'').split('?')[0]; if(map[p]) show(p,true); else location.href=u; };
+window.addEventListener('popstate',function(){ show(map[location.pathname]?location.pathname:'/',false) });
+show(map[location.pathname]?location.pathname:'/',false);
+/* 首屏画完再空闲预热其余工序页：第一次点顶栏也不用等加载 */
+function warm(){ for(var i=0;i<views.length;i++) if(views[i].path!==cur) ensure(views[i].path) }
+if(window.requestIdleCallback) requestIdleCallback(warm,{timeout:5000}); else setTimeout(warm,3000);
+})();
+</script>
+</body></html>

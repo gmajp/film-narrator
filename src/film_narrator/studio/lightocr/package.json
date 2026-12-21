@@ -1,0 +1,8 @@
+{
+  "name": "film-narrator-ocr",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@arcships/light-ocr": "0.5.9"
+  }
+}

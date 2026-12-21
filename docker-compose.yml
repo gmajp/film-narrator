@@ -1,0 +1,8 @@
+services:
+  studio:
+    build: .
+    ports:
+      - "127.0.0.1:8800:8800"
+    volumes:
+      - ./projects:/app/projects
+      - ~/.film-narrator:/root/.film-narrator

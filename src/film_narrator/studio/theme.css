@@ -1,0 +1,112 @@
+/* ════════════════════════════════════════════════════════════════════════
+   创作台主题层（261209）——单点维护，由 studio_server._page() 注入位置：每个页面 head 结束前。
+   取向参考：radix-ui/colors 的可达色阶、open-props 的令牌分层、gui-challenges 的交互细节、
+   web-interface-guidelines 的「分层阴影 / 半透明描边 / 嵌套圆角 / 交互态对比递增 / 数字等宽」。
+   原则：只改视觉，不碰任何选择器的语义与结构；所有文字色在实色底上 ≥ AA(4.5:1)。
+   ════════════════════════════════════════════════════════════════════════ */
+:root{
+  /* 色板已上提到 控件.css K 组（① 不套主题层，色板留这里就会两页不一致）；
+     主题层只负责"层次与动效"：阴影分层、圆角、过渡、排版细节。 */
+  /* 层次与形状 */
+  --r-sm:6px; --r-md:9px; --r-lg:13px;
+  --sh-1:0 1px 1px rgba(0,0,0,.4);
+  --sh-2:0 1px 2px rgba(0,0,0,.45), 0 6px 18px -6px rgba(0,0,0,.55);
+  --sh-3:0 2px 6px rgba(0,0,0,.5), 0 18px 44px -12px rgba(0,0,0,.7);
+  --ring:0 0 0 1px rgba(122,165,255,.42);
+  --ease:cubic-bezier(.2,.7,.3,1); --dur:.16s;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+html{color-scheme:dark}
+body{background:
+  radial-gradient(1200px 620px at 78% -8%, rgba(122,165,255,.07), transparent 100%),
+  radial-gradient(900px 520px at 8% 108%, rgba(95,207,138,.045), transparent 100%),
+  var(--bg);
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility}
+/* 滚动条：只留必要视觉信息 */
+*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border:3px solid transparent;background-clip:content-box;border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.26);background-clip:content-box}
+::selection{background:rgba(122,165,255,.32);color:#fff}
+
+/* ── 顶栏与步骤条：活动项做成"胶囊＋内发光"，非活动项靠颜色而非透明度表达层级 ── */
+.top{background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0)) ,var(--panel);
+     border-bottom:1px solid var(--line);box-shadow:var(--sh-1)}
+.step .on,.step a:hover,.step .lk2:hover{background:linear-gradient(180deg,rgba(122,165,255,.22),rgba(122,165,255,.10));
+     color:#eaf1ff;box-shadow:inset 0 0 0 1px rgba(122,165,255,.34),0 1px 2px rgba(0,0,0,.4)}
+.count,.curbadge,.badge{font-family:var(--mono);letter-spacing:.02em;border-color:var(--line2)}
+.badge{background:linear-gradient(180deg,rgba(122,165,255,.30),rgba(122,165,255,.14));color:#eaf1ff}
+
+/* ── 卡片／面板：分层阴影 + 半透明描边 + 统一圆角 ── */
+.card,.panel,.L1 .bd,.R1 .bd,.Lctrl .bd,.logbox,.vwrap,#edwrap,.ddmenu,.fitem{
+  background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,0)),var(--panel);
+  border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-2)}
+.card h4,.loghd,.hd{letter-spacing:.02em}
+/* 嵌套圆角：子元素半径 ≤ 父元素且同心 */
+.vwrap video{border-radius:calc(var(--r-lg) - 1px)}
+.pvbar .btn,.bar input,#q{border-radius:var(--r-md)}
+
+/* ── 按钮：高度统一、主按钮渐变、交互态对比递增、按下有反馈 ── */
+.btn,.undobtn,.ebtn,.gbtn,.genbtn,.pri,.warnbtn,.danger{border-radius:var(--r-md);
+  transition:background-color var(--dur) var(--ease),border-color var(--dur) var(--ease),
+             box-shadow var(--dur) var(--ease),transform .1s var(--ease),color var(--dur) var(--ease)}
+.btn:hover,.undobtn:hover,.ebtn:hover{background:var(--elev);border-color:var(--line2);
+  box-shadow:var(--sh-1);transform:translateY(-.5px)}
+.btn:active,.undobtn:active,.ebtn:active,.genbtn:active{transform:translateY(0) scale(.985)}
+.btn:disabled{opacity:.42;box-shadow:none;transform:none}
+.btn.gen,.btn.pri,.gbtn{background:linear-gradient(180deg,#2b6bff,#1f52d6);border-color:#3f7bff;color:#fff;
+  box-shadow:0 1px 0 rgba(255,255,255,.14) inset,var(--sh-2)}
+.btn.gen:hover,.gbtn:hover{background:linear-gradient(180deg,#3b78ff,#2a5ce0);box-shadow:0 1px 0 rgba(255,255,255,.18) inset,var(--sh-3)}
+.btn.warn{background:linear-gradient(180deg,rgba(232,187,106,.24),rgba(232,187,106,.10));border-color:rgba(232,187,106,.42);color:#f3d9a4}
+.btn.danger{background:linear-gradient(180deg,rgba(240,147,143,.20),rgba(240,147,143,.08));border-color:rgba(240,147,143,.40);color:#f6c1be}
+
+/* ── 输入与下拉：聚焦时加一圈主色光晕，替代生硬边框 ── */
+input,select,textarea,[contenteditable]{transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease),background-color var(--dur) var(--ease)}
+input:focus,select:focus,textarea:focus,[contenteditable]:focus{border-color:rgba(122,165,255,.55);box-shadow:var(--ring)}
+select{background-color:var(--elev)}
+::placeholder{color:var(--faint);opacity:1}
+
+/* ── ① 内容理解：场块与台词行的层次感（原来是一马平川的灰字） ── */
+.sc{border-radius:var(--r-lg);transition:background-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
+.sch{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
+  border:1px solid var(--line);border-radius:var(--r-lg);padding:8px 12px;
+  box-shadow:var(--sh-1);transition:background-color var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+.sch:hover{background:linear-gradient(180deg,rgba(122,165,255,.14),rgba(255,255,255,.02));border-color:rgba(122,165,255,.34)}
+.sno{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.sc .nm{font-weight:700;letter-spacing:.01em}
+.sc .mt{font-family:var(--mono);color:var(--dim)}
+.it{transition:background-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease);border-radius:var(--r-sm)}
+.it:hover{background:rgba(255,255,255,.045);box-shadow:inset 2px 0 0 rgba(122,165,255,.55)}
+.it.cur{background:rgba(122,165,255,.12);box-shadow:inset 2px 0 0 var(--acc)}
+.it .tm,.it .t{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.it .body{line-height:1.62;letter-spacing:.01em}
+.it .en,.en{font-family:var(--mono);letter-spacing:.01em}
+
+/* ── ② 解说稿正文：稿子本身要"像印出来的"，行距与字号阶梯拉开 ── */
+#content{font-size:14.5px;line-height:1.9;letter-spacing:.02em}
+#content .sc{color:var(--acc);letter-spacing:.06em}
+#content .org{color:var(--dim)}
+#edit{line-height:1.9;letter-spacing:.02em}
+.pvbar .p{font-family:var(--mono);font-size:11.5px}
+
+/* ── toast / 弹层：最高层阴影 + 半透明描边 ── */
+#toast,.ddmenu,.menu{box-shadow:var(--sh-3);border:1px solid var(--line2)}
+#toast{background:linear-gradient(180deg,#1d2c46,#16233a);color:#eaf1ff;border-radius:var(--r-md)}
+
+/* ── 进度条：轨道更细，缓冲可见，指针有光晕 ── */
+.vtrack{background:rgba(255,255,255,.10)}
+.vbuf{background:rgba(255,255,255,.16)}
+.vfill{background:linear-gradient(90deg,#5f8dff,#7aa5ff)}
+.vknob{box-shadow:0 0 0 3px rgba(122,165,255,.22),var(--sh-1)}
+/* 播放器读数/控制条样式已上提到 控件.css J 组（① 不套主题层，放这里会导致两页不一致） */
+.vpp,.vfs{border-radius:var(--r-md);background:rgba(255,255,255,.06);border-color:var(--line2);
+  transition:background-color var(--dur) var(--ease),transform .1s var(--ease),box-shadow var(--dur) var(--ease)}
+.vpp:hover,.vfs:hover{background:rgba(122,165,255,.22);box-shadow:var(--sh-1);transform:translateY(-.5px)}
+.vplay{backdrop-filter:blur(3px);box-shadow:var(--sh-2)}
+
+/* ── 状态色统一（成功/警告/说话人）都保证 AA ── */
+.ok,.g{color:var(--ok)} .warn{color:var(--warn)} .who{color:var(--who)}
+.dot{background:var(--acc);box-shadow:0 0 0 3px rgba(122,165,255,.25)}
+
+/* ── 无障碍：焦点环统一，动效可关（尊重 prefers-reduced-motion 已在页面里全局处理） ── */
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:var(--r-sm)}

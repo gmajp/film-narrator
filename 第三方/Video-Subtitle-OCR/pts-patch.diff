@@ -1,0 +1,1401 @@
+diff -ruN --exclude=__pycache__ --exclude=.venv --exclude=data --exclude=*.bak_* _上游原始快照/app/main.py Video-Subtitle-OCR/app/main.py
+--- _上游原始快照/app/main.py	2026-11-27 22:27:47
++++ Video-Subtitle-OCR/app/main.py	2026-11-28 19:07:45
+@@ -170,11 +170,14 @@
+     language: str = Form("ch"),
+     skip_unchanged_frames: bool = Form(True),
+     frame_diff_threshold: float = Form(0.2),
++    conf_threshold: float = Form(0.75),
+     lock_subtitle_region: bool = Form(True),
+     crop_x: float | None = Form(None),
+     crop_y: float | None = Form(None),
+     crop_w: float | None = Form(None),
+     crop_h: float | None = Form(None),
++    time_start: float = Form(0.0),
++    time_end: float = Form(0.0),
+     llm_correction: bool = Form(False),
+     llm_provider: str = Form("openai"),
+     llm_model: str = Form(""),
+@@ -230,7 +233,10 @@
+                 language=language,
+                 skip_unchanged_frames=skip_unchanged_frames,
+                 frame_diff_threshold=frame_diff_threshold,
++                conf_threshold=conf_threshold,
+                 lock_subtitle_region=lock_subtitle_region,
++                time_start=time_start,
++                time_end=time_end,
+                 crop_x=crop_x,
+                 crop_y=crop_y,
+                 crop_w=crop_w,
+@@ -242,16 +248,20 @@
+             )
+         else:
+             options = build_auto_options(input_path, mode, engine, language)
++            options.fps = fps                       # 尊重用户设定的采样(=1/fps)，不被 autotune 覆盖
+             options.review_engine = review_engine
+             options.crop_x = crop_x
+             options.crop_y = crop_y
+             options.crop_w = crop_w
+             options.crop_h = crop_h
+             options.lock_subtitle_region = lock_subtitle_region
++            options.time_start = time_start
++            options.time_end = time_end
+             options.llm_correction = llm_correction
+             options.llm_provider = effective_llm_provider
+             options.llm_model = effective_llm_model
+             options.llm_base_url = effective_llm_base_url
++        options.conf_threshold = conf_threshold
+     except Exception as exc:
+         raise HTTPException(status_code=400, detail=str(exc)) from exc
+ 
+diff -ruN --exclude=__pycache__ --exclude=.venv --exclude=data --exclude=*.bak_* _上游原始快照/app/models.py Video-Subtitle-OCR/app/models.py
+--- _上游原始快照/app/models.py	2026-11-27 22:27:47
++++ Video-Subtitle-OCR/app/models.py	2026-11-28 14:06:53
+@@ -27,8 +27,16 @@
+     language: str = "ch"
+     skip_unchanged_frames: bool = True
+     frame_diff_threshold: float = Field(default=0.2, ge=0.0, le=1.0)
++    # ── 本项目新增：逐词置信阈值（对齐 timminator/VideOCR conf_threshold=75）──
++    # videocr models.py:45 在拼行前丢弃 conf < 该值的词；此前移植只抄了均值置信(74)漏了丢弃(45)。
++    conf_threshold: float = Field(default=0.75, ge=0.0, le=1.0)
+     auto_subtitle_strip: bool = True
+     lock_subtitle_region: bool = True
++    # ── 本项目新增：时间范围（秒），0 = 不限 ──
++    # 上游原本只能整片跑；片尾名单 OCR 只需要尾部几百秒，
++    # 有了它就不必在外面用 ffmpeg 预切片（预切会会改写时间线，破坏 PTS 精确性）。
++    time_start: float = Field(default=0.0, ge=0.0)
++    time_end: float = Field(default=0.0, ge=0.0)
+     crop_x: float | None = Field(default=None, ge=0.0, le=1.0)
+     crop_y: float | None = Field(default=None, ge=0.0, le=1.0)
+     crop_w: float | None = Field(default=None, ge=0.01, le=1.0)
+diff -ruN --exclude=__pycache__ --exclude=.venv --exclude=data --exclude=*.bak_* _上游原始快照/app/ocr_engines.py Video-Subtitle-OCR/app/ocr_engines.py
+--- _上游原始快照/app/ocr_engines.py	2026-11-27 22:27:47
++++ Video-Subtitle-OCR/app/ocr_engines.py	2026-11-28 14:55:13
+@@ -15,6 +15,10 @@
+ 
+ 
+ RAPIDOCR_MIN_SCORE = float(os.getenv("VSO_RAPIDOCR_MIN_SCORE", "0.82"))
++
++# 本项目决定：不做"这一行是不是噪声"的判断。框选区域本身就是唯一的过滤条件——
++# 用户框到哪就识别哪。置 VSO_ACCEPT_FILTER=1 可恢复上游原有的逐行噪声规则。
++ACCEPT_FILTER = os.getenv("VSO_ACCEPT_FILTER", "0").lower() in {"1", "true", "yes"}
+ _ENGINE_LOCAL = threading.local()
+ 
+ 
+@@ -100,6 +104,24 @@
+         return texts[: len(images)]
+ 
+ 
++    def line_rows(self, image: np.ndarray) -> list[tuple[Any, str, float | None]]:
++        """two-pass 识别用：返回 [(四点框, 文本, 置信)]。PaddleOCR 的每个 rec_text 已是一整行，
++        检测不会像 RapidOCR-onnx 那样把词切成重叠小框——这正是 videocr 干净的根因。"""
++        r = self.ocr.predict(image)
++        page = r[0] if isinstance(r, (list, tuple)) and r else r
++        if not hasattr(page, "get"):
++            return []
++        polys = page.get("rec_polys") or page.get("dt_polys") or []
++        texts = page.get("rec_texts") or []
++        scores = page.get("rec_scores") or []
++        rows: list[tuple[Any, str, float | None]] = []
++        for i, t in enumerate(texts):
++            if i >= len(polys):
++                continue
++            sc = float(scores[i]) if i < len(scores) else None
++            rows.append((polys[i], str(t), sc))
++        return rows
++
+ class EasyOcrEngine(BaseOcrEngine):
+     def __init__(self, language: str) -> None:
+         try:
+@@ -150,15 +172,30 @@
+ 
+     def read_text(self, image: np.ndarray) -> str:
+         result = self.ocr(image)
+-        rows = _extract_rapidocr_rows(result)
+-        texts = [
++        boxes = _extract_rapidocr_boxes(result)
++        if not boxes:                                 # 结果里没有坐标 → 退回原逐框过滤
++            rows = _extract_rapidocr_rows(result)
++            return " ".join([
++                text
++                for text, score in rows
++                if _accept_rapidocr_text(text, score, RAPIDOCR_MIN_SCORE)
++            ])
++        # 判断单位 = 视觉行（即便开启过滤也不再按单块判长度，避免丢 They/their 这种短词）
++        lines = _group_boxes_into_lines(boxes)
++        if not ACCEPT_FILTER:
++            # 默认走这里：不做噪声判断，框内识别到什么就留什么
++            return " ".join([text for text, _ in lines if text.strip()])
++        return " ".join([
+             text
+-            for text, score in rows
++            for text, score in lines
+             if _accept_rapidocr_text(text, score, RAPIDOCR_MIN_SCORE)
+-        ]
+-        return " ".join(texts)
++        ])
+ 
+ 
++    def line_rows(self, image: np.ndarray) -> list[tuple[Any, str, float | None]]:
++        """two-pass 识别用：RapidOCR-onnx 的逐框结果（含坐标与置信）。"""
++        return _extract_rapidocr_boxes(self.ocr(image))
++
+ class TesseractEngine(BaseOcrEngine):
+     def __init__(self, language: str) -> None:
+         try:
+@@ -371,6 +408,102 @@
+     return [text for text, _ in _extract_rapidocr_rows(result)]
+ 
+ 
++def _extract_rapidocr_boxes(result: Any) -> list[tuple[Any, str, float | None]]:
++    """同 _extract_rapidocr_rows，但【保留检测框坐标】。
++
++    为什么需要：上游原本把每个检测框单独丢给 _accept_rapidocr_text 判"是不是噪声"，
++    而检测模型经常把一行英文按词切成好几个框（实测同一帧：字幕带高度 182px 时切 2 框、
++    296px 时切 5 框）。于是 'They'、'their' 这种 4~5 字母的短词框会各自撞上
++    "单个<=6字母词且无标点"规则被丢掉，产出 '... called you son.' 这种缺词结果。
++    正确判断单位是【视觉行】而不是【框】，所以这里要把坐标带出来。"""
++    if result is None:
++        return []
++    payload = result[0] if isinstance(result, tuple) and result else result
++    if payload is None or isinstance(payload, dict):
++        return []                                    # dict 形式没有坐标，交给回退路径
++    if isinstance(payload, (list, tuple)) and any(isinstance(v, str) for v in payload):
++        payload = [payload]
++
++    out: list[tuple[Any, str, float | None]] = []
++    for row in payload:
++        if not isinstance(row, (list, tuple)) or len(row) < 2:
++            continue
++        box = row[0]
++        text = next((str(v) for v in row[1:] if isinstance(v, str) and v.strip()), None)
++        if not text:
++            continue
++        try:
++            arr = np.asarray(box, dtype=float)
++        except Exception:
++            continue
++        if arr.size < 6:                             # 至少要能构成多边形
++            continue
++        try:
++            score = float(row[-1])
++        except (TypeError, ValueError):
++            score = None
++        out.append((box, text, score))
++    return out
++
++
++def _is_on_same_line(y0a: float, y1a: float, y0b: float, y1b: float) -> bool:
++    """逐字对应 timminator/VideOCR 的 utils.is_on_same_line（CLI/videocr/utils.py:154）：
++        return (y_min1 < midpoint2 < y_max1) or (y_min2 < midpoint1 < y_max2)
++    纯几何重叠判定，没有『框高』『容差』这类需要调参的量——
++    这正是我原先『中心距离 vs 0.6×最大框高』判据会差 0.5px 判错的原因
++    （实测 '班·费肯?' 与 'Ben Friedkin?' 行距 31.3px，旧容差被 52.9px 的框撑到 31.8）。"""
++    m1 = (y0a + y1a) / 2.0
++    m2 = (y0b + y1b) / 2.0
++    return (y0a < m2 < y1a) or (y0b < m1 < y1b)
++
++
++def _group_boxes_into_lines(items: list[tuple[Any, str, float | None]], min_conf: float | None = None) -> list[tuple[str, float | None]]:
++    """把检测框归并成【视觉行】。三条规则全部照抄 timminator/VideOCR models.py：
++
++      · 归行：utils.is_on_same_line —— 垂直重叠（models.py:53）
++      · 行之间排序：min(p[1] for p in box) —— 【顶边 y】，不是中心 y（models.py:60）
++      · 行内排序：bounding_box[0][0] —— 【左边 x】，不是中心 x（models.py:63）
++        （本例 '班 · Ben Friedkin? 费肯?' 的交错，正是因为按中心 x 排序）
++      · 置信度：total_conf / word_count —— 逐词【均值】（models.py:74）
++        （不是 sum；sum 无判别力已实测：两条不同字幕的 sum 只差 0.0061）
++    """
++    words = []
++    for box, text, score in items:
++        t = str(text).strip()
++        if not t:
++            continue
++        # 对齐 timminator/VideOCR models.py:45：拼行前丢弃低置信词（score<阈值）。score 缺失(None)时保守保留。
++        if min_conf is not None and score is not None and float(score) < min_conf:
++            continue
++        try:
++            a = np.asarray(box, dtype=float).reshape(-1, 2)
++        except Exception:
++            continue
++        words.append((float(a[:, 1].min()), float(a[:, 1].max()), float(a[:, 0].min()), t, score))
++    if not words:
++        return []
++
++    lines: list[list[tuple[float, float, float, str, float | None]]] = []
++    for w in sorted(words, key=lambda z: z[0]):                 # 顶边 y 升序，保证确定性
++        placed = False
++        for ln in lines:
++            # timminator 是拿新框和该行的【第一个框】比（固定锚点），不是和均值比——均值会随簇漂移
++            if _is_on_same_line(ln[0][0], ln[0][1], w[0], w[1]):
++                ln.append(w)
++                placed = True
++                break
++        if not placed:
++            lines.append([w])
++
++    lines.sort(key=lambda ln: ln[0][0])                          # 行之间：顶边 y
++    out: list[tuple[str, float | None]] = []
++    for ln in lines:
++        ln.sort(key=lambda z: z[2])                              # 行内：左边 x
++        sc = [z[4] for z in ln if z[4] is not None]
++        out.append((" ".join(z[3] for z in ln), (sum(sc) / len(sc)) if sc else None))
++    return out
++
++
+ def _extract_rapidocr_rows(result: Any) -> list[tuple[str, float | None]]:
+     if result is None:
+         return []
+@@ -429,7 +562,18 @@
+     if len(value) <= 1:
+         return False
+     if len(value) <= 3 and not any(char in value for char in ".?!,:;"):
+-        return False
++        # 例外：纯中日韩文本且置信度够高。中文短句本来就是合法字幕
++        #   实测 200~400s 被这条规则误杀的真实字幕：
++        #     '你觉得'(1.00) '天呐'(1.00) '谢谢你'(0.92~0.94)
++        #   同规则正确拦掉的噪声：
++        #     '三'(0.59) '口'(0.57) '71' 'D' 'M'
++        #   0.90 这条线能干净分开两者（0.92 vs 0.86/0.59/0.57）。
++        #   拉丁字母短词不享受此例外——'71'/'D'/'M' 这类噪声恰恰是短拉丁/数字。
++        cjk = sum("\u4e00" <= char <= "\u9fff" for char in value)
++        latin = sum("a" <= char.lower() <= "z" for char in value)
++        digits = sum(char.isdigit() for char in value)
++        if not (cjk and not latin and not digits and score is not None and score >= 0.90):
++            return False
+ 
+     compact = re.sub(r"[^A-Za-z0-9]", "", value)
+     if 2 <= len(compact) <= 10 and compact.upper() == compact and any(char.isdigit() for char in compact):
+diff -ruN --exclude=__pycache__ --exclude=.venv --exclude=data --exclude=*.bak_* _上游原始快照/app/processing.py Video-Subtitle-OCR/app/processing.py
+--- _上游原始快照/app/processing.py	2026-11-27 22:27:47
++++ Video-Subtitle-OCR/app/processing.py	2026-11-28 19:00:51
+@@ -1,5 +1,6 @@
+ from __future__ import annotations
+ 
++import json
+ import shutil
+ import subprocess
+ import time
+@@ -76,25 +77,40 @@
+             progress=0.05,
+             message="Extracting video frames",
+         )
+-        _extract_frames(Path(job.input_path), frames_dir, options.fps)
++        import os as _os0
++        _two_pass = _os0.getenv("VSO_TWO_PASS", "1").lower() not in {"0", "false", "no"}
++        if not _two_pass:
++            # 两遍式自己按 PTS 解码，不需要预先落盘的 JPEG（原来会白存一整批帧）
++            _extract_frames(
++                Path(job.input_path),
++                frames_dir,
++                options.fps,
++                float(getattr(options, "time_start", 0.0) or 0.0),
++                float(getattr(options, "time_end", 0.0) or 0.0),
++            )
+         _raise_if_canceled(job)
+ 
+         frame_paths = sorted(frames_dir.glob("frame_*.jpg"))
+-        if not frame_paths:
+-            raise RuntimeError("No frames were extracted from the video")
+-        options = _lock_auto_subtitle_region(frame_paths, options, job.id)
+-        write_debug_preview(
+-            frame_paths,
+-            options.crop_bottom,
+-            output_dir / "debug_preview.jpg",
+-            crop_region=_active_crop_region_dict(options),
+-        )
++        # 两遍式自己按 PTS 解码，既没有也不需要一个预存的 JPEG 列表：
++        # 下面这些依赖 frame_paths 的步骤（空列表报错、自动锁定区域、调试图）只在旧路径执行。
++        if not _two_pass:
++            if not frame_paths:
++                raise RuntimeError("No frames were extracted from the video")
++            options = _lock_auto_subtitle_region(frame_paths, options, job.id)
++            write_debug_preview(
++                frame_paths,
++                options.crop_bottom,
++                output_dir / "debug_preview.jpg",
++                crop_region=_active_crop_region_dict(options),
++            )
+ 
+         store.update(
+             job.id,
+             phase="loading-ocr",
+             progress=0.12,
+-            message=f"Loading OCR model, {len(frame_paths)} frames queued",
++            message="Loading OCR model (two-pass detect+group)"
++            if _two_pass
++            else f"Loading OCR model, {len(frame_paths)} frames queued",
+         )
+         engine = get_engine(options.engine, options.language, options.ocr_batch_size)
+         review_engine = (
+@@ -103,73 +119,150 @@
+             else None
+         )
+ 
++        # 真实 PTS 表（由 _extract_frames 落盘）。拿不到时退回旧的网格算法并如实记录。
++        frame_pts: list[float] = []
++        pts_source = "grid(fallback)"
++        _pj = frames_dir / "pts.json"
++        if _pj.exists():
++            try:
++                _pd = json.loads(_pj.read_text(encoding="utf-8"))
++                frame_pts = [float(x) for x in _pd.get("pts") or []]
++                if len(frame_pts) == len(frame_paths):
++                    pts_source = "packet-pts" if _pd.get("src") != "frame" else "decoded-pts"
++                else:
++                    frame_pts = []
++            except Exception:
++                frame_pts = []
++
+         samples: list[tuple[float, str | None]] = []
+         total = len(frame_paths)
+-        batch_size = options.ocr_batch_size if options.engine == "paddle" else 1
+-        ocr_started_at = time.perf_counter()
+-        pending_frames: list[PendingOcrFrame] = []
++        # ── 完整照搬 timminator/VideOCR 的两遍式链路：
++        #    密集抽帧 → 只做检测 → 跨帧紧致框 SSIM 分组 → 组内选最优帧(pick_best) → 每组识别一次
++        # 默认开启，VSO_TWO_PASS=0 退回上游原有的"逐帧识别 + 复用上一次文本"路径。
++        # 收益（实测）：淡入帧导致的 'PIO' 类乱码消失——因为识别用的是组内
++        # 对比度/清晰度最高的那一帧，而不是恰好最先采到的那一帧。
++        if _two_pass:
++            from app import twopass
++            store.update(job.id, phase="ocr", progress=0.12, message="Starting PaddleOCR...")
++            def _tp_emit(message, frac):
++                _raise_if_canceled(job)              # 每次回调都检查取消，"停止"即时生效
++                store.update(job.id, phase="ocr",
++                             progress=round(0.12 + 0.78 * max(0.0, min(1.0, frac)), 4),
++                             message=message)
++            samples = twopass.run(
++                Path(job.input_path), options, engine, _make_det_engine(),
++                _tp_emit,
++            )
++            _raise_if_canceled(job)
++            frame_pts = [p for p, _ in samples if p is not None]
++
+         previous_signature: np.ndarray | None = None
+         last_reusable_text: str | None = None
+         ocr_count = 0
+         reused_count = 0
+         reviewed_count = 0
+ 
+-        for frame_index, frame_path in enumerate(frame_paths, start=1):
+-            _raise_if_canceled(job)
+-            timestamp = (frame_index - 1) / options.fps
+-            image = cv2.imread(str(frame_path))
+-            if image is None:
+-                samples.append((timestamp, None))
+-                continue
++        if not _two_pass:
++            for frame_index, frame_path in enumerate(frame_paths, start=1):
++                _raise_if_canceled(job)
++                # 时间戳 = 这一帧的真实解码 PTS（旧实现是 (frame_index-1)/fps 的均匀网格）
++                if frame_pts:
++                    timestamp = float(frame_pts[frame_index - 1])
++                else:
++                    timestamp = (frame_index - 1) / options.fps
++                image = cv2.imread(str(frame_path))
++                if image is None:
++                    samples.append((timestamp, None))
++                    continue
+ 
+-            signature = _subtitle_signature(image, options)
+-            diff = _signature_diff(previous_signature, signature)
+-            is_repeated = (
+-                options.skip_unchanged_frames
+-                and previous_signature is not None
+-                and signature is not None
+-                and diff is not None
+-                and diff <= options.frame_diff_threshold
+-            )
++                signature = _subtitle_signature(image, options)
++                diff = _signature_diff(previous_signature, signature)
++                is_repeated = (
++                    options.skip_unchanged_frames
++                    and previous_signature is not None
++                    and signature is not None
++                    and diff is not None
++                    and diff <= options.frame_diff_threshold
++                )
+ 
+-            if is_repeated and pending_frames:
+-                pending_frames[-1].reuse_timestamps.append((timestamp, diff))
+-            elif is_repeated and last_reusable_text is not None:
+-                samples.append((timestamp, last_reusable_text))
+-                reused_count += 1
+-                append_ocr_log(
+-                    output_dir / "ocr_samples.jsonl",
+-                    [
+-                        _ocr_log_row(
+-                            timestamp,
+-                            last_reusable_text,
+-                            options,
+-                            reused=True,
++                if is_repeated and pending_frames:
++                    pending_frames[-1].reuse_timestamps.append((timestamp, diff))
++                elif is_repeated and last_reusable_text is not None:
++                    samples.append((timestamp, last_reusable_text))
++                    reused_count += 1
++                    append_ocr_log(
++                        output_dir / "ocr_samples.jsonl",
++                        [
++                            _ocr_log_row(
++                                timestamp,
++                                last_reusable_text,
++                                options,
++                                reused=True,
++                                diff=diff,
++                            )
++                        ],
++                    )
++                else:
++                    pending_frames.append(
++                        PendingOcrFrame(
++                            timestamp=timestamp,
++                            image=_prepare_image(image, options),
++                            original=image,
+                             diff=diff,
+                         )
+-                    ],
+-                )
+-            else:
+-                pending_frames.append(
+-                    PendingOcrFrame(
+-                        timestamp=timestamp,
+-                        image=_prepare_image(image, options),
+-                        original=image,
+-                        diff=diff,
+                     )
+-                )
+ 
+-            previous_signature = signature
++                previous_signature = signature
+ 
+-            if pending_frames and _pending_sample_count(pending_frames) >= batch_size:
++                if pending_frames and _pending_sample_count(pending_frames) >= batch_size:
++                    store.update(
++                        job.id,
++                        phase="ocr",
++                        progress=round(0.12 + 0.78 * (frame_index / total), 4),
++                        message=(
++                            f"OCR recognizing {len(pending_frames)} changed frame(s), "
++                            f"reused {reused_count} · {frame_index}/{total}"
++                        ),
++                    )
++                    batch_ocr, batch_reused, batch_reviewed, last_reusable_text = _flush_ocr_batch(
++                        engine,
++                        review_engine,
++                        pending_frames,
++                        options,
++                        output_dir / "ocr_samples.jsonl",
++                        samples,
++                    )
++                    ocr_count += batch_ocr
++                    reused_count += batch_reused
++                    reviewed_count += batch_reviewed
++                    pending_frames.clear()
++                    engine, review_engine, options = _maybe_switch_to_english_engine(
++                        engine, review_engine, options, samples, job.id
++                    )
++
++                processed = frame_index
++                progress = 0.12 + 0.78 * (processed / total)
++                elapsed = max(time.perf_counter() - ocr_started_at, 0.001)
++                rate = processed / elapsed
++                remaining = (total - processed) / rate if rate > 0 else 0
++                if processed == total or processed % max(batch_size, 1) == 0:
++                    store.update(
++                        job.id,
++                        phase="ocr",
++                        progress=round(progress, 4),
++                        message=(
++                            f"OCR scanned {processed}/{total} · {rate:.2f} frames/s · "
++                            f"OCR {ocr_count} · reused {reused_count} · ETA {_format_duration(remaining)}"
++                        ),
++                    )
++
++            if pending_frames:
++                _raise_if_canceled(job)
+                 store.update(
+                     job.id,
+                     phase="ocr",
+-                    progress=round(0.12 + 0.78 * (frame_index / total), 4),
+-                    message=(
+-                        f"OCR recognizing {len(pending_frames)} changed frame(s), "
+-                        f"reused {reused_count} · {frame_index}/{total}"
+-                    ),
++                    progress=0.9,
++                    message=f"OCR recognizing final {len(pending_frames)} changed frame(s)",
+                 )
+                 batch_ocr, batch_reused, batch_reviewed, last_reusable_text = _flush_ocr_batch(
+                     engine,
+@@ -187,50 +280,45 @@
+                     engine, review_engine, options, samples, job.id
+                 )
+ 
+-            processed = frame_index
+-            progress = 0.12 + 0.78 * (processed / total)
+-            elapsed = max(time.perf_counter() - ocr_started_at, 0.001)
+-            rate = processed / elapsed
+-            remaining = (total - processed) / rate if rate > 0 else 0
+-            if processed == total or processed % max(batch_size, 1) == 0:
+-                store.update(
+-                    job.id,
+-                    phase="ocr",
+-                    progress=round(progress, 4),
+-                    message=(
+-                        f"OCR scanned {processed}/{total} · {rate:.2f} frames/s · "
+-                        f"OCR {ocr_count} · reused {reused_count} · ETA {_format_duration(remaining)}"
+-                    ),
+-                )
+-
+-        if pending_frames:
+-            _raise_if_canceled(job)
+-            store.update(
+-                job.id,
+-                phase="ocr",
+-                progress=0.9,
+-                message=f"OCR recognizing final {len(pending_frames)} changed frame(s)",
+-            )
+-            batch_ocr, batch_reused, batch_reviewed, last_reusable_text = _flush_ocr_batch(
+-                engine,
+-                review_engine,
+-                pending_frames,
+-                options,
+-                output_dir / "ocr_samples.jsonl",
+-                samples,
+-            )
+-            ocr_count += batch_ocr
+-            reused_count += batch_reused
+-            reviewed_count += batch_reviewed
+-            pending_frames.clear()
+-            engine, review_engine, options = _maybe_switch_to_english_engine(
+-                engine, review_engine, options, samples, job.id
+-            )
+-
+         _raise_if_canceled(job)
+         samples.sort(key=lambda item: item[0])
+-        store.update(job.id, phase="merging", progress=0.93, message="Merging subtitle lines")
+-        entries = merge_ocr_results(samples, options.fps, options.min_length, options.similarity)
++        store.update(job.id, phase="merging", progress=0.93, message="Generating subtitles...")
++        # 帧跨度用真实 PTS 的中位间隔（VFR 上 1/fps 是错的）
++        if len(frame_pts) > 2:
++            _d = sorted(frame_pts[i + 1] - frame_pts[i] for i in range(len(frame_pts) - 1))
++            frame_span = _d[len(_d) // 2] or (1.0 / options.fps)
++        else:
++            frame_span = 1.0 / options.fps
++        entries = merge_ocr_results(
++            samples,
++            options.fps,
++            options.min_length,
++            options.similarity,
++            frame_span=frame_span,
++        )
++
++        # 吸附：merge 里 end = timestamp + frame_span 是算出来的，可能落在两帧之间。
++        # 本项目要求"每个时间戳都必须是一个真实解码帧"，所以统一吸附到最近的采样帧 PTS。
++        if frame_pts:
++            import bisect as _bs
++
++            def _snap(x):
++                if not frame_pts:
++                    return x
++                a = max(0, _bs.bisect_left(frame_pts, x) - 1)
++                b = min(len(frame_pts) - 1, a + 1)
++                return frame_pts[a] if abs(x - frame_pts[a]) <= abs(x - frame_pts[b]) else frame_pts[b]
++
++            for _e in entries:
++                _e.start = _snap(_e.start)
++                _e.end = _snap(_e.end)
++                if _e.end <= _e.start:                      # 保持单调，至少跨一帧
++                    _i = frame_pts.index(_e.start) if _e.start in frame_pts else 0
++                    _e.end = frame_pts[min(_i + 1, len(frame_pts) - 1)]
++            for _i in range(len(entries) - 1):              # 相邻条目不得重叠
++                if entries[_i].end > entries[_i + 1].start:
++                    entries[_i].end = entries[_i + 1].start
++
+         if options.llm_correction and entries:
+             _raise_if_canceled(job)
+             store.update(job.id, phase="llm-correction", progress=0.96, message="Correcting subtitle text with LLM")
+@@ -270,28 +358,92 @@
+         _cleanup_intermediate_files(job_dir)
+ 
+ 
+-def _extract_frames(input_path: Path, frames_dir: Path, fps: float) -> None:
+-    output_pattern = frames_dir / "frame_%06d.jpg"
+-    command = [
+-        ffmpeg_exe(),
+-        "-hide_banner",
+-        "-loglevel",
+-        "error",
+-        "-y",
+-        "-i",
+-        str(input_path),
+-        "-vf",
+-        f"fps={fps}",
+-        "-q:v",
+-        "2",
+-        str(output_pattern),
+-    ]
+-    result = subprocess.run(command, capture_output=True, text=True, check=False)
+-    if result.returncode != 0:
+-        message = result.stderr.strip() or result.stdout.strip() or "ffmpeg frame extraction failed"
+-        raise RuntimeError(message)
++def _make_det_engine():
++    """两遍式第一遍用的【只检测】引擎。
++    注意：实测 RapidOCR 的 use_rec=False 只返回框、不返回检测得分，
++    所以 timminator 的 pick_best(max by det_score) 在这里改用对比度×清晰度作代理。"""
++    from rapidocr_onnxruntime import RapidOCR
+ 
++    return RapidOCR(intra_op_num_threads=2, use_cls=False, use_rec=False)
+ 
++
++def _extract_frames(
++    input_path: Path,
++    frames_dir: Path,
++    fps: float,
++    time_start: float = 0.0,
++    time_end: float = 0.0,
++) -> None:
++    """按【真实解码 PTS】选帧并记录真实时间，替代原来的 `ffmpeg -vf fps=R` 网格抽帧。
++
++    为什么必须换掉 fps 滤镜（实测证据）：
++      · 上游原本把时间戳写成 (frame_index-1)/fps，是一条均匀网格；
++      · 本片是 VFR，帧间隔中位 0.0417s 但最大 0.1251s，网格与真实帧会错开；
++      · 用像素比对实测过 fps 滤镜"网格时刻→实际取到哪一帧"的映射，误差可达 0.02s，
++        而且这条映射规则本身依赖 ffmpeg 版本，不可靠；
++      · 更严重的是【漏识别】：一条只在两个网格点之间出现的短字幕永远不会被采样到，
++        事后怎么换算时间戳都救不回来。
++    所以这里直接：目标时刻 = start, start+1/fps, ... ；每个目标取【PTS >= 它的第一个真实帧】，
++    并把该帧的真实 PTS 写进 frames_dir/pts.json 供下游当时间戳用。
++
++    顺序 grab 而不是 seek：VFR 源上按帧号/毫秒 seek 会落偏（本项目原实现已踩过这个坑），
++    grab() 约 0.2ms/帧，整片 15.4 万帧约 30 秒，远小于 OCR 本身。
++    """
++    import bisect
++    import json as _json
++
++    from app.pts import build_pts_table
++
++    pts = build_pts_table(Path(input_path))
++    if len(pts) < 2:
++        raise RuntimeError("cannot build PTS table for %s" % input_path)
++
++    lo = max(0.0, float(time_start or 0.0))
++    hi = float(time_end or 0.0)
++    if hi <= lo:
++        hi = pts[-1]
++    step = 1.0 / max(0.01, float(fps))
++
++    targets: list[int] = []
++    t = lo
++    while t <= hi:
++        k = bisect.bisect_left(pts, t)
++        if k < len(pts) and (not targets or k > targets[-1]):
++            targets.append(k)
++        t += step
++    if not targets:
++        targets = [bisect.bisect_left(pts, lo)]
++
++    want = set(targets)
++    last = max(want)
++    cap = cv2.VideoCapture(str(input_path))
++    if not cap.isOpened():
++        raise RuntimeError("cannot open video %s" % input_path)
++
++    real_pts: list[float] = []
++    n = 0
++    j = 0
++    try:
++        while j <= last and j < len(pts):
++            if not cap.grab():
++                break
++            if j in want:
++                ok, frame = cap.retrieve()
++                if ok and frame is not None:
++                    n += 1
++                    out = frames_dir / ("frame_%06d.jpg" % n)
++                    cv2.imwrite(str(out), frame, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
++                    real_pts.append(float(pts[j]))
++            j += 1
++    finally:
++        cap.release()
++
++    (frames_dir / "pts.json").write_text(
++        _json.dumps({"pts": real_pts, "fps": float(fps), "start": lo, "end": hi}),
++        encoding="utf-8",
++    )
++
++
+ def _format_duration(seconds: float) -> str:
+     seconds = max(0, round(seconds))
+     if seconds < 60:
+@@ -891,6 +1043,11 @@
+         return None
+ 
+     gray = cv2.cvtColor(cropped, cv2.COLOR_BGR2GRAY)
++    # 试过照抄 timminator 的 subtitle_position="center"（只取中央 30% 宽度算相似度），
++    # 实测【已撤回】：复用数 48→76、耗时 72s→48s，但每条字幕的独立样本随之减少，
++    # 共识投票失去依据，'5'/'9'/')'/'1' 这类碎块重新存活。
++    # timminator 用得起这招是因为它有 frames_to_skip=1（≈12 采样/秒）的密度余量；
++    # 我们只有 1.5~2 采样/秒，去重一狠就把投票原料抽干了。
+     return _text_shape_mask(gray)
+ 
+ 
+diff -ruN --exclude=__pycache__ --exclude=.venv --exclude=data --exclude=*.bak_* _上游原始快照/app/pts.py Video-Subtitle-OCR/app/pts.py
+--- _上游原始快照/app/pts.py	1970-01-01 08:00:00
++++ Video-Subtitle-OCR/app/pts.py	2026-11-27 22:27:47
+@@ -0,0 +1,82 @@
++# -*- coding: utf-8 -*-
++"""真实解码 PTS 表。
++
++为什么需要它：上游原本用 `ffmpeg -vf fps=R` 抽帧，时间戳是
++`(frame_index-1)/fps` —— 一条均匀网格。对本项目这类 VFR / 被变速过的源，
++网格既会漂（实测与真实帧时间差最大 0.02s），也可能让一条只在两格之间出现的
++短字幕根本没被采样到。这里改成【按真实 PTS 选帧、按真实 PTS 记时间】。
++
++策略与本项目原实现一致：packet 级 PTS 优先（ffprobe，快），失败退回解码级；
++结果按 (路径, 大小, mtime) 指纹缓存到视频旁的 .pts_cache/。
++"""
++from __future__ import annotations
++
++import hashlib
++import json
++import subprocess
++from pathlib import Path
++
++
++def _cache_path(video: Path) -> Path:
++    st = video.stat()
++    key = hashlib.sha1(("%s|%d|%d" % (str(video.resolve()), st.st_size, int(st.st_mtime))).encode()).hexdigest()[:16]
++    return video.parent / ".pts_cache" / (key + ".json")
++
++
++def _ffprobe_pts(video: Path):
++    """packet 级 PTS：只读时间戳不解码，108 分钟约 5~8 秒。"""
++    out = subprocess.run(
++        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time",
++         "-of", "csv=p=0", str(video)],
++        capture_output=True, text=True).stdout
++    pts = []
++    for line in out.splitlines():
++        line = line.strip()
++        if not line:
++            continue
++        try:
++            pts.append(float(line))
++        except ValueError:
++            pass
++    return pts
++
++
++def _decoded_pts(video: Path):
++    import cv2
++    cap = cv2.VideoCapture(str(video))
++    if not cap.isOpened():
++        return []
++    pts = []
++    while True:
++        t = cap.get(cv2.CAP_PROP_POS_MSEC)
++        if not cap.grab():
++            break
++        pts.append(t / 1000.0)
++    cap.release()
++    return pts
++
++
++def build_pts_table(video: Path):
++    """返回该视频每一帧的真实 PTS（秒，升序）。带磁盘缓存。"""
++    video = Path(video)
++    cp = _cache_path(video)
++    try:
++        if cp.exists():
++            d = json.loads(cp.read_text(encoding="utf-8"))
++            if d.get("n") and len(d["n"]) > 1:
++                return [float(x) for x in d["n"]]
++    except Exception:
++        pass
++    pts = _ffprobe_pts(video)
++    src = "packet"
++    if len(pts) < 2:
++        pts = _decoded_pts(video)
++        src = "frame"
++    pts = sorted(p for p in pts if p is not None)
++    if len(pts) > 1:
++        try:
++            cp.parent.mkdir(parents=True, exist_ok=True)
++            cp.write_text(json.dumps({"n": pts, "src": src}), encoding="utf-8")
++        except Exception:
++            pass
++    return pts
+diff -ruN --exclude=__pycache__ --exclude=.venv --exclude=data --exclude=*.bak_* _上游原始快照/app/subtitles.py Video-Subtitle-OCR/app/subtitles.py
+--- _上游原始快照/app/subtitles.py	2026-11-27 22:27:47
++++ Video-Subtitle-OCR/app/subtitles.py	2026-11-28 11:02:43
+@@ -44,16 +44,152 @@
+     return SequenceMatcher(None, left, right).ratio() >= threshold
+ 
+ 
++def _consensus_line(texts: list[str], min_support: float = 0.34) -> str:
++    """行内逐词跨帧投票：同一视觉行在多个采样帧里的文本，按【词级】统计支持率，
++    支持率不足的词判定为该帧的识别碎块并丢弃。
++
++    治的是 min_subtitle_duration 管不到的那一类（碎块被拼进了正确的那一行）：
++      'That is 3 one fine frame.'  只有 1/6 样本含 '3'  → 丢
++      'One fine f frame that is.'  只有 1/6 样本含 'f'  → 丢
++
++    两个必须注意的实现细节（都是先前踩过的坑）：
++      · 支持率必须按【词级相等】算。用子串包含会把 'f' 算成 100% 支持
++        （它匹配到了 'fine' 里的 f），单字母碎块就永远删不掉。
++      · 基准文本不能选"最长的那条"。样本互不相同时众数计数全是 1，
++        比长度就会选中【带碎块的那条】当基准，等于把碎块合法化。
++        这里改选"平均词支持率最高"的那条。
++    样本数 <3 时不做共识（没有多数可依据，宁可保留原样也不误删）。
++    """
++    from collections import Counter
++    import math
++
++    texts = [t for t in texts if t]
++    if len(texts) < 3:
++        return texts[0] if texts else ""
++
++    def tokens(text: str) -> list[str]:
++        return ["".join(c for c in w.lower() if c.isalnum()) for w in text.split()]
++
++    sample_tokens = [tokens(t) for t in texts]
++    support: dict[str, int] = {}
++    for tl in sample_tokens:
++        for key in set(tl):                      # 同一句里重复的词只计一次
++            support[key] = support.get(key, 0) + 1
++
++    counts = Counter(texts)
++    n = len(texts)
++
++    def rank(text: str):
++        tl = [k for k in tokens(text) if k]
++        avg = sum(support.get(k, 0) for k in tl) / len(tl) if tl else 0.0
++        return (avg, counts[text], len(tl))
++
++    base = max(texts, key=rank)                  # 平均支持率最高 → 众数 → 词数
++    need = max(2, math.ceil(min_support * n))
++    kept = []
++    for word, key in zip(base.split(), tokens(base)):
++        if not key or support.get(key, 0) >= need:
++            kept.append(word)
++    return " ".join(kept) if kept else base
++
++
++def _extract_non_chinese_segments(text: str) -> list[tuple[str, str]]:
++    """逐字对应 timminator/VideOCR 的 utils.extract_non_chinese_segments：
++    把文本切成 (类型, 片段)，中文按【单字】成段、非中文按连续段成段。
++    这样 rejoin 只作用于英文部分，绝不会碰到中文字符。"""
++    segments: list[tuple[str, str]] = []
++    current = ""
++    for char in text:
++        if "\u4e00" <= char <= "\u9fff":
++            if current:
++                segments.append(("non_chinese", current))
++                current = ""
++            segments.append(("chinese", char))
++        else:
++            current += char
++    if current:
++        segments.append(("non_chinese", current))
++    return segments
++
++
++def post_process_text(text: str) -> str:
++    """对应 timminator models.py finalize_text() 的 post_processing 分支：
++    只对非中文片段做 wordninja 的 rejoin。
++
++    为什么用 rejoin 而不是 split：标准 wordninja 只有 split，会把 "It's" 拆成 "Its"
++    （它的词表只含小写字母）。timminator 用的是自己 fork 的 wordninja_enhanced.rejoin，
++    实测：
++      rejoin("It's gettin' cold.") → "It's gettin' cold."   原样保留 ✅
++      rejoin('nomore')             → 'no more'              ✅
++      rejoin('Dr.Seuss')           → 'Dr. Seuss'            ✅
++    wordninja_enhanced 只在上游 venv(py3.12) 里；本模块也会被 py3.9 的服务进程导入，
++    所以【必须惰性导入并静默降级】，否则 3.9 侧整个 merge 都不可用。"""
++    if not text:
++        return text
++    try:
++        import wordninja_enhanced as _wn
++    except Exception:
++        return text                                   # 环境没有就原样返回，绝不报错
++    out = []
++    for typ, seg in _extract_non_chinese_segments(text):
++        if typ == "chinese":
++            out.append(seg)
++            continue
++        try:
++            out.append(_wn.rejoin(seg))
++        except Exception:
++            out.append(seg)
++    return "".join(out)
++
++
++def _merge_gap_splits(entries: list["SubtitleEntry"], max_merge_gap: float, similarity: float) -> list["SubtitleEntry"]:
++    """对应 timminator video.py:1028/1051 的
++         if self._is_gap_mergeable(last, nxt, max_merge_gap_sec) and last.is_similar_to(nxt): 合并
++       _is_gap_mergeable 就是 gap <= max_merge_gap_sec（video.py:1131）。
++    治的是【同一句被小间隙切成两条】。"""
++    if not entries or max_merge_gap <= 0:
++        return entries
++    out = [entries[0]]
++    for nxt in entries[1:]:
++        last = out[-1]
++        gap = nxt.start - last.end
++        if gap <= max_merge_gap and is_similar(last.text, nxt.text, similarity):
++            last.end = max(last.end, nxt.end)
++            if len(nxt.text) > len(last.text):
++                last.text = nxt.text
++        else:
++            out.append(nxt)
++    return out
++
++
+ def merge_ocr_results(
+     samples: list[tuple[float, str | None]],
+     fps: float,
+     min_length: int,
+     similarity: float,
++    frame_span: float | None = None,
++    min_subtitle_duration: float = 0.2,
++    post_processing: bool = True,
++    max_merge_gap: float = 0.1,
+ ) -> list[SubtitleEntry]:
++    """frame_span：一帧的跨度。VFR 源上 1/fps 是错的，调用方应传入真实 PTS 的中位间隔；
++       不传则退回 1/fps 以保持向后兼容。
++
++    min_subtitle_duration：短于该时长（秒）的条目丢弃。默认 0.2s，取自 timminator/VideOCR
++       的 --min_subtitle_duration 默认值。这是它替代"文本长度判噪声"的做法：碎块的共性是
++       【只活一两帧】，而不是【字数少】——用时间筛就不会误杀 '天呐' 这种真实短字幕。
++
++    代表文本的选择也取自 timminator 的 finalize_text()：按【出现次数取众数】，
++    平票时才比长度。原实现是"更长就替换"，会让第一个采样帧的抖动文本钉死整条。"""
++    from collections import Counter
++
+     entries: list[SubtitleEntry] = []
+     current: SubtitleEntry | None = None
+     current_best = ""
+-    frame_span = 1.0 / fps
++    votes: Counter[str] = Counter()
++    cue_texts: list[str] = []
++    if frame_span is None or frame_span <= 0:
++        frame_span = 1.0 / fps
+ 
+     for timestamp, raw_text in samples:
+         text = clean_text(raw_text, min_length)
+@@ -61,30 +197,53 @@
+             if current:
+                 current.end = max(current.end, timestamp)
+                 entries.append(current)
++                if current:
++                    current.text = _consensus_line(cue_texts) or current.text
+                 current = None
+                 current_best = ""
++                votes = Counter()
++                cue_texts = []
+             continue
+ 
+         end_time = timestamp + frame_span
+         if current is None:
+             current = SubtitleEntry(text=text, start=timestamp, end=end_time)
+             current_best = text
++            votes = Counter([text])
++            cue_texts = [text]
+             continue
+ 
+         if is_similar(current_best, text, similarity):
+-            if len(normalize(text)) > len(normalize(current_best)):
+-                current.text = text
+-                current_best = text
++            votes[text] += 1
++            cue_texts.append(text)
++            # 众数优先；出现次数相同才比长度（= 更完整的那一版）
++            pick = max(votes, key=lambda k: (votes[k], len(normalize(k))))
++            if pick != current.text:
++                current.text = pick
++                current_best = pick
+             current.end = end_time
+         else:
++            current.text = _consensus_line(cue_texts) or current.text
+             entries.append(current)
+             current = SubtitleEntry(text=text, start=timestamp, end=end_time)
+             current_best = text
++            votes = Counter([text])
++            cue_texts = [text]
+ 
+     if current:
++        current.text = _consensus_line(cue_texts) or current.text
+         entries.append(current)
+ 
+-    return _merge_consecutive_identical(_drop_contained_fragments(entries))
++    merged = _merge_consecutive_identical(_drop_contained_fragments(entries))
++    if min_subtitle_duration > 0:
++        kept = [e for e in merged if (e.end - e.start) >= min_subtitle_duration]
++        if kept:
++            merged = kept
++    merged = _merge_gap_splits(merged, max_merge_gap, similarity)
++    if post_processing:
++        for e in merged:
++            e.text = post_process_text(e.text)
++    return merged
+ 
+ 
+ def _drop_contained_fragments(entries: list[SubtitleEntry]) -> list[SubtitleEntry]:
+diff -ruN --exclude=__pycache__ --exclude=.venv --exclude=data --exclude=*.bak_* _上游原始快照/app/twopass.py Video-Subtitle-OCR/app/twopass.py
+--- _上游原始快照/app/twopass.py	1970-01-01 08:00:00
++++ Video-Subtitle-OCR/app/twopass.py	2026-11-28 19:07:45
+@@ -0,0 +1,353 @@
++# -*- coding: utf-8 -*-
++"""twopass.py — 完整照搬 timminator/VideOCR (CLI/videocr/video.py run_ocr) 的链路。
++
++对应关系（左：timminator 的机制 → 右：本文件的实现）：
++  --frames_to_skip 默认 1（每 2 帧取 1，≈12 采样/秒）  → SAMPLE_SKIP
++  "Text-Detection-Only pass … stitched into N grid(s)"  → _detect_batch()：多帧裁剪区纵向
++      拼成一张图，一次只跑【检测】不跑识别（中间垫白带防止跨帧粘连）
++  utils.process_ssim_group + TIGHT_BOX_SSIM_THRESHOLD=0.85 → _ssim() + _same_group()
++  pick_best(max by det_score)                            → _quality() 代理（见下）
++  每组只识别一次                                          → _recognize()
++  之后交给已抄好的下游：is_on_same_line 归行 / 均值置信 /
++  finalize_text 众数投票 / min_subtitle_duration / max_merge_gap / rejoin
++
++两处必须换件（有实测依据，不是偷懒）：
++  1. fast_ssim：PyPI 上 0 个 macOS/arm64 轮子 → 用标准 SSIM 公式（Wang 2004）的
++     numpy+cv2 实现，与 fast_ssim 同定义。
++  2. det_score：实测 RapidOCR 的 use_rec=False 只返回框、【不返回检测得分】
++     （PaddleOCR 返回）→ 改用等价的"这一帧这个区域有多完整"代理：对比度 × 清晰度。
++     淡入半透明帧对比度低，会被稳定帧取代，正是 pick_best 想要的效果。
++"""
++from __future__ import annotations
++
++import bisect
++import os
++from pathlib import Path
++from typing import Any, Callable
++
++import cv2
++import numpy as np
++
++from app.pts import build_pts_table
++
++SAMPLE_SKIP = int(os.getenv("VSO_FRAMES_TO_SKIP", "1"))          # timminator 默认 1
++TIGHT_BOX_SSIM_THRESHOLD = float(os.getenv("VSO_TIGHT_SSIM", "0.85"))
++GRID_BATCH = int(os.getenv("VSO_GRID_BATCH", "6"))               # 一次拼几张做检测
++IOU_MIN = 0.45
++REGION_SSIM_MIN = float(os.getenv("VSO_REGION_SSIM", "0.55"))   # 字幕区归一化SSIM分组阈值(实测同条0.63~0.75/换条0.29~0.45)
++SEP_PX = 16
++
++
++def _norm_region(band: np.ndarray) -> np.ndarray:
++    """把字幕带缩到固定尺寸(灰度)，供分组 SSIM 用，消除逐词框 1~2px 抖动。"""
++    return cv2.resize(cv2.cvtColor(band, cv2.COLOR_BGR2GRAY), (320, 64))
++
++
++def _region_same(a: np.ndarray, b: np.ndarray) -> bool:
++    return _ssim(_norm_region(a), _norm_region(b)) >= REGION_SSIM_MIN
++
++
++def _ssim(a: np.ndarray, b: np.ndarray) -> float:
++    """标准 SSIM（Wang et al. 2004，11x11 sigma=1.5 高斯窗），替代 fast_ssim。
++    紧致框在相邻帧间有 1~2px 抖动导致裁剪尺寸不同：先归一到同尺寸再比
++    （videocr 的稳健分组正是这么做的），否则尺寸差 1px 就被判 0、分组全碎。"""
++    if a.shape != b.shape:
++        if a.size == 0 or b.size == 0:
++            return 0.0
++        b = cv2.resize(b, (a.shape[1], a.shape[0]))
++    x = a.astype(np.float64)
++    y = b.astype(np.float64)
++    c1 = (0.01 * 255) ** 2
++    c2 = (0.03 * 255) ** 2
++    blur = lambda t: cv2.GaussianBlur(t, (11, 11), 1.5)
++    mu_x, mu_y = blur(x), blur(y)
++    var_x = blur(x * x) - mu_x * mu_x
++    var_y = blur(y * y) - mu_y * mu_y
++    cov = blur(x * y) - mu_x * mu_y
++    s1 = (2 * mu_x * mu_y + c1) / (mu_x ** 2 + mu_y ** 2 + c1)
++    s2 = (2 * cov + c2) / (var_x + var_y + c2)
++    return float(np.mean(s1 * s2))
++
++
++def _quality(crop: np.ndarray) -> float:
++    """替代 Paddle det_score 的完整度代理：对比度 × 归一化清晰度。
++    淡入帧文字半透明 → 对比度低 → 得分低 → 组内不会被选中。"""
++    g = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY).astype(np.float32)
++    contrast = float(g.std())
++    sharp = float(cv2.Laplacian(g, cv2.CV_32F).var())
++    return contrast * min(sharp, 4000.0) / 4000.0
++
++
++def _boxes_of(img: np.ndarray, engine) -> list[np.ndarray]:
++    """只检测，返回 4 点多边形列表。
++
++    两种返回布局都要兼容（实测）：
++      · RapidOCR use_rec=False → 每一项【本身就是】4点框 [[x,y]×4]
++      · RapidOCR 完整管线      → 每一项是 [box, text, score]
++    最初版本按后者解，导致 use_rec=False 时一个框都取不到（0 个样本）。
++    """
++    res, _ = engine(img)
++    out: list[np.ndarray] = []
++    for item in (res or []):
++        pts = None
++        try:
++            arr = np.asarray(item, dtype=float)
++            if arr.shape == (4, 2):
++                pts = arr                                  # 项本身即框
++        except (TypeError, ValueError):
++            pass
++        if pts is None:
++            try:
++                arr = np.asarray(item[0], dtype=float)      # [box, text, score]
++                if arr.shape == (4, 2):
++                    pts = arr
++            except (TypeError, ValueError, IndexError):
++                pts = None
++        if pts is not None:
++            out.append(pts)
++    return out
++
++
++def _detect_grid(items: list[tuple[int, np.ndarray]], engine) -> dict[int, list[tuple[float, float, float, float]]]:
++    """对应 timminator 的 flush_batch(..., "det_stitched", ...) + utils.unstitch_polygon：
++    把多帧的裁剪区【纵向拼成一张大图】，只跑一次检测，再把框坐标按行偏移反算回各帧。
++
++    为什么要拼：第一遍只做检测但帧数很多（frames_to_skip=1 → 全片约 6.8 万帧），
++    逐帧调用检测就是 6.8 万次；拼成 6 张一组降到约 1.1 万次，是 timminator
++    'stitched into N image grid(s)' 的全部意义——纯提速，不改结果。
++    行间垫白带，防止 DBNet 把相邻帧的文字粘连成一块。"""
++    if not items:
++        return {}
++    sep = SEP_PX
++    scale = 1.0   # paddle 检测不需要放大；放大=面积翻倍更慢
++    w = max(b.shape[1] for _, b in items)
++    hs = [b.shape[0] for _, b in items]
++    total_h = sum(hs) + sep * (len(items) + 1)
++    grid = np.full((total_h, w, 3), 255, dtype=np.uint8)
++    layout: list[tuple[int, int, int]] = []
++    y = sep
++    for (j, band), h in zip(items, hs):
++        grid[y:y + h, : band.shape[1]] = band
++        layout.append((j, y, h))
++        y += h + sep
++
++    big = cv2.resize(grid, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
++    per: dict[int, list[tuple[float, float, float, float]]] = {j: [] for j, _, _ in layout}
++    for pts in _boxes_of(big, engine):
++        xs = pts[:, 0] / scale
++        ys = pts[:, 1] / scale
++        yc = float(ys.mean())
++        for j, y0, h in layout:
++            if y0 <= yc < y0 + h:                       # 按行中点归属到某一帧
++                per[j].append((float(xs.min()), float(ys.min()) - y0,
++                               float(xs.max()), float(ys.max()) - y0))
++                break
++    return per
++
++
++def _rects(boxes: list[np.ndarray]) -> list[tuple[float, float, float, float]]:
++    return [(float(p[:, 0].min()), float(p[:, 1].min()), float(p[:, 0].max()), float(p[:, 1].max()))
++            for p in boxes]
++
++
++def _iou(a, b) -> float:
++    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
++    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
++    inter = ix * iy
++    area_a = max(1.0, (a[2] - a[0]) * (a[3] - a[1]))
++    area_b = max(1.0, (b[2] - b[0]) * (b[3] - b[1]))
++    return inter / (area_a + area_b - inter)
++
++
++def _same_group(prev_rects: list, prev_crops: list, rects: list, crops: list) -> bool:
++    """对应 process_ssim_group：所有紧致框都能对上且 SSIM > 阈值，才算同一组。"""
++    if not prev_rects or not rects:
++        return False
++    if abs(len(rects) - len(prev_rects)) > 1:
++        return False
++    scores = []
++    for pr, pc in zip(prev_rects, prev_crops):
++        best, best_iou = None, 0.0
++        for r, c in zip(rects, crops):
++            v = _iou(pr, r)
++            if v > best_iou:
++                best, best_iou = c, v
++        if best is None or best_iou < IOU_MIN:
++            return False
++        scores.append(_ssim(pc, best))
++    return bool(scores) and (sum(scores) / len(scores)) >= TIGHT_BOX_SSIM_THRESHOLD
++
++
++def _crop(img: np.ndarray, r) -> np.ndarray:
++    h, w = img.shape[:2]
++    x0, y0 = max(0, int(r[0])), max(0, int(r[1]))
++    x1, y1 = min(w, int(r[2])), min(h, int(r[3]))
++    if x1 - x0 < 4 or y1 - y0 < 4:
++        return np.zeros((8, 8, 3), dtype=np.uint8)
++    return img[y0:y1, x0:x1]
++
++
++def run(video_path: Path, options: Any, engine, det_engine,
++        emit: Callable[[str, float], None] | None = None) -> list[tuple[float, str]]:
++    """返回 [(真实PTS, 该组识别文本)]，供 merge_ocr_results 做后续合并。
++
++    链路：密集抽帧 → 网格拼接【只检测】→ 跨帧紧致框 SSIM 分组 → 组内选最优帧 → 每组识别一次。
++    """
++    pts = build_pts_table(Path(video_path))
++    if len(pts) < 2:
++        raise RuntimeError("cannot build PTS table")
++
++    lo = max(0.0, float(getattr(options, "time_start", 0.0) or 0.0))
++    hi = float(getattr(options, "time_end", 0.0) or 0.0)
++    if hi <= lo:
++        hi = pts[-1]
++    skip = max(1, SAMPLE_SKIP + 1)
++    step = 1.0 / max(0.05, float(getattr(options, "fps", 2.0) or 2.0))
++
++    frame_set: set[int] = set()
++    t = lo
++    while t <= hi:
++        j = bisect.bisect_left(pts, t)
++        if j < len(pts):
++            frame_set.add(j)
++        t += step
++    targets = sorted(frame_set)          # 间隔即 step=1/fps=采样秒数(不再二次抽稀)
++    total = len(targets)
++    if not targets:
++        return []
++
++    fx = float(getattr(options, "crop_x", 0.0) or 0.0)
++    fy = float(getattr(options, "crop_y", 0.0) or 0.0)
++    fw = float(getattr(options, "crop_w", 1.0) or 1.0)
++    fh = float(getattr(options, "crop_h", 1.0) or 1.0)
++
++    cap = cv2.VideoCapture(str(video_path))
++    if not cap.isOpened():
++        raise RuntimeError("cannot open video")
++
++    def band_of(frame):
++        H, W = frame.shape[:2]
++        return frame[int(H * fy):int(H * (fy + fh)), int(W * fx):int(W * (fx + fw))]
++
++    min_conf = float(getattr(options, "conf_threshold", 0.75) or 0.75)
++    samples: list[tuple[float, str]] = []
++    group: list[dict[str, Any]] = []
++    g_rects: list = []
++    g_crops: list = []
++
++    # ── videocr 式细致日志：真实计数 + 分节点发行了 ──
++    det_grids_total = (total + GRID_BATCH - 1) // GRID_BATCH
++    analyzed = redundant = recog = 0
++    done = 0
++
++    def _fmt(sec: float) -> str:
++        sec = int(max(0.0, float(sec)))
++        return f"{sec // 3600:02d}:{(sec % 3600) // 60:02d}:{sec % 60:02d}"
++
++    def _emit(msg: str, frac: float) -> None:
++        if emit:
++            emit(msg, max(0.0, min(1.0, frac)))
++
++    _emit(f"Running Text-Detection-Only pass on {total} filtered frame(s) stitched into {det_grids_total} image grid(s)...", 0.0)
++
++    def feed(ts: float, band, rects: list) -> None:
++        """把一帧的检测结果喂给跨帧分组器（对应 process_ssim_group 的逐帧推进）。"""
++        nonlocal group, g_rects, g_crops, analyzed, redundant, recog
++        crops = [_crop(band, r) for r in rects]
++        analyzed += 1
++        if analyzed % 24 == 0:
++            _emit(f"Analyzing frame {analyzed} of {total}", done / max(1, total))
++        if not rects:
++            if group:
++                samples.append(_flush(group, engine, min_conf)); recog += 1
++                _emit(f"Step 3/3: Performing OCR on subtitle group {recog}", done / max(1, total))
++                group, g_rects, g_crops = [], [], []
++            # 空帧必须留一条 None 标记：merge_ocr_results 靠它闭合上一条字幕
++            # （否则两条相隔很远的字幕会因为中间没有"无字幕"证据而被连成一条）
++            samples.append((ts, None))
++            return
++        if not group:
++            group = [{"ts": ts, "band": band, "rects": rects, "crops": crops}]
++            g_rects, g_crops = list(rects), list(crops)
++            return
++        if _same_group(g_rects, g_crops, rects, crops):
++            group.append({"ts": ts, "band": band, "rects": rects, "crops": crops})
++            redundant += 1          # 并入已有组 = videocr 语义里的"冗余帧"
++            # 锚点保持 group[0] 不变（timminator 也是拿 batch 首帧做归属）
++        else:
++            samples.append(_flush(group, engine, min_conf)); recog += 1
++            _emit(f"Step 3/3: Performing OCR on subtitle group {recog}", done / max(1, total))
++            group = [{"ts": ts, "band": band, "rects": rects, "crops": crops}]
++            g_rects, g_crops = list(rects), list(crops)
++
++    target_set = set(targets)
++    buf: list[tuple[int, float, np.ndarray]] = []
++    j = 0
++    grid_idx = 0
++    try:
++        last_target = max(targets)
++        while j <= last_target and j < len(pts):
++            if not cap.grab():
++                break
++            if j in target_set:
++                ok, frame = cap.retrieve()
++                done += 1
++                if done % 24 == 0:
++                    _emit(f"Step 1/3: Processing video... Current: {_fmt(pts[j])} / {_fmt(hi)}, Frame: {j}", done / max(1, total))
++                if ok and frame is not None:
++                    band = band_of(frame)
++                    if band.size:
++                        buf.append((j, float(pts[j]), band))
++                        if len(buf) >= GRID_BATCH:
++                            _drain(buf, det_engine, feed)
++                            grid_idx += 1
++                            _emit(f"Step 2/3: Performing Text-Detection on image {grid_idx} of {det_grids_total}", done / max(1, total))
++                            buf = []
++            j += 1
++        if buf:
++            _drain(buf, det_engine, feed)
++            grid_idx += 1
++            _emit(f"Step 2/3: Performing Text-Detection on image {grid_idx} of {det_grids_total}", 1.0)
++    finally:
++        cap.release()
++    if group:
++        samples.append(_flush(group, engine, min_conf)); recog += 1
++    _emit(f"Filtered out {redundant} redundant frame(s) via Text-Detection and tight-box SSIM analysis.", 1.0)
++    samples.sort(key=lambda s: s[0])
++    return samples
++
++
++def _drain(buf: list[tuple[int, float, np.ndarray]], det_engine, feed) -> None:
++    """一批帧拼成一张网格图做一次检测，再把框按行反算回各帧并推进分组器。"""
++    items = [(j, band) for j, _, band in buf]
++    per = _detect_grid(items, det_engine)
++    for j, ts, band in buf:
++        feed(ts, band, sorted(per.get(j, []), key=lambda r: (r[1], r[0])))
++
++
++def _flush(group: list[dict[str, Any]], engine, min_conf: float | None = None) -> tuple[float, str]:
++    """组内选最优帧（对应 pick_best）；只识别【紧致框】小图，不再对整条带重复跑检测。
++    紧致框坐标映射回带空间，交给 _group_boxes_into_lines 按 y 归行，保留行结构。"""
++    best = max(group, key=lambda it: sum(_quality(_crop(it["band"], r)) for r in it["rects"]) / max(1, len(it["rects"])))
++    from app.ocr_engines import _extract_rapidocr_boxes, _group_boxes_into_lines
++    scale = 2.0
++    rows: list = []
++    for r, c in zip(best["rects"], best["crops"]):
++        if c is None or c.size == 0:
++            continue
++        x0, y0 = float(r[0]), float(r[1])
++        cc = cv2.resize(c, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
++        if hasattr(engine, "line_rows"):
++            rr = engine.line_rows(cc)
++        else:
++            raw = engine.ocr if hasattr(engine, "ocr") else engine
++            res, _ = raw(cc)
++            rr = _extract_rapidocr_boxes(res)
++        for box, t, sc in rr:
++            bb = np.asarray(box, dtype=float).copy()
++            bb[:, 0] = bb[:, 0] / scale + x0
++            bb[:, 1] = bb[:, 1] / scale + y0
++            rows.append((bb, t, sc))
++    lines = _group_boxes_into_lines(rows, min_conf)
++    text = " ".join(t for t, _ in lines if t.strip())
++    return (best["ts"], text)

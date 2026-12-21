@@ -1,0 +1,4 @@
+{ "name": "subocr-lightocr-sidecar", "private": true, "type": "module",
+  "version": "1.0.0",
+  "description": "常驻 light-ocr (PP-OCRv6, cpu) sidecar，供 视频转剧本 web 的 OCR 调用",
+  "dependencies": { "@arcships/light-ocr": "^0.5.9" } }

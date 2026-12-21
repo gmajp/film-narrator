@@ -1,0 +1,233 @@
+/* ════════════════════════════════════════════════════════════════════════
+   控件规范层（261209）——所有页面统一注入（含 ①），只规范"控件"，不碰页面配色与内容排版。
+   自包含：用本文件自带的字面值，不依赖各页 :root 变量，因此跨页渲染必然一致。
+   现状问题：同一类按钮 radius 有 6/7/8/9px 四种、字号 11/12/12.5px 三种、颜色全是硬编码。
+   ════════════════════════════════════════════════════════════════════════ */
+:root{
+  --c-h:30px;  --c-h-sm:28px;  --c-h-xs:26px;
+  --c-r:9px;   --c-r-sm:8px;
+  --c-fs:12px; --c-fs-sm:12px;   /* 只留一档字号：11.5px 会触发 Lighthouse「legible font sizes」 */
+  --c-bg:#1a2230; --c-bg-h:#202a3a; --c-bg-a:#161d28;
+  --c-bd:#33415a; --c-bd-h:#3f5075; --c-fg:#d5dce7;
+  --c-pri1:#2b6bff; --c-pri2:#1f52d6; --c-pri-bd:#3f7bff; --c-pri-fg:#fff;
+  --c-acc:#7aa5ff; --c-warn1:rgba(232,187,106,.22); --c-warn-bd:rgba(232,187,106,.42); --c-warn-fg:#f3d9a4;
+  --c-dan1:rgba(240,147,143,.18); --c-dan-bd:rgba(240,147,143,.40); --c-dan-fg:#f6c1be;
+  --c-e1:0 1px 2px rgba(0,0,0,.40); --c-e2:0 1px 2px rgba(0,0,0,.45),0 6px 16px -6px rgba(0,0,0,.55);
+  --c-tr:background-color .16s cubic-bezier(.2,.7,.3,1),border-color .16s cubic-bezier(.2,.7,.3,1),
+         color .16s cubic-bezier(.2,.7,.3,1),box-shadow .18s cubic-bezier(.2,.7,.3,1),transform .1s cubic-bezier(.2,.7,.3,1);
+}
+/* ── 通用按钮：同一高度、同一圆角、同一字号、同一描边、同一交互态 ─────────── */
+.btn,.undobtn,.ebtn,.gbtn,.pri,.warn,.danger,.save,.pvbar .btn,.Lctrl .btn{
+  height:var(--c-h);min-height:var(--c-h);padding:0 12px;font-size:var(--c-fs);line-height:1;
+  border-radius:var(--c-r);border:1px solid var(--c-bd);background:var(--c-bg);color:var(--c-fg);
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
+  font-family:inherit;cursor:pointer;transition:var(--c-tr);box-shadow:none}
+.btn:hover,.undobtn:hover,.ebtn:hover,.pri:hover,.warn:hover,.danger:hover{
+  background:var(--c-bg-h);border-color:var(--c-bd-h);box-shadow:var(--c-e1);transform:translateY(-.5px)}
+.btn:active,.undobtn:active,.ebtn:active,.gbtn:active,.pri:active{transform:translateY(0) scale(.985);background:var(--c-bg-a)}
+.btn:disabled,.undobtn:disabled,.ebtn:disabled{opacity:.42;box-shadow:none;transform:none}
+/* 图标与文字对齐：图标按钮统一 14px，纯图标按钮左右内边距收窄 */
+.btn .ic,.undobtn .ic,.ebtn .ic,.gbtn .ic,.pri .ic,.ddbtn .ic{width:14px;height:14px}
+.iconly{padding:0 9px!important}
+/* ── 主按钮（生成剧本 / 一键生成 / 主要动作）全站同款 ─────────────────────── */
+.btn.gen,.gbtn,.pri,.btn.pri{
+  background:linear-gradient(180deg,var(--c-pri1),var(--c-pri2));border-color:var(--c-pri-bd);color:var(--c-pri-fg);
+  font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),var(--c-e2)}
+.btn.gen:hover,.gbtn:hover,.pri:hover{background:linear-gradient(180deg,#3b78ff,#2a5ce0);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),var(--c-e2)}
+.btn.warn{background:linear-gradient(180deg,var(--c-warn1),rgba(232,187,106,.08));border-color:var(--c-warn-bd);color:var(--c-warn-fg)}
+.btn.danger,.danger{background:linear-gradient(180deg,var(--c-dan1),rgba(240,147,143,.06));border-color:var(--c-dan-bd);color:var(--c-dan-fg)}
+/* 主按钮右侧的菜单小箭头：与主按钮同高同圆角，视觉上是一组 */
+.gcaret{height:var(--c-h);min-height:var(--c-h);padding:0 8px;border-radius:var(--c-r);margin-left:4px;
+  border:1px solid var(--c-pri-bd);background:linear-gradient(180deg,var(--c-pri1),var(--c-pri2));color:#dbe9ff;
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--c-tr)}
+.gcaret:hover{background:linear-gradient(180deg,#3b78ff,#2a5ce0)}
+/* ── 方形小控件（全屏、状态灯等）：统一 26×26 / 圆角 8 ────────────────────── */
+.vfs,.pp2,.xdel{width:var(--c-h-xs);height:var(--c-h-xs);padding:0;border-radius:var(--c-r-sm);
+  border:1px solid var(--c-bd);background:var(--c-bg);color:var(--c-fg);
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--c-tr);opacity:1;flex:0 0 auto}
+.vfs:hover,.xdel:hover{background:var(--c-bg-h);border-color:var(--c-bd-h);box-shadow:var(--c-e1)}
+.xdel{width:22px;height:22px;border-color:transparent;background:transparent;color:#f0938f;opacity:0}
+.xdel:hover{background:rgba(240,147,143,.14);border-color:rgba(240,147,143,.35)}
+/* 媒体播放键保留圆形语义（播放/暂停是媒体惯例），但尺寸与描边跟体系一致 */
+.vpp,.gapbtn{border:1px solid var(--c-bd);background:var(--c-bg);color:var(--c-fg);
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--c-tr);padding:0}
+.vpp{width:var(--c-h-xs);height:var(--c-h-xs);border-radius:50%}
+.vpp:hover{background:var(--c-bg-h);border-color:var(--c-bd-h);box-shadow:var(--c-e1)}
+.gapbtn{width:20px;height:20px;border-radius:50%;left:1px;top:-10px;opacity:0}
+.gapbtn .ic{width:12px;height:12px}
+.it:hover .gapbtn,.gap:hover .gapbtn,.gapbtn:hover{opacity:1}
+/* ── 下拉与标签：同一 pill 尺寸（28 高 / 圆角 8 / 11.5px）───────────────── */
+.ddbtn{height:var(--c-h-sm);min-height:var(--c-h-sm);padding:0 22px 0 10px;font-size:var(--c-fs-sm);
+  border-radius:var(--c-r-sm);border:1px solid var(--c-bd);background:var(--c-bg);color:var(--c-fg);
+  display:inline-flex;align-items:center;transition:var(--c-tr)}
+.ddbtn:hover{background:var(--c-bg-h);border-color:var(--c-bd-h)}
+.ddbtn.sel{border-color:rgba(122,165,255,.55);box-shadow:0 0 0 1px rgba(122,165,255,.28)}
+.tb,.R1 .tabs span,.seg span{height:var(--c-h-sm);min-height:var(--c-h-sm);padding:0 12px;font-size:var(--c-fs-sm);
+  border-radius:var(--c-r-sm);border:1px solid transparent;color:var(--dim,#8793a6);
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;transition:var(--c-tr)}
+.tb:hover,.R1 .tabs span:hover,.seg span:hover{color:#e6ebf2;background:rgba(255,255,255,.05)}
+.tb.on,.R1 .tabs span.on,.seg span.on{color:#eaf1ff;background:linear-gradient(180deg,rgba(122,165,255,.24),rgba(122,165,255,.10));
+  border-color:rgba(122,165,255,.34)}
+/* ── 输入框/选择框/数字框：与按钮同高同圆角，成一行时不再参差 ─────────────── */
+input[type=text],input[type=number],input:not([type]),select,#q,.fin,input.tsec,.numin{
+  height:var(--c-h);min-height:var(--c-h);padding:0 10px;font-size:var(--c-fs);
+  border-radius:var(--c-r-sm);border:1px solid var(--c-bd);background:#141a24;color:#e6ebf2;
+  font-family:inherit;transition:var(--c-tr)}
+input:focus,select:focus,textarea:focus{   /* 焦点环对 textarea 保留（只描边，不改尺寸） */border-color:rgba(122,165,255,.55);box-shadow:0 0 0 1px rgba(122,165,255,.28)}
+select{appearance:none;-webkit-appearance:none;padding-right:26px;
+  background-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238793a6' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 8px center;background-size:14px}
+select option{background:#141a24;color:#e6ebf2}
+/* 复选/开关：统一尺寸与焦点 */
+input[type=checkbox]{width:15px;height:15px;accent-color:#7aa5ff;cursor:pointer}
+
+/* ══ 终局层：各页历史遗留里有更具体的选择器（.pvbar .btn.ghost、.tb.on、.sel…），
+   所以把"几何四项"用 !important 定死；颜色、边框、交互态仍走普通层叠，便于以后微调。 ══ */
+/* A 组 标准按钮：30 高 / 圆角 9 / 12px */
+.btn,.undobtn,.ebtn,.gbtn,.pri,.warn,.danger,.save,.btn.ghost,.pvbar .btn,.Lctrl .btn{
+  height:var(--c-h)!important;min-height:var(--c-h)!important;border-radius:var(--c-r)!important;
+  padding:0 12px!important;font-size:var(--c-fs)!important;line-height:1!important}
+/* B 组 小控件（下拉、标签）：28 高 / 圆角 8 / 11.5px */
+.ddbtn,.tb,.tabs span,.seg span,.R1 .tabs span,.fitem .use{
+  height:var(--c-h-sm)!important;min-height:var(--c-h-sm)!important;border-radius:var(--c-r-sm)!important;
+  font-size:var(--c-fs-sm)!important;line-height:1!important;padding:0 12px!important}
+.ddbtn{padding:0 22px 0 10px!important}
+/* C 组 方形小按钮 26×26 / 圆角 8；播放键同尺寸但保持圆形语义 */
+.vfs,.pp2{width:var(--c-h-xs)!important;height:var(--c-h-xs)!important;border-radius:var(--c-r-sm)!important;padding:0!important}
+.vpp{width:var(--c-h-xs)!important;height:var(--c-h-xs)!important;border-radius:50%!important;padding:0!important}
+.gapbtn{width:20px!important;height:20px!important;border-radius:50%!important;padding:0!important}
+.xdel{width:22px!important;height:22px!important;border-radius:var(--c-r-sm)!important;padding:0!important}
+.gcaret{height:var(--c-h)!important;min-height:var(--c-h)!important;border-radius:var(--c-r)!important;padding:0 8px!important}
+/* D 组 输入类：30 高 / 圆角 8 / 12px，与 A 组按钮同高才能排成一行 */
+/* 注意：textarea 不在这里！本项目的 textarea 全是"内容编辑器"（② 的稿件编辑框、字幕/角色表/剧本预览），
+   尺寸与字号属于内容排版，被控件规范 !important 覆盖会直接把面板压成两行（261209 就是这么弄坏字幕预览的）。 */
+input,select{height:var(--c-h);border-radius:var(--c-r-sm)!important;font-size:var(--c-fs)!important;line-height:1.4!important}
+input[type=text],input[type=number],input:not([type=checkbox]),#q,.fin,input.tsec,.numin{padding:0 10px!important}
+select,.sel{padding:0 26px 0 10px!important;border-radius:var(--c-r-sm)!important}
+/* textarea 一律不干预：由各自页面决定高度/字号/行高 */
+input[type=checkbox]{width:15px!important;height:15px!important}
+
+/* E 组 选中态（标签/分段器）：同一支色胶囊，不再有的页白底、有的页蓝底 */
+.tb.on,.tabs span.on,.seg span.on,.fitem.on{
+  background:linear-gradient(180deg,rgba(122,165,255,.24),rgba(122,165,255,.10))!important;
+  border-color:rgba(122,165,255,.34)!important;color:#eaf1ff!important}
+
+/* ══ F 组 顶部步骤条：以 ① 内容理解为基准统一（控件层排在主题层之后，同特异性下后者生效）══
+   ① 原样式：实色 #16233a、无描边、圆角 12、padding 2/10；
+   ②③ 之前被 theme.css 加了「渐变＋inset 蓝圈」，所以四个按钮观感不一致。 */
+.step a,.step .lk2{color:var(--faint);background:none;box-shadow:none;
+  padding:2px 8px;border-radius:12px;text-decoration:none;cursor:pointer;
+  transition:background-color .16s cubic-bezier(.2,.7,.3,1),color .16s cubic-bezier(.2,.7,.3,1)}
+.step a:hover,.step .lk2:hover,.step .on{color:#cfe0ff;background:#16233a;box-shadow:none}
+.step .on{padding:2px 10px}
+.step{gap:4px}
+
+/* 「跟随」这类勾选标签不许换行：顶栏挤的时候它曾被竖排折成两行 */
+.follow,label.follow{white-space:nowrap;flex:0 0 auto}
+
+/* ══ G 组 「生成剧本 ＋ ⌄」= 一个分段控件（split button）══
+   错位根因：两个按钮原本待在同一个"行内 span"里，行内元素按基线对齐，而 .gcaret 又单独写了
+   vertical-align:middle → 两半必然一高一低。改为 .split 用 flex + align-items:stretch 强制同高对齐。 */
+.split{display:inline-flex;align-items:stretch;position:relative}
+.split .gbtn,.split .gcaret{height:var(--c-h)!important;vertical-align:top}
+.gbtn{border-top-right-radius:0!important;border-bottom-right-radius:0!important;padding:0 11px!important}
+.gcaret{margin-left:-1px!important;border-radius:0 var(--c-r) var(--c-r) 0!important;padding:0 8px!important;
+  box-shadow:inset 1px 0 0 rgba(255,255,255,.18)}
+.gcaret .ic{width:13px;height:13px}
+.gbtn:hover,.gcaret:hover{background:linear-gradient(180deg,#3b78ff,#2a5ce0)}
+.gbtn:focus-visible,.gcaret:focus-visible{outline-offset:-1px}
+
+/* ══ H 组 右栏几何与工具条：①② 对齐，且右侧图标永远有位置 ══
+   修正两处：
+   a) 上一轮写出的 CSS 语法错误 `.right .bar>*,...{flex:0 0 auto},.right .bar select{...}`
+      —— 花括号后接逗号会让浏览器丢掉后面整条规则（控件高度/字号一直没生效），现拆回两条；
+   b) 撤掉"右缘渐隐＋隐藏滚动条"——它把最右边的 撤回/导入/导出 淡到看不见，
+      改为让搜索框不再无限变宽（flex 上限），配合图标态断点提前，保证一行装得下。 */
+.right{max-width:1080px;padding:0 14px 88px}
+/* ①② 左栏宽 = 电影框宽 + 2×内边距。261209 用户要求"左上角电影框大一点"，最终定 440（画面 414×233）。
+   演进：352 → 420 → 440；右栏可用宽 1088 → 1020 → 1000（仍在 1080 上限内，不产生新空隙）。 */
+.left{width:440px;padding:12px}
+.right .bar,.right .pvbar{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;
+  position:sticky;top:var(--topH,44px);z-index:20;margin:0 0 4px;padding:7px 0 4px;   /* 261209：工具条下方那条空带收窄（14→8），①② 同一条规则 */
+  border:0;border-radius:0;box-shadow:none;background:rgba(11,14,19,.92);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.right .bar>*,.right .pvbar>*{flex:0 0 auto}
+.right .bar input,.right .bar select,.right .pvbar input,.right .pvbar select{height:28px;font-size:12px}
+/* 261214：筛选栏右侧那块空白交给搜索框用（原来 max-width:340 把富余宽度白白留在行尾）。
+   靠 flex-grow 吃满空隙，窄屏仍能缩到 min-width，不会把 撤回/导入/导出 挤出这一行。 */
+.right .bar #q,.right .pvbar #q{flex:1 1 300px;min-width:120px}
+
+/* ══ I 组 窄屏策略：不折行、不藏东西，靠"降级为图标"腾位置 ══
+   ≤1440px 次要动作转纯图标（title/aria-label 仍在）；≤1180px 再收窄左右留白；
+   低于 1080px 走整页横向滚动（专业工具通用做法），绝不让工具条折成孤儿行。 */
+body{min-width:1080px}
+@media (max-width:1440px){
+  .right .bar .lbl,.right .pvbar .lbl{display:none}
+  .right .bar .undobtn,.right .pvbar .btn{padding:0 9px!important}
+  .right .bar #q,.right .pvbar #q{flex:1 1 240px}
+}
+@media (max-width:1180px){
+  .right{padding:0 10px 88px}
+  /* 261209：这里原来把 .left 收到 320（画面 294×165），结果窗口 ≤1180 的用户看不到"电影框变大"，
+     而且 body 已有 min-width:1080 兜底横向滚动，右栏在 1080 视口下仍有 640，工具条靠搜索框收缩装得下
+     → 左栏不再随视口缩，电影框在 1080~∞ 都是 414×233。 */
+}
+
+/* ══ J 组 播放器控制条：进度条独占一行，宽度恒定 ══
+   问题根因：.vtime 宽度由内容决定（0:00 → 2:56:29.001 字符数变化），在 flex 行里会把 .vseek
+   挤短，于是进度条既短又随播放跳动，拖动定位精度也跟着变。
+   做法（窄容器播放器的通用布局）：第一行整条给进度条，播放/全屏按钮与时间读数移到第二行；
+   并用容器查询——左栏宽度固定，视口再宽也不会变宽，所以按容器宽度而不是视口宽度决定单行/双行。 */
+.vplayer{container-type:inline-size}
+.vctrl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto;
+  column-gap:10px;row-gap:7px;align-items:center}
+.vctrl .vpp{grid-area:1/1/2/2}
+.vctrl .vseek{grid-area:1/2/2/3}
+.vctrl .vfs{grid-area:1/3/2/4}
+.vctrl .vtime{grid-area:2/1/3/4;justify-self:start;flex:none}
+@container (min-width:560px){      /* 容器够宽才回到单行，此时时间读数挤不走进度条 */
+  .vctrl{display:flex;grid-area:auto}
+  .vctrl .vpp,.vctrl .vseek,.vctrl .vfs,.vctrl .vtime{grid-area:auto}
+}
+
+/* ── J 组补充：播放器卡片视觉（①② 必须一致，故放控件层而不是主题层）──
+   视频＋控制条合成一个圆角容器：共用一条描边，视频取上圆角、控制条取下圆角；
+   时间读数用等宽字体（配合 fmtF 的固定位数，彻底不抖）。 */
+/* flex:0 0 auto 是必须的：.vplayer 是左栏 flex 列的子项，而 overflow:hidden 会让
+   flex item 的自动最小尺寸变成 0（min-height:auto 失效），于是被压缩、控制条整条被裁掉。 */
+.vplayer{flex:0 0 auto;border:1px solid rgba(255,255,255,.085);border-radius:12px;overflow:hidden;background:#11161f;
+  box-shadow:0 1px 2px rgba(0,0,0,.45),0 6px 18px -6px rgba(0,0,0,.55);
+  transition:border-color .16s cubic-bezier(.2,.7,.3,1)}
+.vplayer:hover{border-color:rgba(122,165,255,.34)}
+.vplayer .vwrap{border:0;border-radius:0;background:#000}
+.vplayer .vwrap video{border-radius:0}
+.vplayer .vctrl{border:0;border-top:1px solid rgba(255,255,255,.085);border-radius:0;
+  background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,0)),#11161f}
+.vplayer .vtime,#vnow,#vdur{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  font-variant-numeric:tabular-nums;letter-spacing:.02em;font-size:12px}
+.vplayer:fullscreen{border:0;border-radius:0;background:#000;box-shadow:none}
+
+/* ══ K 组 色板（单一真值，①②③/上传/项目 全部一致）══
+   之前色板在 theme.css，而 ① 不套主题层 → 两页底色/面板/描边/文字/主色全不同（用户反馈"颜色还是不一样"）。
+   值沿用 radix-ui/colors 的可达色阶思路：蓝灰底 + 靛蓝主色，所有文字色在实色底上 ≥ AA。 */
+:root{
+  --bg:#0b0e13; --panel:#11161f; --card:#11161f; --elev:#182030; --accbg:#16233a;
+  --line:rgba(255,255,255,.085); --line2:rgba(255,255,255,.14);
+  --txt:#e6ebf2; --dim:#aab6c8; --faint:#8793a6; --acc:#7aa5ff;
+  --ok:#5fcf8a; --warn:#e8bb6a; --who:#f0938f;
+  /* ① 台词排版专用：中文台词 / 英文原文 / 音效 / 画面描述 */
+  --cn:#f2f5fa; --en:#8b96a8; --sfx:#b9a4f2; --prose:#8b94a3;
+}
+.top{background:rgba(11,14,19,.93)}      /* 吸顶条的半透明遮底跟随新底色，避免与页面底色出现两条色差 */
+
+/* ── 通用确认弹窗（askConfirm）：替代浏览器原生 confirm，风格全站统一 ── */
+.cfm{position:fixed;inset:0;background:rgba(5,8,12,.66);display:none;align-items:center;justify-content:center;z-index:120;backdrop-filter:blur(3px)}
+.cfm.show{display:flex}
+.cfm-card{width:430px;max-width:92vw;background:#171c24;border:1px solid #2c4a7a;border-radius:14px;padding:18px 20px 16px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.cfm-title{font-size:15px;font-weight:700;color:#e8edf5;margin-bottom:10px}
+.cfm-msg{font-size:13px;line-height:1.75;color:#aab6c8}
+.cfm-acts{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.cfm-btn{border-radius:8px;padding:6px 16px;font-size:13px;cursor:pointer;border:1px solid #303742;background:#20252c;color:#e8eaee}
+.cfm-btn:hover{border-color:#41506b;background:#242b34}
+.cfm-ok{background:#4f8cff;border-color:#4f8cff;color:#fff;font-weight:600}
+.cfm-ok:hover{background:#5f9bff;border-color:#5f9bff}

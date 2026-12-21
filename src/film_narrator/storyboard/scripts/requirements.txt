@@ -1,0 +1,8 @@
+# 关键帧抽取器依赖
+scenedetect>=0.6.4
+opencv-python-headless>=4.8
+numpy>=1.24
+pillow>=9.0
+
+# 可选：片源里插了不同分辨率的片段（中途换尺寸）时，用 --decoder pyav 才能正确解码
+av>=12.0

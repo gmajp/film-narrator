@@ -1,0 +1,358 @@
+<!doctype html><html lang=zh><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=theme-color content="#0a0c0f"><link rel=icon href="data:,"><title>项目 · 电影解说</title><style>
+:root{--bg:#0a0c0f;--card:#12151b;--line:#1e232c;--txt:#cfd5df;--dim:#6d7684;--acc:#4f8cff;--ok:#57b86b;--warn:#e0a52d}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--txt);font:14px/1.5 -apple-system,"PingFang SC",sans-serif}
+.top{display:flex;align-items:center;gap:12px;height:48px;padding:0 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#0a0c0fee;backdrop-filter:blur(8px);z-index:30}
+.top b{font-size:15px;color:#fff;font-weight:700}.top .sub{font-size:12px;color:var(--dim)}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 24px 60px}
+.bar{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.search{flex:1;max-width:320px;background:#0e1117;border:1px solid var(--line);border-radius:9px;padding:8px 12px;color:var(--txt);font-size:13px;outline:none}
+.sort{background:#0e1117;border:1px solid var(--line);border-radius:9px;padding:8px 12px;color:var(--dim);font-size:12.5px}
+.spacer{flex:1}
+.newbtn{background:var(--acc);color:#04070d;border:none;border-radius:9px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.newbtn:hover{background:#5f97ff}
+.ghostbtn{background:#1c2230;color:#c7d2e0;border:1px solid #2b3446;border-radius:9px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.ghostbtn:hover{background:#242c3d}
+.imhint{font-size:12px;color:var(--dim);line-height:1.6;margin:-4px 0 14px}
+.imhint code{background:#161b26;padding:1px 5px;border-radius:4px;color:#9fb0c8}
+.browsebar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.bup{flex:0 0 auto;background:#1c2230;color:#c7d2e0;border:1px solid #2b3446;border-radius:7px;padding:6px 10px;font-size:12px;cursor:pointer}
+.bup:hover{background:#242c3d}
+.bpath{flex:1;min-width:0;font-size:12px;color:#9fb0c8;background:#0f141d;border:1px solid #232b3a;border-radius:7px;padding:6px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.blist{max-height:340px;overflow:auto;border:1px solid #232b3a;border-radius:8px;background:#0d121b}
+.brow{display:flex;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;border-bottom:1px solid #1a212e;font-size:13px;color:#c7d2e0}
+.brow:last-child{border-bottom:none}
+.brow:hover{background:#161d29}
+.brow .bname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brow.up{color:#8b94a3}
+.brow.proj .bname{color:#e8edf5}
+.bgo{color:#5b6675}
+.bimp{flex:0 0 auto;background:var(--acc);color:#04070d;border-radius:6px;padding:3px 10px;font-size:12px;font-weight:600}
+.bempty{padding:16px;text-align:center;color:#5b6675;font-size:12px}
+.card.importing{pointer-events:none;opacity:.92}
+.immask{position:absolute;inset:0;background:#0d1117cc;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.imbar{width:70%;height:6px;background:#232b3a;border-radius:4px;overflow:hidden}
+.imbar i{display:block;height:100%;background:var(--acc);border-radius:4px;transition:width .3s}
+.imtxt{font-size:12px;color:#c7d2e0}
+.imerr{color:#e78585}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;transition:.15s;position:relative}
+.card:hover{border-color:#3a4a63;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+/* 拖拽排序（自定义顺序）：被拖的卡片跟手，其余用 FLIP 让位——手机挪 app 图标的手感。
+   touch-action:pan-y 保住竖向滚动；触屏需长按 200ms 才进入拖拽，避免误触。 */
+.card{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.card img{-webkit-user-drag:none;user-drag:none;pointer-events:none}
+.card.dragging{pointer-events:none;z-index:6;cursor:grabbing;box-shadow:0 22px 50px rgba(0,0,0,.62);transition:none;will-change:transform}
+body.dragging,body.dragging .card{cursor:grabbing;-webkit-user-select:none;user-select:none}
+.grid.hint .card::after{content:"⠿";position:absolute;right:10px;bottom:10px;font-size:13px;color:var(--dim);opacity:0;transition:opacity .15s;pointer-events:none}
+.grid.hint .card:hover::after{opacity:.6}
+.card.cur{border-color:#2c4a7a}
+.cover{aspect-ratio:16/9;background:radial-gradient(120% 120% at 30% 20%,#1a2230,#05070b);position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.cover img{width:100%;height:100%;object-fit:cover}
+.pill{position:absolute;left:10px;top:10px;font-size:12px;padding:3px 9px;border-radius:20px;background:#0a0c0fd8;border:1px solid var(--line)}
+.pill.done{color:var(--ok);border-color:#26402c}.pill.run{color:var(--acc);border-color:#2c4a7a}.pill.new{color:var(--dim)}
+.menu{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:7px;background:#0a0c0fcc;border:1px solid var(--line);color:var(--dim);display:flex;align-items:center;justify-content:center;font-size:15px;opacity:0;transition:opacity .15s}
+.menu:hover{color:#fff}
+.card:hover .menu{opacity:1}
+.body{padding:13px 15px 14px}
+.name{font-size:15px;font-weight:600;color:#fff;margin-bottom:2px}
+.film{font-size:12px;color:var(--dim);margin-bottom:9px}
+.steps{display:flex;gap:5px;margin-bottom:9px}
+.st{flex:1;height:4px;border-radius:3px;background:#1b212b}.st.on{background:var(--acc)}.st.full{background:var(--ok)}
+.meta{font-size:12px;color:var(--dim)}
+.note{color:var(--faint,#454d59)}
+.foot{display:flex;gap:8px;padding:11px 15px;border-top:1px solid var(--line)}
+.open{flex:1;background:#1c3a68;border:1px solid #2c4a7a;color:#dce9ff;border-radius:8px;padding:8px;font-size:13px;font-weight:600;cursor:pointer}
+.open:hover{background:#24508f}
+.empty{text-align:center;padding:80px 20px;color:var(--dim)}
+.empty .big{font-size:40px;margin-bottom:14px}
+.mask{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:50}
+.mask.show{display:flex}
+/* 弹窗（261209 紧凑档）：宽 520→440、内边距 28/30/24→22/24/20、圆角 18→14、加 max-height:90vh 防小屏溢出。
+   节奏按比例收：标题→首字段 18，字段组间 16，label→控件 6，末字段→按钮 20（不是把间距塞回去，是整体降一档）。
+   --c-h/--c-fs/--c-r-sm 在 .dlg 作用域重设，控件层的 !important 规则自动取"弹窗尺寸"，两套规范不打架。 */
+.dlg{--c-h:34px;--c-fs:13px;--c-r-sm:8px;
+  background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px 20px;
+  width:min(440px,92vw);max-height:90vh;overflow:auto;box-shadow:0 20px 52px rgba(0,0,0,.6)}
+.dlg h3{margin:0 0 18px;font-size:16px;color:#fff;letter-spacing:.01em}
+.dlg .frow{display:flex;gap:12px;margin-bottom:16px}
+.dlg .frow>div{flex:1;min-width:0}
+.dlg .frow>.g2{flex:0 0 104px}
+.dlg .frow label,.dlg>label{display:block;margin:0 0 6px;font-size:12px;font-weight:500;letter-spacing:.02em;color:var(--dim)}
+.dlg>label{margin-top:16px}
+.dlg input[type=text],.dlg textarea{width:100%;background:#0d1218;border:1px solid var(--line);color:var(--txt);outline:none;font-family:inherit}
+.dlg input[type=text]{padding:0 12px!important}
+.dlg textarea{min-height:40px;padding:8px 12px;font-size:13px;line-height:1.6;border-radius:8px;resize:vertical}
+.dlg input[type=text]:focus,.dlg textarea:focus{border-color:rgba(122,165,255,.55)}
+.dlg .drop{padding:14px}
+.frow{display:flex;gap:12px}.frow .g1{flex:1}.frow .g2{width:120px}
+.drop{border:1.5px dashed #2a3444;border-radius:12px;padding:18px;text-align:center;cursor:pointer;transition:.15s;background:#0c1017}
+.drop:hover,.drop.over{border-color:var(--acc);background:#0e1522}
+.drop .dm{font-size:13px;color:var(--txt)}.drop .ds{font-size:12px;color:var(--dim);margin-top:4px}
+.drop.picked{border-style:solid;border-color:#2c4a7a;background:#101826}
+.drop.picked .dm{color:#cfe0ff}
+.dlg .row{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}
+.dlg .row button{flex:0 0 auto;min-width:104px;height:34px;padding:0 14px;font-size:13px;border-radius:9px;
+  border:1px solid var(--line);background:none;color:var(--dim);cursor:pointer;transition:.15s}
+.dlg .row button:hover{color:var(--txt);border-color:#3a4a63}
+.dlg .go{background:var(--acc);border-color:var(--acc);color:#04070d;font-weight:600}
+.dlg .go:hover{background:#5f97ff}
+.srcinfo{font-size:12px;color:var(--dim);background:#0e1117;border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:4px}
+.pop{position:fixed;z-index:70;background:#12151b;border:1px solid var(--line);border-radius:10px;padding:5px;display:none;min-width:150px;box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.pop button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--txt);padding:8px 11px;border-radius:7px;font-size:13px;cursor:pointer}
+.pop button:hover{background:#1a2230}
+.pop .del{color:#e78585}
+#toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:#1c2b45;color:#cfe0ff;padding:7px 16px;border-radius:8px;font-size:12px;opacity:0;transition:.3s;z-index:99;pointer-events:none;border:1px solid #2c4a7a}
+#toast.show{opacity:1}
+
+/* ── P0 无障碍补丁（261209，对照 web-interface-guidelines）──────────────── */
+:root{--dim:#7c8797;--faint:#78828f}          /* 原 4.27:1 / 2.29:1 → 5.38 / 4.64，均过 AA 正文 */
+html{color-scheme:dark}                        /* 深色页：原生 select/滚动条不再用浅色渲染 */
+:focus-visible{outline:2px solid var(--acc,#4f8cff);outline-offset:2px;border-radius:4px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc,#4f8cff);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
+</style></head><body>
+<div class=top><b>电影解说</b><span class=sub>项目</span></div>
+<div class=wrap>
+ <div class=bar>
+  <input class=search id=q placeholder="🔍 搜索项目…" oninput=draw()>
+  <select class=sort id=srt onchange="onSort()"><option value=custom>自定义顺序</option><option value=recent>最近打开</option><option value=name>名称</option></select>
+  <span class=spacer></span><button class=ghostbtn onclick=openImport()>⬆ 导入项目</button><button class=newbtn onclick=openNew()>＋ 新建项目</button>
+ </div>
+ <div class=grid id=grid></div>
+</div>
+
+<div class=mask id=mask onclick="if(event.target==this)closeNew()"><div class=dlg>
+ <h3 id=dTitle>新建项目</h3>
+ <div class=frow><div class=g1><label>电影名称<span style="color:#e5484d"> *</span></label><input type=text id=npFilm required autocomplete=off placeholder="必填 · 请填写准确片名" oninput="syncName()"></div></div>
+ <div class=frow>
+  <div class=g2><label>上映年份</label><input type=text id=npYear autocomplete=off inputmode=numeric maxlength=4></div>
+  <div class=g1><label>导演</label><input type=text id=npDir autocomplete=off></div>
+ </div>
+ <div class=frow><div class=g1><label>项目名</label><input type=text id=npName placeholder="默认同电影名称" autocomplete=off onkeydown="if(event.key=='Enter')doCreate()"></div></div>
+ <div class=frow><div class=g1><label>备注</label><textarea id=npNote rows=1 placeholder="可选"></textarea></div></div>
+ <div class=frow id=vsec><div class=g1><label>源视频（可选）</label>
+ <div class=drop id=drop onclick="$('npVideo').click()"><div class=dm id=dropMain>点击选择或拖入视频</div><div class=ds id=dropSub></div></div>
+ <input type=file id=npVideo accept="video/*" hidden onchange=onPick()></div></div>
+ <div class=row><button onclick=closeNew()>取消</button><button class=go id=dGo onclick=onGo()>创建并进入</button></div>
+</div></div>
+
+<div class=mask id=cmask onclick="if(event.target==this)closeCopy()"><div class=dlg>
+ <h3>复制项目</h3>
+ <div class=srcinfo id=cSrc></div>
+ <div class=frow><div class=g1><label>新项目名</label><input type=text id=cpName autocomplete=off onkeydown="if(event.key=='Enter')doCopy()"></div></div>
+ <div class=frow><div class=g1><label>备注</label><textarea id=cpNote rows=1 placeholder="可选"></textarea></div></div>
+ <div class=row><button onclick=closeCopy()>取消</button><button class=go onclick=doCopy()>复制并进入</button></div>
+</div></div>
+
+<div class=mask id=imask onclick="if(event.target==this)closeImport()"><div class=dlg>
+ <h3>导入项目</h3>
+ <div class=browsebar><button class=bup onclick="pickDir(-1)" title="上级目录">↑ 上级</button><div class=bpath id=bPath title="">…</div></div>
+ <div class=blist id=bList></div>
+ <div class=imhint>进入含 <code>profile.json</code> 的项目目录，点该行的「导入」即可克隆进本库（自动重新编号、改写内部路径）。</div>
+ <div class=row><button onclick=closeImport()>关闭</button></div>
+</div></div>
+
+<div class=pop id=pop></div>
+<div id=toast role=status aria-live=polite></div>
+<script>
+let DATA=[],COPY_ID="",MODE="create",EDIT_ID="";const $=id=>document.getElementById(id);
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("show"),2600);}
+async function load(){DATA=await(await fetch("/api/projects")).json();draw();
+ if((DATA.projects||[]).some(p=>p.importing))clearTimeout(window.__impT),window.__impT=setTimeout(load,700);}
+function rel(ts){if(!ts)return "";const d=(Date.now()/1000)-ts;if(d<3600)return Math.max(1,Math.round(d/60))+" 分钟前";if(d<86400)return Math.round(d/3600)+" 小时前";if(d<86400*30)return Math.round(d/86400)+" 天前";return new Date(ts*1000).toLocaleDateString("zh-CN");}
+function esc(t){return (t||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+function findP(id){return (DATA.projects||[]).find(p=>p.id===id)||{};}
+function draw(){let ps=(DATA.projects||[]).slice();const q=$("q").value.trim().toLowerCase();
+ if(q)ps=ps.filter(p=>((p.name||"")+(p.film||"")+(p.note||"")).toLowerCase().includes(q));
+ if($("srt").value==="name")ps.sort((a,b)=>(a.name||"").localeCompare(b.name||"","zh"));
+ else if($("srt").value==="recent")ps.sort((a,b)=>b.created-a.created);   // custom：不动，沿用 index.json 顺序
+ const g=$("grid");
+ if(!ps.length){g.className="";g.innerHTML='<div class=empty style="grid-column:1/-1"><div class=big>🎬</div><div>还没有项目</div><div style="margin-top:8px"><button class=newbtn onclick=openNew()>＋ 新建第一个项目</button></div></div>';return;}
+ g.className="grid"+(($("srt").value==="custom"&&!q)?" hint":"");g.innerHTML=ps.map(p=>{
+  if(p.importing){const err=p.import_err;const pct=err?100:(p.import_pct||0);const ck=p.import_kind==="create";
+   return '<div class="card importing" data-id="'+p.id+'">'
+    +'<div class=cover><div class=immask><div class=imbar><i style="width:'+pct+'%"></i></div>'
+    +'<span class=imtxt>'+(err?'✕ '+(ck?'创建':'导入')+'失败':(ck?'创建中 ':'导入中 ')+pct+'%')+'</span></div></div>'
+    +'<div class=body><div class=name>'+esc(p.name||p.id)+'</div>'
+    +(err?'<div class=imerr>'+esc(err)+'</div>':'<div style="height:9px"></div>')
+    +'<div class=steps><i class="st"></i><i class="st"></i><i class="st"></i><i class="st"></i></div>'
+    +'<div class=meta>'+(err?((ck?'创建':'导入')+'未完成'):(ck?'正在创建…':'正在克隆…'))+'</div></div></div>';}
+  const done=p.stage==="已完成";const cls=done?"done":(p.steps[0]?"run":"new");const cur=p.id===DATA.current?" cur":"";
+  return '<div class="card'+cur+'" data-id="'+p.id+'" tabindex=0 onclick="tapProj(\''+p.id+'\')" onkeydown="if(event.key==\'Enter\')tapProj(\''+p.id+'\')">'
+   +'<div class=cover>'+(p.src_video?'<img src="/api/thumb?id='+encodeURIComponent(p.id)+'" onerror="this.remove()">':'')+'<span class=menu onclick="event.stopPropagation();menu(\''+p.id+'\',event)">⋯</span></div>'
+   +'<div class=body><div class=name>'+esc(p.name||p.id)+'</div>'
+   +(p.note?'<div class=film>'+esc(p.note)+'</div>':'<div style="height:9px"></div>')
+   +'<div class=steps>'+p.steps.map((v,i)=>'<i class="st '+(v?"full":(i===p.steps.indexOf(false)?"on":""))+'"></i>').join("")+'</div>'
+   +'<div class=meta>'+rel(p.created)+' 创建</div></div></div>';}).join("");}
+async function openProj(id){await fetch("/api/project_open",{method:"POST",body:JSON.stringify({id:id})});location.href="/upload?project="+encodeURIComponent(id);}
+// ---- 拖拽排序（仅「自定义顺序」生效）----
+// 手感目标＝手机挪 app 图标：被拖卡片严格跟手，其余卡片用 FLIP 让位。
+// 关键：换位判定一律读「未加 transform 的基线矩形」，否则会被正在跑的让位动画污染，导致判定抖动。
+let DRAG=null,SUPPRESS=0;
+function tapProj(id){if(SUPPRESS)return;openProj(id);}
+function onSort(){if(DRAG)onDragEnd();draw();}
+function dragOK(){
+  if($("srt").value!=="custom"){toast("切到「自定义顺序」才能拖动排列");return false;}
+  if($("q").value.trim()){toast("搜索状态下无法排序，请先清空搜索");return false;}
+  return true;
+}
+function brect(el){                       // 基线矩形：临时摘掉 transform/transition 再量
+  const s=el.style.transform,tr=el.style.transition;
+  el.style.transition="none";el.style.transform="none";
+  const r=el.getBoundingClientRect();
+  el.style.transform=s;el.style.transition=tr;
+  return {left:r.left,top:r.top,width:r.width,height:r.height};
+}
+function cells(){const m=new Map();for(const k of $("grid").children)m.set(k,brect(k));return m;}
+function applyFlip(prev,now,except){      // 其余卡片：从旧基线位移动到新基线位
+  for(const [k,b] of prev){
+    if(!k.isConnected||k===except)continue;
+    const a=now.get(k);if(!a)continue;
+    const dx=b.left-a.left,dy=b.top-a.top;
+    if(!dx&&!dy)continue;
+    k.style.transition="none";k.style.transform="translate("+dx+"px,"+dy+"px)";
+    void k.offsetWidth;
+    k.style.transition="transform .18s cubic-bezier(.2,.7,.3,1)";k.style.transform="";
+  }
+}
+function stick(e){                        // 让被拖卡片贴住指针（减去抓取偏移）
+  const b=DRAG.base;
+  DRAG.el.style.transform="translate("+(e.clientX-DRAG.gx-b.left)+"px,"+(e.clientY-DRAG.gy-b.top)+"px) scale(1.03)";
+}
+function reflowTo(x,y){                   // 网格阅读序（先比行、再比列）求插入位并换位
+  const order=[...$("grid").children],cur=order.indexOf(DRAG.el);
+  const kids=order.filter(k=>k!==DRAG.el);
+  let idx=kids.length;
+  for(let i=0;i<kids.length;i++){
+    const r=DRAG.cells.get(kids[i]);if(!r)continue;
+    const cy=r.top+r.height/2;
+    if(y<cy-2||(Math.abs(y-cy)<=r.height/2&&x<r.left+r.width/2)){idx=i;break;}
+  }
+  if(idx===cur)return;
+  const prev=DRAG.cells;
+  if(idx>=kids.length)kids[kids.length-1].after(DRAG.el);else kids[idx].before(DRAG.el);
+  DRAG.cells=cells();DRAG.base=DRAG.cells.get(DRAG.el);
+  applyFlip(prev,DRAG.cells,DRAG.el);stick({clientX:x,clientY:y});
+}
+function saveOrder(){
+  const ids=[...$("grid").children].map(k=>k.dataset.id),before=(DATA.projects||[]).map(x=>x.id);
+  if(ids.join()===before.join())return;
+  const map={};(DATA.projects||[]).forEach(x=>map[x.id]=x);
+  DATA.projects=ids.map(i=>map[i]).filter(Boolean);
+  fetch("/api/project_order",{method:"POST",body:JSON.stringify({ids:ids})})
+    .then(r=>r.json())
+    .then(j=>{if(!j.ok){toast("保存顺序失败："+(j.err||"已还原"));load();}else toast("已保存顺序");})
+    .catch(()=>{toast("保存顺序失败（网络），已还原");load();});
+}
+$("grid").addEventListener("pointerdown",e=>{
+  if(e.button)return;
+  const el=e.target.closest(".card");if(!el||e.target.closest(".menu"))return;
+  if(!dragOK())return;
+  e.preventDefault();                     // 不阻止默认，浏览器会起原生图片拖拽并回发 pointercancel
+  const b=brect(el);
+  DRAG={el,base:b,cells:cells(),sx:e.clientX,sy:e.clientY,gx:e.clientX-b.left,gy:e.clientY-b.top,moved:false,
+        armed:e.pointerType!=="touch"};
+  if(!DRAG.armed)DRAG.timer=setTimeout(()=>{if(DRAG)DRAG.armed=true;},200);   // 触屏：长按才进入拖拽
+  window.addEventListener("pointermove",onDragMove);
+  window.addEventListener("pointerup",onDragEnd);
+  window.addEventListener("pointercancel",onDragEnd);
+});
+function onDragMove(e){
+  if(!DRAG)return;
+  const dx=e.clientX-DRAG.sx,dy=e.clientY-DRAG.sy;
+  if(!DRAG.armed){if(Math.abs(dx)+Math.abs(dy)>8)onDragEnd();return;}         // 触屏未长按就滑动 → 交还页面滚动
+  if(!DRAG.moved){
+    if(Math.abs(dx)+Math.abs(dy)<6)return;
+    DRAG.moved=true;SUPPRESS=1;clearTimeout(DRAG.timer);
+    DRAG.el.classList.add("dragging");document.body.classList.add("dragging");
+  }
+  e.preventDefault();stick(e);reflowTo(e.clientX,e.clientY);
+}
+function onDragEnd(ev){
+  window.removeEventListener("pointermove",onDragMove);
+  window.removeEventListener("pointerup",onDragEnd);
+  window.removeEventListener("pointercancel",onDragEnd);
+  const d=DRAG;DRAG=null;if(!d)return;
+  clearTimeout(d.timer);
+  if(ev&&ev.type==="pointercancel"){       // 手势被浏览器接管：还原视图，不写顺序
+    d.el.classList.remove("dragging");d.el.style.transform="";document.body.classList.remove("dragging");
+    setTimeout(()=>{SUPPRESS=0;},80);draw();return;
+  }
+  if(!d.moved)return;
+  d.el.classList.remove("dragging");document.body.classList.remove("dragging");
+  d.el.style.transition="transform .16s cubic-bezier(.2,.7,.3,1)";d.el.style.transform="";
+  setTimeout(()=>{if(d.el)d.el.style.transition="";},220);
+  saveOrder();
+  setTimeout(()=>{SUPPRESS=0;},80);
+}
+$("grid").addEventListener("keydown",e=>{        // 无障碍：Alt+←/→ 移动当前卡片
+  if(!e.altKey||(e.key!=="ArrowLeft"&&e.key!=="ArrowRight"))return;
+  const el=e.target.closest(".card");if(!el||!dragOK())return;
+  e.preventDefault();
+  const prev=cells(),nb=e.key==="ArrowLeft"?el.previousElementSibling:el.nextElementSibling;
+  if(!nb)return;
+  if(e.key==="ArrowLeft")nb.before(el);else nb.after(el);
+  applyFlip(prev,cells(),null);el.focus();saveOrder();
+});
+// ---- create ----
+function stem(f){return (f||"").replace(/\.[^.]+$/,'').replace(/\s+/g,' ').trim();}
+function syncName(){if(!$("npName").value.trim())$("npName").placeholder=$("npFilm").value.trim()?"同「"+$("npFilm").value.trim()+"」":"默认同电影名称";}
+function openNew(){MODE="create";EDIT_ID="";$("dTitle").textContent="新建项目";$("dGo").textContent="创建并进入";$("vsec").style.display="";resetDrop();$("mask").classList.add("show");$("npFilm").focus();}
+function closeNew(){$("mask").classList.remove("show");["npFilm","npYear","npName","npNote"].forEach(i=>$(i).value="");$("npVideo").value="";resetDrop();}
+function resetDrop(){$("drop").classList.remove("picked");$("dropMain").textContent="点击选择或拖入视频";$("dropSub").textContent="";}
+function onPick(){const f=$("npVideo").files[0];if(!f)return;$("drop").classList.add("picked");$("dropMain").textContent="🎞 "+f.name;$("dropSub").textContent=(f.size/1048576).toFixed(1)+" MB";if(!$("npFilm").value.trim())$("npFilm").value=stem(f.name);syncName();}
+(function(){const d=$("drop");["dragenter","dragover"].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add("over");}));["dragleave","drop"].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.remove("over");}));d.addEventListener("drop",e=>{const f=e.dataTransfer.files[0];if(f&&/^video\//.test(f.type)){try{$("npVideo").files=e.dataTransfer.files;}catch(_){}onPick();}});})();
+function onGo(){return MODE==="edit"?doSave():doCreate();}
+async function openImport(){
+ let r;try{r=await(await fetch("/api/pick_folder")).json();}catch(e){toast("打开系统选择器失败");return;}
+ if(r.cancelled)return;                       // 用户取消，什么都不做
+ if(!r.ok){if(r.fallback){showBrowse();return;}toast(r.err||"选择失败");return;}
+ await doImportAt(r.path);                     // 拿到绝对路径，直接克隆导入
+}
+function showBrowse(){$("imask").classList.add("show");browseTo("");}
+function closeImport(){$("imask").classList.remove("show");}
+let BROWSE=null;
+async function browseTo(path){
+ let r;try{r=await(await fetch("/api/browse?path="+encodeURIComponent(path||""))).json();}catch(e){toast("读取目录失败");return;}
+ if(!r||!r.path){toast("无法访问该目录");return;}
+ BROWSE=r;const bp=$("bPath");bp.textContent=r.path;bp.title=r.path;
+ let h="";
+ if(r.parent)h+='<div class="brow up" onclick="pickDir(-1)">⬆ ..（上级）</div>';
+ (r.dirs||[]).forEach((d,i)=>{h+='<div class="brow'+(d.has_profile?' proj':'')+'" onclick="pickDir('+i+')"><span class=bname>📁 '+esc(d.name)+'</span>'+(d.has_profile?'<span class=bimp>导入</span>':'<span class=bgo>›</span>')+'</div>';});
+ if(!h)h='<div class=bempty>（此目录没有可进入的子文件夹）</div>';
+ $("bList").innerHTML=h;
+}
+function pickDir(i){if(i<0){if(BROWSE&&BROWSE.parent)browseTo(BROWSE.parent);return;}const d=BROWSE.dirs[i];if(d.has_profile)doImportAt(d.path);else browseTo(d.path);}
+async function doImportAt(path){
+ const r=await(await fetch("/api/project_import",{method:"POST",body:JSON.stringify({path:path})})).json();
+ if(!r.ok){toast(r.err||"导入失败");return;}closeImport();toast("已导入："+(r.name||r.id));load();
+}function editP(id){const p=findP(id);MODE="edit";EDIT_ID=id;$("dTitle").textContent="编辑项目";$("dGo").textContent="保存";$("vsec").style.display="none";$("npVideo").value="";$("npFilm").value=p.film||"";$("npYear").value=p.year||"";$("npDir").value=p.director||"";$("npName").value=p.name||"";$("npNote").value=p.note||"";$("pop").style.display="none";$("mask").classList.add("show");$("npName").focus();}
+async function doSave(){const nm=$("npName").value.trim()||$("npFilm").value.trim();if(!nm){toast("请填写项目名或电影名称");return;} const r=await(await fetch("/api/project_update",{method:"POST",body:JSON.stringify({id:EDIT_ID,name:nm,film:$("npFilm").value.trim(),year:$("npYear").value.trim(),director:$("npDir").value.trim(),note:$("npNote").value.trim()})})).json(); if(!r.ok){toast(r.err||"保存失败");return;}closeNew();toast("已保存");load();}
+async function doCreate(){const film=$("npFilm").value.trim(),year=$("npYear").value.trim(),dir=$("npDir").value.trim(),note=$("npNote").value.trim();
+ let nm=$("npName").value.trim()||film;const f0=$("npVideo").files[0];if(!nm&&f0)nm=stem(f0.name);
+ if(!film){toast("电影名称为必填项，请填写准确片名");return;} if(!nm){toast("请填写电影名称或项目名");return;}
+ // 乐观 UI：先立刻出一张"创建中"卡片+进度动画，磁盘慢时也不会"点了没反应"
+ const TMP="__creating__";let tp=0;
+ DATA.projects=(DATA.projects||[]).concat([{id:TMP,name:nm,film:film,importing:true,import_kind:"create",import_pct:0}]);draw();
+ const tick=setInterval(()=>{tp=Math.min(90,tp+10);const c=(DATA.projects||[]).find(x=>x.id===TMP);if(c){c.import_pct=tp;draw();}},180);
+ let r;try{r=await(await fetch("/api/project_create",{method:"POST",body:JSON.stringify({name:nm,film:film,year:year,director:dir,note:note})})).json();}catch(e){clearInterval(tick);DATA.projects=(DATA.projects||[]).filter(x=>x.id!==TMP);draw();toast("创建失败：网络");return;}
+ clearInterval(tick);
+ if(!r.ok){DATA.projects=(DATA.projects||[]).filter(x=>x.id!==TMP);draw();toast(r.err||"创建失败");return;}
+ const f=$("npVideo").files[0];closeNew();
+ if(f){const x=new XMLHttpRequest();x.open("POST","/api/upload_video?project="+encodeURIComponent(r.id)+"&name="+encodeURIComponent(f.name));x.onload=()=>location.href="/upload?project="+encodeURIComponent(r.id);x.send(f);}
+ else location.href="/upload?project="+encodeURIComponent(r.id);}
+// ---- copy ----
+function openCopy(id){const p=findP(id);COPY_ID=id;$("cSrc").textContent="源："+(p.name||id)+(p.film?(" · "+p.film):"")+(p.year?(" · "+p.year):"");$("cpName").value=(p.name||id)+" 副本";$("cpNote").value=p.note||"";$("pop").style.display="none";$("cmask").classList.add("show");$("cpName").focus();$("cpName").select();}
+function closeCopy(){$("cmask").classList.remove("show");}
+async function doCopy(){const nm=$("cpName").value.trim();if(!nm){toast("请输入新项目名");return;}
+ const r=await(await fetch("/api/project_copy",{method:"POST",body:JSON.stringify({id:COPY_ID,name:nm,note:$("cpNote").value.trim()})})).json();
+ if(!r.ok){toast(r.err||"复制失败");return;}closeCopy();location.href="/upload?project="+encodeURIComponent(r.id);}
+// ---- menu ----
+function menu(id,e){const pop=$("pop");pop.innerHTML='<button onclick="openCopy(\''+id+'\')">📋 复制项目</button><button onclick="editP(\''+id+'\')">✎ 编辑</button><button class=del onclick="delP(\''+id+'\')">🗑 删除</button>';
+ pop.style.display="block";const x=Math.min(e.clientX,innerWidth-170),y=Math.min(e.clientY,innerHeight-140);pop.style.left=x+"px";pop.style.top=y+"px";e.stopPropagation();}
+document.addEventListener("click",()=>$("pop").style.display="none");
+async function delP(id){const p=findP(id);$("pop").style.display="none";askConfirm({title:"删除项目「"+(p.name||id)+"」",msg:"项目会整体移入历史存档，不会真正删除，之后仍可找回。",ok:"删除",cancel:"取消"},async function(){
+ const r=await(await fetch("/api/project_delete",{method:"POST",body:JSON.stringify({id:id})})).json();if(r.ok){toast("已删除并移入历史");load();}else toast(r.err||"删除失败");});}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeNew();closeCopy();$("pop").style.display="none";}});
+load();
+</script></body></html>

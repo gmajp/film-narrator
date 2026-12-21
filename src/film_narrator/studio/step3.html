@@ -1,0 +1,104 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0a0c0f"><link rel="icon" href="data:,"><title>③ 视频合成 · 电影解说</title><style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"PingFang SC"}
+:root{--topH:44px;--bg:#0a0c0f;--panel:#12151b;--line:#1e232c;--txt:#cfd5df;--dim:#6d7684;--faint:#454d59;--ok:#57b86b;--warn:#e0a52d;--who:#e78585}
+body{background:var(--bg);color:var(--txt);font-size:13px}
+.top{display:flex;align-items:center;gap:14px;height:var(--topH);padding:0 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#0a0c0fee;z-index:30;backdrop-filter:blur(8px)}
+.top b{font-size:14px;color:#fff;font-weight:600}
+.step{font-size:12px;color:var(--faint);display:flex;gap:4px;align-items:center}
+.step .on{color:#cfe0ff;background:#16233a;border-radius:12px;padding:2px 10px}
+.step a,.step .lk2{color:var(--faint);cursor:pointer;text-decoration:none;padding:2px 8px;border-radius:12px}
+.step a:hover,.step .lk2:hover{opacity:1;color:#cfe0ff}
+.spacer{flex:1}
+#pst{display:none;align-items:center;gap:7px;max-width:52vw;font-size:12px;line-height:1.4;padding:4px 12px;border-radius:14px;border:1px solid var(--line);background:#12151b;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .25s}
+#pst.show{display:inline-flex}
+#pst.ok{border-color:#1f4d2a;background:#10231a;color:#8fd69a}
+#pst.warn{border-color:#4a3a14;background:#241d0e;color:var(--warn)}
+#pst.err{border-color:#5a2a2a;background:#2a1414;color:#f0a3a3}
+#pst.busy{border-color:#2c4a7a;background:#101d30;color:#8fc4ff}
+#pst .pdot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:0 0 auto;animation:pbdot 1s infinite}
+@keyframes pbdot{50%{opacity:.2}}
+#pbtn{border:1px solid #2c4a7a;background:#16233a;color:#cfe0ff;border-radius:8px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit}
+#pbtn:hover{background:#1c2f4d}
+#pbtn:disabled{opacity:.4;cursor:default}
+iframe{width:100%;height:calc(100vh - 83px);border:0;display:block;background:#0d1116}
+#vstat{color:var(--dim);font-size:12px}
+#tbar{display:none;align-items:center;gap:10px;padding:7px 20px;border-bottom:1px solid var(--line);background:#0d1116;font-size:12px;color:var(--dim)}
+#tbar.show{display:flex}
+#ttrack{flex:1;max-width:420px;height:6px;border-radius:3px;background:#1e232c;overflow:hidden}
+#tfill{height:100%;width:0;background:var(--acc);border-radius:3px;transition:width .5s}
+#toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:#1c2b45;color:#cfe0ff;padding:7px 16px;border-radius:8px;font-size:12px;opacity:0;transition:.3s;z-index:99;pointer-events:none;border:1px solid #2c4a7a;max-width:70vw}
+#toast.show{opacity:1}
+.fok{color:var(--ok);font-style:normal;font-size:12px;margin-left:3px;vertical-align:super}
+.fdot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--warn);margin-left:4px;vertical-align:middle;animation:bl 1.2s infinite}
+@keyframes bl{50%{opacity:.25}}
+#pbtn.stale{border-color:#4a3a14;color:var(--warn)}
+#lbtn{border:1px solid #2c4a7a;background:#16233a;color:#cfe0ff;border-radius:8px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit;margin-right:8px}
+#lbtn:hover{background:#1c2f4d}
+
+.back{color:#cfd5df;text-decoration:none;font-size:19px;line-height:1;padding:3px 9px;border-radius:8px;border:1px solid transparent}
+.back:hover{background:#1a2230;color:#fff;border-color:#2c4a7a}
+
+/* ── P0 无障碍补丁（261209，对照 web-interface-guidelines）──────────────── */
+:root{--dim:#7c8797;--faint:#78828f}          /* 原 4.27:1 / 2.29:1 → 5.38 / 4.64，均过 AA 正文 */
+html{color-scheme:dark}                        /* 深色页：原生 select/滚动条不再用浅色渲染 */
+:focus-visible{outline:2px solid var(--acc,#4f8cff);outline-offset:2px;border-radius:4px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc,#4f8cff);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
+</style></head><body>
+<div class=top><a href="/projects" class=back title="返回项目">←</a>
+<div class=step><a href="/upload" title="上传视频/字幕，做时间轴体检">材料上传</a><a href="/" title="返回内容理解">① 内容理解<span id=b1></span></a><a href="/step2" title="解说稿">② 解说稿<span id=b2></span></a><span class=on>③ 视频合成</span></div>
+<span class=spacer></span><span id=pst></span><button id=lbtn onclick=loadRows() title="把②当前解说稿逐行填进工作台解说词列（秒级，不调LLM）">⬇ 载入解说词</button></div>
+
+<iframe id=wb src="about:blank" data-wb="1" allow="fullscreen; autoplay; clipboard-read; clipboard-write"></iframe>
+<div id=toast role=status aria-live=polite></div>
+<script>
+
+var PID=(function(){try{return new URLSearchParams(location.search).get('project')||''}catch(e){return''}})();
+(function(){if(!PID)return;
+ var F=window.fetch;window.fetch=function(u,o){try{if(typeof u==='string'&&(u.indexOf('/api/')===0||u.indexOf('/media/')===0)&&u.indexOf('project=')<0){u+=(u.indexOf('?')<0?'?':'&')+'project='+encodeURIComponent(PID)}}catch(e){}return F.call(this,u,o)};
+ try{var _qs='project='+encodeURIComponent(PID);
+  document.querySelectorAll('a[href="/"],a[href="/upload"],a[href="/step2"],a[href="/step3"]').forEach(function(a){var h=a.getAttribute('href')||'';if(h.indexOf('project=')<0)a.setAttribute('href',h+(h.indexOf('?')<0?'?':'&')+_qs)});
+  document.querySelectorAll('video[src^="/media"],img[src^="/media"],video[poster^="/media"]').forEach(function(v){var s=v.getAttribute('src')||'';if(s&&s.indexOf('project=')<0)v.setAttribute('src',s+(s.indexOf('?')<0?'?':'&')+_qs);var ps=v.getAttribute('poster')||'';if(ps&&ps.indexOf('project=')<0)v.setAttribute('poster',ps+(ps.indexOf('?')<0?'?':'&')+_qs)});
+ }catch(e){}})();
+let poll=null;
+const $=id=>document.getElementById(id);
+/* 顶栏状态条：工作台(editor iframe)上报的状态/报错统一显示在这里，不再用底部 toast 遮挡按钮 */
+function cleanMsg(m){m=String(m==null?'':m);var i=m.indexOf('\u2014');if(i>0)m=m.slice(0,i);m=m.replace(/[\s\u2014]+$/,'').replace(/^\u26a0\s*/,'').trim();if(m.length>48)m=m.slice(0,48)+'\u2026';return m;}
+function showPst(kind,text){var el=$('pst');if(!el)return;
+ var cls=(kind==='err')?'err':(kind==='warn')?'warn':'ok';
+ el.className=cls+' show';el.textContent=(cls==='ok'?'\u2713 ':'\u26a0 ')+cleanMsg(text);
+ clearTimeout(el._t);el._t=setTimeout(function(){el.className='';el.textContent='';},cls==='ok'?3500:8000);}
+window.addEventListener('message',function(ev){var d=ev.data;if(!d||d.type!=='wbstatus')return;showPst(d.kind,d.text);});
+/* 每个请求都自带本页项目 id：服务端 _pin() 只认请求里的 ?project=，不带就会被别的标签页/操作把上下文抢走 */
+(function(){const P=new URLSearchParams(location.search).get('project')||'';if(!P)return;
+/* 注必须 .call(window,...)：原生 fetch 取出来裸调，Chrome 抛 Illegal invocation 会打死整页请求 */
+ const F=window.fetch;window.fetch=(u,o)=>{try{if(typeof u==='string'&&u.charAt(0)==='/'&&!/[?&]project=/.test(u))u+=(u.indexOf('?')>=0?'&':'?')+'project='+encodeURIComponent(P);}catch(e){}return F.call(window,u,o)};})();
+async function api(p,b){return await(await fetch(p,{method:"POST",body:JSON.stringify(b||{})})).json();}
+function toast(m,ms){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("show"),ms||5000);}
+async function loadRows(){
+ $("lbtn").disabled=true;
+ const r=await api("/api/load_rows",{});
+ if(!r.ok){$("lbtn").disabled=false;toast(r.err||"载入失败");return;}
+ refreshWb();
+ $("lbtn").disabled=false;
+ toast("已载入「"+r.draft+"」"+r.rows+" 行"+(r.ts_ok?("，"+r.ts_ok+" 句用模型照抄的秒点"):"")+(r.ts_miss?("，"+r.ts_miss+" 句缺秒点退回文本匹配"):"")+(r.ts_rev?("，⚠ "+r.ts_rev+" 块秒点倒序"):"")+(r.ts_gap?("，⚠ "+r.ts_gap+" 块漏抄台词单元(块内 u 不连续)"):"")+"，整表已重置——请依次点【音频生成】【画面匹配】");}
+function pollReload(){
+ const t=setInterval(async()=>{
+  let st=null;try{st=await(await fetch("/editor/api/status?project="+encodeURIComponent(PID))).json();}catch(e){return;}
+  if(st&&!st.busy){clearInterval(t);refreshWb();$("lbtn").disabled=false;toast("变更行已自动重配完成 ✓");}
+ },3000);}
+function refreshWb(){const w=$("wb");w.src="/editor/?t="+Date.now()+"&project="+encodeURIComponent(PID);}
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+async function flowCheck(){}
+let ttsWasBusy=false,ttsTimer=null;
+function ttsWatch(){
+ if(ttsTimer)clearInterval(ttsTimer);
+ ttsTimer=setInterval(async()=>{
+  let j;try{j=await(await fetch("/api/tts_status")).json();}catch(e){return;}
+  if(j.busy){if(j.kind==="tts")ttsWasBusy=true;}
+  else{
+   if(ttsWasBusy&&j.total){if(j.msg)showPst("err",j.msg);else showPst("ok","配音完成 ✓");/* 编辑器 poll 结束也会就地刷新，这里只补一条顶栏状态，不再用底部长 toast */}
+   ttsWasBusy=false;
+  }},3000);}
+flowCheck();ttsWatch();try{document.getElementById('wb').src='/editor/?t='+Date.now()+'&project='+encodeURIComponent(PID);}catch(e){}
+</script></body></html>

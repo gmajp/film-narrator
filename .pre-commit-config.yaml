@@ -1,0 +1,8 @@
+# 标准 pre-commit：本地提交前跑 ruff。与仓库自带 .githooks/pre-commit(防泄漏) 互补。
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^(src|tests)/
