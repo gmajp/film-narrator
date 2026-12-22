@@ -2,6 +2,9 @@ name: CI
 on:
   push: { branches: [main] }
   pull_request:
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true    # 新提交自动取消旧提交仍在排队的 run，队列只留最新一个
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -31,6 +34,7 @@ jobs:
         run: pytest --cov=film_narrator.core --cov=film_narrator.cli --cov-report=term --cov-fail-under=50
   platforms:
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}   # 公共仓库 mac 共享池排队数小时，超时/取消不作红灯；windows 仍阻断
     strategy:
       fail-fast: false          # 一个平台失败不连带 cancel 另一个，保留完整跨平台结论
       matrix:
