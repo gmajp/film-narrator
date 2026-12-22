@@ -33,7 +33,10 @@ jobs:
       - name: Test + coverage gate
         run: pytest --cov=film_narrator.core --cov=film_narrator.cli --cov-report=term --cov-fail-under=50
       - name: Coverage report (editor/services, informational)
-        run: pytest -q --cov=film_narrator.synthesis.editor --cov=film_narrator.services --cov-report=term
+        run: |
+          pytest -q tests src/film_narrator/synthesis/editor/test_coalesce.py src/film_narrator/synthesis/editor/test_timeline_ops.py \
+            src/film_narrator/synthesis/scripts/test_line_match.py src/film_narrator/studio/test_export_fidelity.py \
+            --cov=film_narrator.synthesis.editor --cov=film_narrator.services --cov-report=term
   platforms:
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.os == 'macos-latest' }}   # 公共仓库 mac 共享池排队数小时，超时/取消不作红灯；windows 仍阻断
