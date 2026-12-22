@@ -23,7 +23,7 @@ DEFAULT_MODELS = {
                   ("qwen4-max", DASHSCOPE_BASE), ("doubao-seed-evolving", ARK_BASE),
                   ("doubao-seed-2.1-lite", ARK_BASE), ("doubao-seed-2.1-pro", ARK_BASE),
                   ("doubao-seed-2.1-turbo", ARK_BASE)],
-    "match": [("deepseek-v4-pro", DASHSCOPE_BASE), ("deepseek-v4.1-flash", DASHSCOPE_BASE)],
+    "match": [("qwen-plus", DASHSCOPE_BASE), ("deepseek-v4-pro", DASHSCOPE_BASE), ("deepseek-v4.1-flash", DASHSCOPE_BASE)],
 }
 
 DEFAULT = dict(frames=170, units=100, output=32000, concurrency=6, thinking="budget", budget=8192)

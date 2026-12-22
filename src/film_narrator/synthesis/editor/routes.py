@@ -1040,7 +1040,11 @@ def _match_extra():
         return {k:v for k,v in d.items() if k not in ("model","label","batch_cap","tok_per_row")}
     except Exception: return {}
 def _match_model():
-    try: return json.loads(MATCH_MODEL_FP.read_text(encoding="utf-8")).get("model","qwen-plus")
+    # 优先级：项目 profile 文件 → config [match].model → qwen-plus(实测画面匹配性价比最优)
+    try: return json.loads(MATCH_MODEL_FP.read_text(encoding="utf-8")).get("model") or _cfg_model()
+    except Exception: return _cfg_model()
+def _cfg_model():
+    try: return (_cfg.block("match") or {}).get("model") or "qwen-plus"
     except Exception: return "qwen-plus"
 MODEL=_match_model()
 SESS={"res":{},"texts":{},"usage":{"calls":0,"prompt":0,"cached":0,"compl":0},"ssig":""}
