@@ -41,9 +41,7 @@
 [match]
     # ===== 画面匹配 · 流式文本，返回镜头编号和匹配表 =====
     provider = "dashscope"
-    model    = "qwen-plus"             # 画面匹配实测性价比最优(26 token/行,95%前缀缓存)；啰嗦模型(如deepseek 65tok/行)请降 batch_cap
-    # 百炼上常用：qwen-plus / deepseek-v4-pro / deepseek-v4.1-flash
-    # alternatives = ["deepseek-v4.1-flash"]
+    model    = "qwen-plus"             # 画面匹配默认模型(实测性价比最优)；换其他模型后啰嗦档位请同步降 batch_cap
     # batch_cap = 120                  # 每批待匹配行上限(均匀分批)
     # max_tokens_per_row = 120         # 每行 max_tokens 预算
 
