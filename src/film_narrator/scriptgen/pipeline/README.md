@@ -24,6 +24,15 @@
 cd 剧本生成/窗口工具
 python3 probe_moderation.py --run ../../../projects/<id>/产物/剧本/run_<tag> --scene-ids W06,W07 --dry-run   # 零网络看计划
 python3 probe_moderation.py --run ... --scene-ids W06,W07   # 镜级粗筛→命中镜逐帧，落 raw_plot/blocked.json
+
+### 文本侧脱敏（redact.py）
+绿网拦得狠的片子，先脱敏再喂模型，回来再还原（词表自维护，map=还原密钥留本机不入库）：
+```bash
+python3 redact.py stats  plot.txt -d terms.json          # 看命中
+python3 redact.py mask   plot.txt -d terms.json -o plot.mask.txt -m plot.map.json
+python3 redact.py check  plot.mask.txt -d terms.json     # 残留=0 再送模型
+python3 redact.py unmask out.mask.txt -m plot.map.json -o 解说稿_真实.txt
+```
 # 然后照常点『生成剧本』：只补缺窗；generate_plot.py 自动读 raw_plot/blocked.json 剔帧（--blocked-frames / SP_BLOCKED_FRAMES 可显式指定）
 ```
 

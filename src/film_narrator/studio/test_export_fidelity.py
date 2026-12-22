@@ -243,8 +243,13 @@ class RegenGuardTest(unittest.TestCase):
 
 class RealProjectTest(unittest.TestCase):
     def test_real_projects_roundtrip(self):
+        seen = False
         for pid in ("p002", "p008"):
-            pr = json.loads((ROOT / "projects" / pid / "profile.json").read_text(encoding="utf-8"))
+            pf = ROOT / "projects" / pid / "profile.json"
+            if not pf.is_file():          # projects/ 为本机数据，CI/新环境无 → 跳过而非报错
+                continue
+            seen = True
+            pr = json.loads(pf.read_text(encoding="utf-8"))
             sm = pathlib.Path(pr.get("script_marked", ""))
             if not sm.is_file():
                 continue
@@ -253,6 +258,8 @@ class RealProjectTest(unittest.TestCase):
             src = sm.read_text(encoding="utf-8")
             out = SS.render_export(SS.merged(), src.split("\n")) + "\n"
             self.assertEqual(out, src, "%s：无编辑时定稿应与 combine 逐字节一致" % pid)
+        if not seen:
+            self.skipTest("需要真实项目数据")
 
 
 if __name__ == "__main__":
