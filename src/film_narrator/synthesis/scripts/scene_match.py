@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""按场匹配编排：prompts/match_table + 全场剧本原文 + 单场句子 → deepseek-v4-pro 并发 → 校验 → 剪辑表_v11。
-   用法: python3 scene_match.py [--model deepseek-v4-pro] [--scenes 20] [--workers 8]"""
+"""按场匹配编排：prompts/match_table + 全场剧本原文 + 单场句子 → qwen-plus 并发 → 校验 → 剪辑表_v11。
+   用法: python3 scene_match.py [--model qwen-plus] [--scenes 20] [--workers 8]"""
 import json,re,time,sys,urllib.request,pathlib,concurrent.futures as cf
 BASE=pathlib.Path(__file__).resolve().parent.parent
 import os
@@ -16,7 +16,7 @@ KEY=os.environ.get("MATCH_API_KEY","") if os.getenv("MATCH_API_BASE") else (_ks.
 if not KEY: sys.exit("缺 key: 请设环境变量 DASHSCOPE_API_KEY 或在 ~/.film-narrator/config.toml 的 [providers.dashscope] 填 api_key")
 def arg(n,d):
     return sys.argv[sys.argv.index(n)+1] if n in sys.argv else d
-MODEL=arg("--model",os.getenv("MATCH_MODEL","deepseek-v4-pro")); ONLY=arg("--scenes",""); WORKERS=int(arg("--workers","8"))
+MODEL=arg("--model",os.getenv("MATCH_MODEL","qwen-plus")); ONLY=arg("--scenes",""); WORKERS=int(arg("--workers","8"))
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 from profile import load as _pl
 import profile as _pf
