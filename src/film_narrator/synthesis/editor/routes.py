@@ -1030,14 +1030,24 @@ def g_to_time(gstr):
     return _ops.g_to_time(gstr,GTIME)
 EP="https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
 def _match_opt(key,default):
-    # matching_model.json 的可选数值参数（batch_cap/tok_per_row），热读免重启；缺省回退默认
-    try: return int(json.loads(MATCH_MODEL_FP.read_text(encoding="utf-8")).get(key) or default)
-    except Exception: return default
+    # 批参数三级链：项目 matching_model.json → config [match] → 内置默认；全程热读免重启
+    # profile 用短名(batch_cap/tok_per_row)，config 示例用长名(max_tokens_per_row)，两边都认
+    try:
+        v=json.loads(MATCH_MODEL_FP.read_text(encoding="utf-8")).get(key)
+        if v: return int(v)
+    except Exception: pass
+    try:
+        blk=_cfg.block("match") or {}
+        alias={"tok_per_row":"max_tokens_per_row"}.get(key)
+        for k in (key,alias):
+            if k and blk.get(k): return int(blk[k])
+    except Exception: pass
+    return default
 def _match_extra():
     # matching_model.json 里除 model 外的键，原样并入请求body（如 enable_thinking:false）；文件热读
     try:
         d=json.loads(MATCH_MODEL_FP.read_text(encoding="utf-8"))
-        return {k:v for k,v in d.items() if k not in ("model","label","batch_cap","tok_per_row")}
+        return {k:v for k,v in d.items() if k not in ("model","label","batch_cap","tok_per_row","max_tokens_per_row")}
     except Exception: return {}
 def _match_model():
     # 优先级：项目 profile 文件 → config [match].model → qwen-plus(实测画面匹配性价比最优)
@@ -1046,7 +1056,6 @@ def _match_model():
 def _cfg_model():
     try: return (_cfg.block("match") or {}).get("model") or "qwen-plus"
     except Exception: return "qwen-plus"
-MODEL=_match_model()
 SESS={"res":{},"texts":{},"usage":{"calls":0,"prompt":0,"cached":0,"compl":0},"ssig":""}
 def script_sig():
     import hashlib

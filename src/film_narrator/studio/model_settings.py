@@ -23,7 +23,8 @@ DEFAULT_MODELS = {
                   ("qwen4-max", DASHSCOPE_BASE), ("doubao-seed-evolving", ARK_BASE),
                   ("doubao-seed-2.1-lite", ARK_BASE), ("doubao-seed-2.1-pro", ARK_BASE),
                   ("doubao-seed-2.1-turbo", ARK_BASE)],
-    "match": [("qwen-plus", DASHSCOPE_BASE),]   # 实测性价比最优；要换模型自行编辑 config [match]
+    "match": [("qwen-plus", DASHSCOPE_BASE),           # 默认：26tok/行、95%前缀缓存，实测性价比最优
+              ("qwen3.7-flash", DASHSCOPE_BASE)],      # 省钱档：需 profile 写 {"model":"qwen3.7-flash","enable_thinking":false}，缓存与质量待验证
 }
 
 DEFAULT = dict(frames=170, units=100, output=32000, concurrency=6, thinking="budget", budget=8192)

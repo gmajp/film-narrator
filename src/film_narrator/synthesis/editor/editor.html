@@ -392,6 +392,9 @@ async function undo(){await fetch('/editor/api/undo',{method:'POST',body:'{}'});
 async function redo(){await fetch('/editor/api/redo',{method:'POST',body:'{}'});poll();}
 async function reload(){await fetch('/editor/api/reload',{method:'POST',body:'{}'});poll();}
 async function ins(i){await fetch('/editor/api/insert',{method:'POST',body:JSON.stringify({after:i})});selSet.clear();load();}
+async function clrMatch(i){const tg=(selSet.has(i)&&selSet.size>1)?[...selSet]:[i];
+  if(!confirm('清除 '+tg.length+' 行的画面匹配？（匹配结果、时间点和切片将删除，可重新匹配）'))return;
+  await fetch('/editor/api/invalidate',{method:'POST',body:JSON.stringify({idx:tg})});selSet.clear();load();}
 async function del(i){if(!confirm('删除第'+i+'行?'))return;await fetch('/editor/api/delete',{method:'POST',body:JSON.stringify({idx:i})});selSet.clear();load();}
 async function act(u,i){await fetch(u,{method:'POST',body:JSON.stringify({idx:i})});poll();}
 async function render(lim){await fetch('/editor/api/render',{method:'POST',body:JSON.stringify({limit:lim||null})});poll();}
@@ -601,22 +604,18 @@ function stopQueue(){qgen++;qShown=false;qk=-1;P.pause();QV.pause();
 
 QV.onended=()=>{if(!qShown)return;qk++;loadQ();};
 function ctxMenu(e,i){const m=document.getElementById('ctx');
-  m.innerHTML='<div onclick="insBefore('+i+')">在上方插入解说行</div><div onclick="ins('+i+')">在下方插入解说行</div>'
-   +'<div onclick="insOrigBefore('+i+')">在上方插入原片行</div><div onclick="insOrig('+i+')">在下方插入原片行</div>'
-   +'<div onclick="copyText('+i+')">复制解说词</div>'
+  m.innerHTML='<div onclick="ins('+i+')">插入解说行</div><div onclick="insOrig('+i+')">插入原片行</div>'
   +(String((rows.find(x=>x.idx==i)||{}).note||"").indexOf("原声")===0?('<div onclick="mergeOrig('+i+')">⧺ 合并相邻原片行（连成一段）</div><div onclick="toggleOrigMode('+i+')">'+(String((rows.find(x=>x.idx==i)||{}).note||"").indexOf("逐句")>=0?"✔ 连续原片（一刀切·默认）":"✘ 逐句切分（掐句间停顿）")+'</div>'):'')
-   +'<div class=danger onclick="del('+i+')">删除本行</div>';
+   +'<div onclick="clrMatch('+i+')">清除画面</div>'
+   +'<div class=danger onclick="del('+i+')">删除行</div>';
   m.style.display='block';m.style.left=Math.min(e.clientX,innerWidth-210)+'px';m.style.top=Math.min(e.clientY,innerHeight-210)+'px';
   e.preventDefault();return false;}
 document.addEventListener('click',()=>document.getElementById('ctx').style.display='none');
 document.addEventListener('keydown',e=>{if(e.key=='Escape'&&selSet.size){selSet=new Set();draw();}});
-async function insBefore(i){await fetch('/editor/api/insert',{method:'POST',body:JSON.stringify({before:i})});selSet.clear();load();}
 async function insOrig(i){await fetch('/editor/api/insert',{method:'POST',body:JSON.stringify({after:i,type:"orig"})});selSet.clear();load();}
-async function insOrigBefore(i){await fetch('/editor/api/insert',{method:'POST',body:JSON.stringify({before:i,type:"orig"})});selSet.clear();load();}
 async function toggleOrigMode(i){const r=rows.find(x=>x.idx==i);if(!r)return;
 const per=String(r.note||"").indexOf("逐句")>=0;const note=per?"原声":"原声逐句";
 await fetch('/editor/api/set',{method:'POST',body:JSON.stringify({idx:i,note:note})});toast(per?"已改为连续原片（一刀切）":"已改为逐句切分");load();}
-function copyText(i){const r=rows.find(x=>x.idx==i);if(r)navigator.clipboard.writeText(r.text).then(()=>toast('已复制'));}
 const MOVIE_NAME='__MOVIE_NAME__',SRCW=__SRCW__,SRCH=__SRCH__,JSVER='__JSVER__';
 let TARGET_AR=null;   // 裁剪框目标比例(宽/高)；null=原始(满帧/自由裁剪)
 let AR_CUSTOM_W='',AR_CUSTOM_H='';   // 自定义比例的宽/高输入缓存
