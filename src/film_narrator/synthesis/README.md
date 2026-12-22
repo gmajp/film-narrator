@@ -1,6 +1,6 @@
 # 视频合成 —— 解说视频匹配与渲染
 
-管线：解说稿定稿 → 句子表 → 场匹配(LLM) → 剪辑表 → 摆放自检 → 渲染成片。
+管线：解说稿定稿 → 剪辑工作台(句子表/画面匹配/落时间/渲染一体)。历史独立脚本 scene_match.py 已于 12-22 移除，匹配统一走工作台。
 **输出约定（261209）：成片 → `../projects/<id>/产物/成片/`（`profile.out_dir`）；③ 工程中间件在 `../projects/<id>/合成/`。旧 `output/07_视频`、`中间产物/` 已退役。**
 
 ## 目录结构
@@ -10,7 +10,6 @@
 ├── 脚本/                      管线核心（独立脚本只到「摆放自检」；TTS/字幕/渲染已并入工作台）
 │   ├── profile.py             影片档案/项目工作目录解析器（所有脚本从这里取路径与参数）
 │   ├── build_sentences.py     定稿→句子表(v23_lines/v23_R，原声句fused秒点+合并)
-│   ├── scene_match.py         LLM 场匹配：解说句→剪辑表(帧段)。env: LINES/TABOUT
 │   └── match_from_table.py    剪辑表→anchors+报告+验收清单。env: TAB/VER/RSV
 │      （历史脚本 build_subs.py / tts_prefetch.py / render.py / build_global_desc_index.py
 │        已于 261206 归档，其功能并入 routes.py
@@ -34,7 +33,6 @@
 ```bash
 cd 视频合成
 python3 脚本/build_sentences.py                                        # 定稿→句子表
-LINES=v23_lines.tsv TABOUT=剪辑表_v23.tsv python3 脚本/scene_match.py  # LLM匹配(人工回修标红)
 TAB=剪辑表_v23.tsv VER=v23 RSV=v23_R.tsv python3 脚本/match_from_table.py   # →anchors+验收清单
 film-narrator studio
 ```

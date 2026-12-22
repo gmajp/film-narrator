@@ -1597,7 +1597,6 @@ def backup_draft(fp):
     q.write_text(fp.read_text(encoding="utf-8"),encoding="utf-8")
     for old in sorted(h.glob(fp.stem+"_*"),key=lambda p:p.stat().st_mtime)[:-30]: old.unlink(missing_ok=True)
     return q
-PIPE={"running":False,"done":False,"log":"","step":""}
 FLOW_FP=BASE/"state/flow_stamp.json"
 def flow():
     cfg=loadj(CFG_FP,{}); dr=cfg.get("draft","")
@@ -1614,62 +1613,6 @@ def flow():
     return {"s1":{"exported":bool(fm),"stale":bool(s1_st)},
             "s2":{"draft":bool(dm)},
             "s3":{"done":bool(am),"stale":bool(s3_st)}}
-def pipe_info():
-    cfg=loadj(CFG_FP,{}); f=newest_final()
-    return {"draft":cfg.get("draft",""),"ver":cfg.get("ver",""),"final":str(f) if f else ""}
-def pipe_run():
-    import subprocess,time as _tm
-    cfg=loadj(CFG_FP,{}); f=newest_final()
-    if not f: return {"ok":False,"err":"请先在①导出剧本"}
-    if not cfg.get("draft") or not Path(cfg["draft"]).exists(): return {"ok":False,"err":"请先在②设定合成输入"}
-    ver=cfg.get("ver","v23")
-    def run():
-        PIPE.update(running=True,done=False,log="",step="")
-        try:
-            cfg2=dict(cfg); cfg2["script_marked"]=str(f)
-            savej(CFG_FP,cfg2)
-            match=_text_profile("match")
-            match_env=({"MATCH_API_KEY":match["key"],"MATCH_API_BASE":match["base"],
-                        "MATCH_MODEL":match["model"]} if match.get("model") and match.get("key") else {})
-            steps=[("① 句子表",[sys.executable,str(ROOT/"src/film_narrator/synthesis/scripts/build_sentences.py")],{}),
-                   ("② 场匹配 LLM",[sys.executable,str(ROOT/"src/film_narrator/synthesis/scripts/scene_match.py")],
-                    {**match_env,"LINES":"%s_lines.tsv"%ver,"TABOUT":"剪辑表_%s.tsv"%ver}),
-                   ("③ 剪辑表→anchors",[sys.executable,str(ROOT/"src/film_narrator/synthesis/scripts/match_from_table.py")],
-                    {"TAB":"剪辑表_%s.tsv"%ver,"VER":ver,"RSV":"%s_R.tsv"%ver})]
-            import shutil
-            mid=_pf.mid_dir(); hist=_pf.hist_dir()
-            snap=hist/("prep_backup_"+_tm.strftime("%m%d_%H%M%S")); snap.mkdir(parents=True,exist_ok=True)
-            for nm in ["剪辑表_%s.tsv"%ver,"%s_lines.tsv"%ver,"%s_R.tsv"%ver,"anchors_%s.txt"%ver]:
-                q=mid/nm
-                if q.exists() and q.stat().st_size>0: shutil.copy2(q,snap)
-            for o in sorted(hist.glob("prep_backup_*"))[:-5]: shutil.rmtree(o,ignore_errors=True)
-            def abort(msg):
-                for q in snap.iterdir(): shutil.copy2(q,mid/q.name)
-                PIPE["log"]+="\n✗ "+msg+"\n已回滚，现有合成表未被覆盖。"
-                PIPE["done"]=False
-            for name,cmd,env in steps:
-                PIPE["step"]=name
-                e=dict(os.environ); e.update(env); e["PYTHONUNBUFFERED"]="1"; e["VZB_PROJECT"]=_cur_id()
-                r=subprocess.run(cmd,cwd=str(ROOT/"src/film_narrator/synthesis"),capture_output=True,text=True,timeout=5400,env=e)
-                PIPE["log"]+="\n══ %s ══\n"%name+(r.stdout or "")[-2500:]
-                if r.returncode!=0:
-                    PIPE["log"]+="\n✗ 失败："+(r.stderr or "")[-2500:]
-                    PIPE["done"]=False; return
-                if name.startswith("①"):
-                    lp=mid/("%s_lines.tsv"%ver)
-                    n=sum(1 for x in (lp.read_text(encoding="utf-8").splitlines() if lp.exists() else []) if x.strip())
-                    if n==0: abort("解说稿解析到 0 句（需要 解说：/【原片】/【场景N｜】 行格式）——请在②打开稿子点「⇄ 转换格式」，或转换版设为合成输入"); return
-            rows=_pf.rows_fp()
-            if rows.exists(): rows.rename(_pf.rows_backup_fp(_tm.strftime("%m%d_%H%M")))     # 备份归 合成/历史/
-            st=loadj(FLOW_FP,{})
-            dp=Path(cfg.get("draft","/x"))
-            st["s3_draft"]=cfg.get("draft",""); st["s3_dm"]=dp.stat().st_mtime if dp.exists() else 0
-            savej(FLOW_FP,st)
-            PIPE["done"]=True
-        except Exception as ex: PIPE["log"]="✗ "+str(ex)
-        finally: savej(CFG_FP,cfg); PIPE["running"]=False
-    _TH.Thread(target=run,daemon=True).start()
-    return {"ok":True}
 def _exp_tpl(it):
     """无原文可依据时（新增行）按 combine 模板渲染：--> 后不接空格，画面行为 ▲+空格。"""
     t0=float(it.get("t0") or 0.0); t1=float(it.get("t1") or t0); k=it.get("kind")
@@ -2887,7 +2830,6 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                             "note":d.get("note",""),"src_video":(_mv or d.get("src_video","")),"steps":steps,"stage":stage,
                             **({"importing":True,"import_pct":_ip.get("pct",0),"import_err":_ip.get("err","")} if _ip else {})})
             self._j({"projects":out,"current":cur})
-        elif u=="/api/pipe_info": self._j(pipe_info())
         elif u=="/api/flow": self._j(flow())
         elif u=="/api/gen_status": self._j(GEN)
         elif u=="/api/tts_status":
@@ -2913,7 +2855,6 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
         elif u=="/api/voice_status":
             cfg=_tts_cfg(); nm=gen_narrator()
             self._j({"has_key":bool(_moss_key()),"narrator":nm,"voice_id":(cfg.get("voices") or {}).get(nm,""),"voices":cfg.get("voices",{})})
-        elif u=="/api/pipe_status": self._j(PIPE)
         elif u=="/api/scripts":
             f=newest_final()
             cfg=loadj(CFG_FP,{})
@@ -3854,7 +3795,6 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             except Exception as exc:
                 self._j({"ok":False,"err":"载入时间轴失败："+str(exc)[:160]},500); return
             self._j({"ok":True,"rows":len(rows),"narr":sum(1 for r_ in rows if not r_[4]),"orig":sum(1 for r_ in rows if r_[4]),"unmatched":unmatched,"ts_ok":ts_ok,"ts_miss":ts_miss,"ts_rev":ts_rev,"ts_gap":ts_gap,"gapdetail":[[n,s,[[a,b] for a,b in sk]] for n,s,sk in GAPLOG[:20]],"changed":len(rows),"draft":Path(dr).name})
-        elif u=="/api/pipe_run": self._j(pipe_run())
         elif u=="/api/gen_model":
             mid=str(b.get("model") or "")
             if not models.has("narration",mid):

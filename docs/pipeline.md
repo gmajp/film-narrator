@@ -42,7 +42,7 @@ storyboard/scripts · sourcecheck/scripts · synthesis/{脚本,剪辑工作台,�
                                                                             ▼
        ② 解说稿（generate.py：剧本 → 口播稿） → 产物/解说稿/studio_*/解说稿_<片>.md
                                                                             ▼
-       ③ 视频合成（build_sentences → scene_match → match_from_table → 剪辑工作台[补TTS/句级字幕/渲染]）
+       ③ 视频合成（剪辑工作台：句子表 → 画面匹配 → 落时间 → TTS/字幕/渲染）
             → 产物/成片/解说_*.mp4
 ```
 
@@ -89,12 +89,11 @@ storyboard/scripts · sourcecheck/scripts · synthesis/{脚本,剪辑工作台,�
 
 **档案制**：写死电影信息在 `projects/<id>/profile.json`（无项目系统时回落 `config/影片.json`）；换片只改它，所有脚本经 `脚本/profile.py` 取路径与参数。
 
-> 独立脚本只剩 `profile / build_sentences / scene_match / match_from_table`；原 `build_subs / tts_prefetch / render` 的功能已并入 `剪辑工作台/routes.py`，旧脚本已归档（不入库）。
+> 独立脚本只剩 `profile / build_sentences / match_from_table`（scene_match 已移除，匹配统一走工作台）；原 `build_subs / tts_prefetch / render` 的功能已并入 `剪辑工作台/routes.py`，旧脚本已归档（不入库）。
 
 | 步 | 工具 | 产物 |
 |---|---|---|
 | 1 | scripts/build_sentences.py | v23_lines.tsv 句子表；v23_R.tsv 原声段秒点(fused精确+向前跟踪+相邻≤8s合并) |
-| 2 | scripts/scene_match.py | 剪辑表（LLM 逐句→镜头帧段，人工回修标红） |
 | 3 | scripts/match_from_table.py | anchors 渲染指令 + 报告 + 验收清单（重叠/倒挂/需回修自检） |
 | 4 | **剪辑工作台**（由 `film-narrator studio` 自动拉起） | 内建 补TTS缓存 / 句级字幕(原build_subs) / 渲染(原render) → **projects/<id>/产物/成片/解说_*.mp4** |
 
@@ -147,7 +146,7 @@ $PY src/film_narrator/scriptgen/windowing/probe_moderation.py --run $RUN --scene
 
 # 视频合成（取句之后都在剪辑工作台里）
 cd src/film_narrator/synthesis && python3 scripts/build_sentences.py
-LINES=v23_lines.tsv TABOUT=剪辑表.tsv python3 scripts/scene_match.py
+(匹配已并入工作台 /api/rematch)
 TAB=剪辑表.tsv VER=v23 RSV=v23_R.tsv python3 scripts/match_from_table.py
 # 视频合成由创作台提供
 film-narrator studio
