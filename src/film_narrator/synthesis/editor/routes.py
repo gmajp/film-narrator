@@ -1029,6 +1029,16 @@ def gtxt(gstr):
 def g_to_time(gstr):
     return _ops.g_to_time(gstr,GTIME)
 EP="https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+def _match_opt(key,default):
+    # matching_model.json 的可选数值参数（batch_cap/tok_per_row），热读免重启；缺省回退默认
+    try: return int(json.loads(MATCH_MODEL_FP.read_text(encoding="utf-8")).get(key) or default)
+    except Exception: return default
+def _match_extra():
+    # matching_model.json 里除 model 外的键，原样并入请求body（如 enable_thinking:false）；文件热读
+    try:
+        d=json.loads(MATCH_MODEL_FP.read_text(encoding="utf-8"))
+        return {k:v for k,v in d.items() if k not in ("model","label","batch_cap","tok_per_row")}
+    except Exception: return {}
 def _match_model():
     try: return json.loads(MATCH_MODEL_FP.read_text(encoding="utf-8")).get("model","qwen-plus")
     except Exception: return "qwen-plus"
@@ -1061,6 +1071,7 @@ def call_msgs(messages,maxtok=6000,prog=None):
     if not key: raise RuntimeError("缺 key: 请设环境变量 DASHSCOPE_API_KEY 或在 config.toml 的 [providers.dashscope] 填 api_key")
     # 动态读 matching_model.json，改模型免重启
     b={"model":_match_model(),"messages":messages,"max_tokens":maxtok,"temperature":0.2,"stream":True,"stream_options":{"include_usage":True}}
+    b.update(_match_extra())
     req=urllib.request.Request(EP,data=json.dumps(b).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
     last=None
     for a in range(3):
@@ -1156,9 +1167,15 @@ def neighbor_msg(lines):
         mark=" ←匹配这一行" if i in marks else ""
         seg.append("%d\t%s%s"%(i,x["text"],mark))
     return "\n".join(seg)
-def one_call(msg2,maxtok=8000,prog=None):
+def one_call(msg2,maxtok=16000,prog=None,raw_name=""):
     msgs=[{"role":"user","content":rules_anchor()},{"role":"user","content":msg2}]
-    return parse_table(call_msgs(msgs,maxtok=maxtok,prog=prog))
+    out=call_msgs(msgs,maxtok=maxtok,prog=prog)
+    if raw_name:
+        try:   # 留档模型原始输出（旧场级脚本有raw_dump，批量路径没有——崩盘时无法复盘格式）
+            rd=SESS_FP.parent/"match_raw"; rd.mkdir(exist_ok=True)
+            (rd/(raw_name+".txt")).write_text("# model=%s maxtok=%d\n"%(_match_model(),maxtok)+out,encoding="utf-8")
+        except Exception as _e: print("[one_call] raw留档失败:",_e,flush=True)
+    return parse_table(out)
 def batch_match(grp,base=0):
     # 一批=一个无状态请求；锚点msg1全批共用(缓存命中)；批间连贯靠"前情参考"输入而非历史
     want=set(r["idx"] for r in grp)
@@ -1169,13 +1186,18 @@ def batch_match(grp,base=0):
         if g: refs.append("%d|%s|%s"%(r["idx"],r["text"],g))
     msg2=""
     if refs: msg2="【前情参考(可能不准,仅供定位)】\n"+"\n".join(refs)+"\n"
-    msg2+="【本批待匹配,逐行输出】\n"+"\n".join("%d\t%s"%(r["idx"],r["text"]) for r in grp)
-    got={k:v for k,v in one_call(msg2,prog=(base,len(grp))).items() if k in want}
+    _lo,_hi=grp[0]["idx"],grp[-1]["idx"]
+    msg2+="【本批待匹配,逐行输出:行号仅限%d~%d共%d行,不得输出此范围外的行号】\n"%(_lo,_hi,len(grp))+"\n".join("%d\t%s"%(r["idx"],r["text"]) for r in grp)
+    got={k:v for k,v in one_call(msg2,maxtok=max(4000,_match_opt("tok_per_row",120)*len(grp)),prog=(base,len(grp)),raw_name="b%03d_r0"%base).items() if k in want}
     miss=[r for r in grp if r["idx"] not in got]
     for rd in range(2):
         if job.get("stop"): break
         if not miss: break
-        g2={k:v for k,v in one_call("匹配标记为←的行(其余行仅为定位上下文，不要输出)：\n"+neighbor_msg(miss),prog=(base,len(grp))).items() if k in want}
+        g2={k:v for k,v in one_call("匹配标记为←的行(其余行仅为定位上下文，不要输出)：\n"+neighbor_msg(miss),
+                                    maxtok=max(4000,_match_opt("tok_per_row",120)*len(miss)),prog=(base,len(grp)),raw_name="b%03d_r%d"%(base,rd+1)).items() if k in want}
+        if not g2:
+            print("[batch_match] 补配轮0命中，止损跳出(余%d行留待复点)"%len(miss),flush=True)
+            break
         got.update(g2)
         miss=[r for r in grp if r["idx"] not in got]
     return got
@@ -1279,6 +1301,14 @@ def run_rematch(todo,progress,force_new=False):
     _maybe_reload_script()   # 先同步 ① 的最新剧本(含编辑覆盖层)
     if not SCRIPT_TXT: raise RuntimeError("剧本未加载")
     if SESS.get("ssig")!=script_sig() or not SESS.get("res"):
+        if (SESS.get("res") or {}) and SESS.get("ssig"):
+            _bk=SESS_FP.with_name("match_session.autobak_%s.json"%SESS["ssig"])
+            if not _bk.exists():
+                try:
+                    _d={k:SESS.get(k) for k in ("res","texts","usage","ssig","epoch","plan")}
+                    _bk.write_text(json.dumps(_d,ensure_ascii=False),encoding="utf-8")
+                    print("[rematch] 清缓存前自动快照 → %s"%_bk.name,flush=True)
+                except Exception as _e: print("[rematch] 自动快照失败:",_e,flush=True)
         SESS.update(res={},texts={},ssig=script_sig(),usage={"calls":0,"prompt":0,"cached":0,"compl":0})
     if force_new:   # 只重配勾选行，不毁其他缓存
         for r in todo:
@@ -1297,9 +1327,12 @@ def run_rematch(todo,progress,force_new=False):
     if pend:
         job["total"]=len(pend); job["done"]=0
         ndone=0
-        for bi in range(0,len(pend),250):
+        BATCH_CAP=_match_opt("batch_cap",120)          # 批行数上限，matching_model.json 可按项目覆盖；依据：输出≤60tok/行的模型 120行/批稳过，240行/批会顶 max_tokens 截断崩盘
+        _k=-(-len(pend)//BATCH_CAP) or 1; _size=-(-len(pend)//_k)   # 批数=⌈N/cap⌉，均匀切不强制打满（整除不加刀）
+        print("[rematch] %d行 → %d批×%d行"%(len(pend),_k,_size),flush=True)
+        for bi in range(0,len(pend),_size):
             if job.get("stop"): break
-            grp=pend[bi:bi+250]
+            grp=pend[bi:bi+_size]
             job["phase"]="画面匹配"
             try:
                 got=batch_match(grp,ndone)
@@ -1311,8 +1344,7 @@ def run_rematch(todo,progress,force_new=False):
                 continue
             sess_apply(got)
             sess_save()            # 批级增量落盘：后续批次炸了（额度/网络），已匹配批不陪葬
-            ndone+=len(grp); job["done"]=ndone
-            ndone+=len(grp); job["done"]=ndone
+            ndone+=len(grp); job["done"]=min(ndone,job["total"])
     job["phase"]="落时间"; job["total"]=len(todo); job["done"]=0
     _res=SESS.get("res") or {}
     for r in todo:
