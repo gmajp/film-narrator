@@ -29,9 +29,11 @@ jobs:
       - name: Lint (ruff)
         run: ruff check src tests
       - name: Type (mypy)
-        run: mypy src/film_narrator/core src/film_narrator/cli.py
+        run: mypy src/film_narrator/core src/film_narrator/cli.py src/film_narrator/services/timeline.py
       - name: Test + coverage gate
         run: pytest --cov=film_narrator.core --cov=film_narrator.cli --cov-report=term --cov-fail-under=50
+      - name: Coverage report (editor/services, informational)
+        run: pytest -q --cov=film_narrator.synthesis.editor --cov=film_narrator.services --cov-report=term
   platforms:
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.os == 'macos-latest' }}   # 公共仓库 mac 共享池排队数小时，超时/取消不作红灯；windows 仍阻断

@@ -1310,18 +1310,25 @@ def resync_slices():
         with _cf.ThreadPoolExecutor(max_workers=4) as ex: list(ex.map(_s,sl))
         job["phase"]="完成"
     return len(sl) if runjob(fn,"resync") else -1
+def _plan_batches(n,cap):
+    # 批数=⌈N/cap⌉(至少1)，每批=⌈N/批数⌉ 均匀切，整除不加刀。纯计算，供 run_rematch 与单测共用。
+    k=max(1,-(-n//cap)); return k,(-(-n//k) if n else 0)
+def _autobak(sess,fp):
+    # 清缓存前把现有结果落一份带签名快照；无结果/无签名/已存在则跳过。返回快照路径或 None。
+    if not (sess.get("res") and sess.get("ssig")): return None
+    bk=fp.with_name("match_session.autobak_%s.json"%sess["ssig"])
+    if bk.exists(): return None
+    _d={k:sess.get(k) for k in ("res","texts","usage","ssig","epoch","plan")}
+    bk.write_text(json.dumps(_d,ensure_ascii=False),encoding="utf-8")
+    return bk
 def run_rematch(todo,progress,force_new=False):
     _maybe_reload_script()   # 先同步 ① 的最新剧本(含编辑覆盖层)
     if not SCRIPT_TXT: raise RuntimeError("剧本未加载")
     if SESS.get("ssig")!=script_sig() or not SESS.get("res"):
-        if (SESS.get("res") or {}) and SESS.get("ssig"):
-            _bk=SESS_FP.with_name("match_session.autobak_%s.json"%SESS["ssig"])
-            if not _bk.exists():
-                try:
-                    _d={k:SESS.get(k) for k in ("res","texts","usage","ssig","epoch","plan")}
-                    _bk.write_text(json.dumps(_d,ensure_ascii=False),encoding="utf-8")
-                    print("[rematch] 清缓存前自动快照 → %s"%_bk.name,flush=True)
-                except Exception as _e: print("[rematch] 自动快照失败:",_e,flush=True)
+        try:
+            _bk=_autobak(SESS,SESS_FP)
+            if _bk: print("[rematch] 清缓存前自动快照 → %s"%_bk.name,flush=True)
+        except Exception as _e: print("[rematch] 自动快照失败:",_e,flush=True)
         SESS.update(res={},texts={},ssig=script_sig(),usage={"calls":0,"prompt":0,"cached":0,"compl":0})
     if force_new:   # 只重配勾选行，不毁其他缓存
         for r in todo:
@@ -1341,7 +1348,7 @@ def run_rematch(todo,progress,force_new=False):
         job["total"]=len(pend); job["done"]=0
         ndone=0
         BATCH_CAP=_match_opt("batch_cap",120)          # 批行数上限，matching_model.json 可按项目覆盖；依据：输出≤60tok/行的模型 120行/批稳过，240行/批会顶 max_tokens 截断崩盘
-        _k=-(-len(pend)//BATCH_CAP) or 1; _size=-(-len(pend)//_k)   # 批数=⌈N/cap⌉，均匀切不强制打满（整除不加刀）
+        _k,_size=_plan_batches(len(pend),BATCH_CAP)   # 批数=⌈N/cap⌉，均匀切不强制打满（整除不加刀）
         print("[rematch] %d行 → %d批×%d行"%(len(pend),_k,_size),flush=True)
         for bi in range(0,len(pend),_size):
             if job.get("stop"): break
