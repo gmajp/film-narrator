@@ -64,6 +64,12 @@ input[type=file]{display:none}
 .genrow{display:flex;gap:6px;align-items:center;margin-bottom:9px}
 .genrow .k{flex:0 0 48px;white-space:nowrap}
 .genrow .sel{height:32px}
+/* 风格与模型两块做成等宽、都带下拉三角的选择样式 */
+.genrow .selwrap{position:relative;flex:1 1 0;min-width:0}
+.genrow .sel{-webkit-appearance:none;appearance:none;width:100%;padding-right:26px;background:#1c2230;border-color:#2b3446;color:#cfd5df}
+.genrow .selwrap::after{content:"\25BE";position:absolute;right:9px;top:50%;transform:translateY(-50%);color:#78828f;font-size:11px;line-height:1;pointer-events:none}
+#genmodel-picker{flex:1 1 0;min-width:0;display:flex}
+#genmodel-picker .mp-btn{width:100%;max-width:none!important}
 .genrow .dash{color:var(--dim);margin:0 -3px}
 .genrow .unit{font-size:12px;color:var(--dim);white-space:nowrap}
 .genrow .finp{width:66px}
@@ -72,7 +78,7 @@ input[type=file]{display:none}
 #genmodel{flex:1.12 1 0;min-width:0}
 .genrow{gap:6px;margin-bottom:8px}
 .genrow .swt{font-size:11px;color:var(--dim)}
-.finp{width:64px;background:#10131a;border:1px solid var(--line);border-radius:6px;color:var(--txt);padding:4px 6px;font-size:12px;font-family:inherit}
+.finp{width:64px;background:#0a0c0f;border:1px solid #2b3446;border-radius:6px;color:var(--txt);padding:4px 6px;font-size:12px;font-family:inherit}
 .finp::placeholder{color:var(--faint)}
 .ptip{font-size:12px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sw{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--dim);cursor:pointer;white-space:nowrap;flex-shrink:0}
@@ -159,7 +165,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   </div>
  </div>
  <div class=card><h4>生成解说稿</h4>
-  <div class=genrow><select id=genstyle class=sel onchange="setStyle(this.value)" title="解说稿风格"></select><select id=genmodel class=sel onchange="setModel(this.value)" title="生成模型"></select></div>
+  <div class=genrow><span class=selwrap><select id=genstyle class=sel onchange="setStyle(this.value)" title="解说稿风格"></select></span><span id=genmodel-picker class=model-picker></span></div>
   <div class=genrow><span class=k>思考</span><label class=sw title="开启=先推理再写（更准更慢）；关闭=直接写（快）"><input type=checkbox id=genthink onchange=setThinking()><span class=swt>推理</span></label></div>
   <div class=genrow id=paramRow><span class=k title="只算解说行的总字数">字数</span>
    <input id=gwMin class=finp aria-label="字数下限" type=number min=100 max=20000 step=50 placeholder="3000" title="字数下限（留空＝默认 3000）" onchange=setParams()>
@@ -358,17 +364,15 @@ async function setParams(){const b={};GPRK.forEach(([k,id])=>b[k]=$(id).value.tr
 async function loadThinking(){try{const m=await(await fetch("/api/gen_thinking")).json();$("genthink").checked=(m.thinking!=="off");}catch(e){}}
 async function setThinking(){const v=$("genthink").checked?"on":"off";await api("/api/gen_thinking",{thinking:v});toast("思考："+(v==="on"?"开(更准更慢)":"关(快)"));}
 async function loadStyle(){const m=await(await fetch("/api/gen_style")).json();
- $("genstyle").innerHTML=(m.options||[]).map(o=>'<option'+(o===m.style?" selected":"")+'>'+o+'</option>').join("");refreshFp();}
+ $("genstyle").innerHTML='<option value="" disabled selected hidden>选择文案类型</option>'+(m.options||[]).map(o=>'<option>'+o+'</option>').join("");refreshFp();}
 async function setStyle(v){await api("/api/gen_style",{style:v});toast("解说风格："+v);refreshFp();}
 async function loadModel(){const m=await(await fetch("/api/gen_model")).json();
  const select=$("genmodel");
  // 页面每次从磁盘读、服务进程只在启动时加载一次代码，两者版本会错位：
  // 旧进程返回字符串数组，新进程返回对象数组。统一成对象，避免下拉渲染成一片空白。
- const opts=(m.options||[]).map(o=>typeof o==="string"?{id:o,label:o,model:o}:o);
- select.replaceChildren(...(opts.length?opts.map(o=>new Option(o.label||o.model,o.id,false,o.id===m.model))
-   :[new Option("未配置模型，请编辑 ~/.film-narrator/narration.json","")]));
- select.disabled=!opts.length;
- select.title=opts.length?"来自 ~/.film-narrator/narration.json":"解说稿模型来自本机配置文件，首次启动会自动生成";
+ ModelPicker.invalidate();
+ ModelPicker.init(select.closest('.model-picker')||document.getElementById('genmodel-picker'),{
+   task:'narration',current:{model:m.model||''},onChange:function(v){setModel(v.model)}});
  $("genthink").closest(".genrow").style.display=m.thinking===false?"none":"";}
 if(window.BroadcastChannel) new BroadcastChannel("studio-models").onmessage=()=>loadModel();
 async function setModel(v){const r=await api("/api/gen_model",{model:v});
@@ -446,5 +450,13 @@ function fmt(sec){sec=Math.round((+sec||0)*1000)/1000;if(sec<0)sec=0;
  document.addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;if(e.key.toLowerCase()==='f'){e.preventDefault();toggleFs()}});
  setIcons();
 })();
+</script>
+<script src="model_picker.js"></script>
+<script>
+ModelPicker.init(document.getElementById('genmodel-picker'), {
+  task: 'narration',
+  current: {},
+  onChange: function(v) { setModel(v.model); }
+});
 </script>
 </body></html>
