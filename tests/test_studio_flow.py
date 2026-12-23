@@ -87,8 +87,10 @@ def test_single_port(tmp_path):
         assert "/editor/" in request("/step3?embed=1")
         assert "/editor/api/rows" in request("/editor/")
         assert "busy" in json.loads(request("/editor/api/status"))
-        assert json.loads(request(f"/editor/api/rows?project={quote('电影1')}"))[0]["text"] == "解说词1"
-        assert json.loads(request(f"/editor/api/rows?project={quote('电影2')}"))[0]["text"] == "解说词2"
+        r1 = json.loads(request(f"/editor/api/rows?project={quote('电影1')}"))
+        assert r1[0]["text"] == "解说词1"
+        r2 = json.loads(request(f"/editor/api/rows?project={quote('电影2')}"))
+        assert r2[0]["text"] == "解说词2"
     finally:
         proc.terminate()
         proc.wait(timeout=10)

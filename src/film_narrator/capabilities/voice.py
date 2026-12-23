@@ -6,12 +6,12 @@
 
 各厂商的默认端点/模型常量集中在 PROVIDERS 里，settings 与 editor 共用，避免重复实现。
 """
-import os
 import json
+import os
 import time
-import urllib.request
-import urllib.parse
 import urllib.error
+import urllib.parse
+import urllib.request
 
 
 def _http(url, data=None, headers=None, method=None, timeout=120):
@@ -22,15 +22,18 @@ def _http(url, data=None, headers=None, method=None, timeout=120):
 
 def _multipart(fields, files):
     """fields: {name: str}; files: {name: (filename, bytes, content_type)} -> (body, boundary)"""
-    boundary = "----fncl%d" % int(time.time() * 1000)
+    boundary = f"----fncl{int(time.time() * 1000)}"
     out = bytearray()
     for k, v in fields.items():
-        out += ('--%s\r\nContent-Disposition: form-data; name="%s"\r\n\r\n%s\r\n' % (boundary, k, v)).encode()
+        part = (f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"'
+                f'\r\n\r\n{v}\r\n')
+        out += part.encode()
     for k, (fn, blob, ctype) in files.items():
-        out += ('--%s\r\nContent-Disposition: form-data; name="%s"; filename="%s"\r\nContent-Type: %s\r\n\r\n'
-                % (boundary, k, fn, ctype)).encode()
+        hdr = (f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"; '
+               f'filename="{fn}"\r\nContent-Type: {ctype}\r\n\r\n')
+        out += hdr.encode()
         out += blob + b"\r\n"
-    out += ("--%s--\r\n" % boundary).encode()
+    out += (f"--{boundary}--\r\n").encode()
     return bytes(out), boundary
 
 
@@ -47,7 +50,7 @@ def moss_clone(key, ref_wav_path, name, base="https://api.mosi.cn/v1", model=Non
         "Content-Type": "multipart/form-data; boundary=" + bd}))
     vid = r.get("id") or (r.get("voice") or {}).get("id") or r.get("voice_id")
     if not vid:
-        raise RuntimeError("MOSS 未返回 voice_id：%s" % str(r)[:160])
+        raise RuntimeError(f"MOSS 未返回 voice_id：{str(r)[:160]}")
     return str(vid)
 
 
@@ -85,14 +88,14 @@ def minimax_clone(key, ref_wav_path, name, base="https://api.minimaxi.chat/v1", 
         "Content-Type": "multipart/form-data; boundary=" + bd}))
     fid = (up.get("file") or {}).get("file_id") or up.get("id") or up.get("file_id")
     if not fid:
-        raise RuntimeError("MiniMax 上传未返回 file_id：%s" % str(up)[:160])
+        raise RuntimeError(f"MiniMax 上传未返回 file_id：{str(up)[:160]}")
     vid = "fn" + str(int(time.time() * 1000))[-11:]
     cb = json.dumps({"file_id": fid, "voice_id": vid, "model": model or "speech-02-hd"}).encode()
     cr = json.loads(_http(base + "/voice_clone", data=cb, headers={
         "Authorization": "Bearer " + key, "Content-Type": "application/json"}))
     br = cr.get("base_resp") or {}
     if br.get("status_code") not in (0, None):
-        raise RuntimeError("MiniMax 克隆失败：%s" % str(cr)[:160])
+        raise RuntimeError(f"MiniMax 克隆失败：{str(cr)[:160]}")
     return vid
 
 
@@ -113,7 +116,7 @@ def minimax_synth(key, voice_id, text, base="https://api.minimaxi.chat/v1",
         raise RuntimeError("MiniMax 合成失败：%s" % (br.get("status_msg") or str(r)[:160]))
     audio = (r.get("data") or {}).get("audio")
     if not audio:
-        raise RuntimeError("MiniMax 未返回音频：%s" % str(r)[:160])
+        raise RuntimeError(f"MiniMax 未返回音频：{str(r)[:160]}")
     try:
         return bytes.fromhex(audio)
     except Exception:
@@ -139,7 +142,7 @@ def elevenlabs_clone(key, ref_wav_path, name, base="https://api.elevenlabs.io/v1
         "Content-Type": "multipart/form-data; boundary=" + bd}))
     vid = r.get("voice_id") or r.get("id")
     if not vid:
-        raise RuntimeError("ElevenLabs 未返回 voice_id：%s" % str(r)[:160])
+        raise RuntimeError(f"ElevenLabs 未返回 voice_id：{str(r)[:160]}")
     return str(vid)
 
 
@@ -151,14 +154,15 @@ def elevenlabs_synth(key, voice_id, text, base="https://api.elevenlabs.io/v1",
     if not voice_id:
         raise RuntimeError("尚未克隆音色")
     bd = json.dumps({"text": text, "model_id": model_id}).encode()
-    return _http("%s/text-to-speech/%s?output_format=mp3_44100_128" % (base, voice_id),
+    return _http(f"{base}/text-to-speech/{voice_id}?output_format=mp3_44100_128",
                  data=bd, headers={"xi-api-key": key, "Content-Type": "application/json"})
 
 
 # 厂商（key 按厂商配）→ 该厂商可用的克隆/合成模型
 PROVIDERS = {
-    "moss":       {"name": "阿里云百炼", "clone": moss_clone,      "synth": moss_synth,
-                   "models": [{"id": "moss-tts-2.0-flash-preview", "name": "moss-tts-2.0-flash-preview"}]},
+    "moss":       {"name": "阿里云百炼", "clone": moss_clone, "synth": moss_synth,
+                   "models": [{"id": "moss-tts-2.0-flash-preview",
+                               "name": "moss-tts-2.0-flash-preview"}]},
     "minimax":    {"name": "MiniMax",    "clone": minimax_clone,    "synth": minimax_synth,
                    "models": [{"id": "speech-02-hd", "name": "speech-02-hd"},
                               {"id": "speech-02-turbo", "name": "speech-02-turbo"}]},
@@ -198,9 +202,10 @@ def azure_synth(key, voice, text, region="eastasia"):
     if not region:
         raise RuntimeError("未配置 Azure 区域 Region")
     esc = (text or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    ssml = ("<speak version='1.0' xml:lang='zh-CN'><voice name='%s'>%s</voice></speak>"
-            % (voice or "zh-CN-XiaoxiaoNeural", esc))
-    url = "https://%s.tts.speech.microsoft.com/cognitiveservices/v1" % region
+    vname = voice or "zh-CN-XiaoxiaoNeural"
+    ssml = (f"<speak version='1.0' xml:lang='zh-CN'>"
+            f"<voice name='{vname}'>{esc}</voice></speak>")
+    url = f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1"
     return _http(url, data=ssml.encode("utf-8"), headers={
         "Ocp-Apim-Subscription-Key": key, "Content-Type": "application/ssml+xml",
         "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3",
@@ -208,8 +213,9 @@ def azure_synth(key, voice, text, region="eastasia"):
 
 
 def gtts_synth(key, voice, text, lang=None):
-    from gtts import gTTS
     import io
+
+    from gtts import gTTS
     buf = io.BytesIO()
     gTTS(text=text or " ", lang=voice or lang or "zh").write_to_fp(buf)
     return buf.getvalue()
@@ -224,14 +230,14 @@ def doubao_synth(key, voice, text, app_id=None, cluster="volcengine_tts"):
         "user": {"uid": "film-narrator"},
         "audio": {"voice": voice or "BV700_streaming", "encoding": "mp3",
                   "speed_ratio": 1.0},
-        "request": {"reqid": "fn%d" % int(time.time() * 1000), "text": text,
+        "request": {"reqid": f"fn{int(time.time() * 1000)}", "text": text,
                     "operation": "query"},
     }).encode()
     r = json.loads(_http("https://openspeech.bytedance.com/api/v1/tts", data=bd, headers={
         "Authorization": "Bearer; " + key, "Content-Type": "application/json"}))
     data = r.get("data")
     if not data:
-        raise RuntimeError("豆包未返回音频：%s" % str(r)[:160])
+        raise RuntimeError(f"豆包未返回音频：{str(r)[:160]}")
     import base64
     return base64.b64decode(data)
 
@@ -243,7 +249,7 @@ def elevenlabs_list_voices(key, base="https://api.elevenlabs.io/v1"):
 
 
 def azure_list_voices(key, region="eastasia"):
-    url = "https://%s.tts.speech.microsoft.com/cognitiveservices/v1/voices/list" % region
+    url = f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1/voices/list"
     r = json.loads(_http(url, headers={"Ocp-Apim-Subscription-Key": key}))
     out = []
     for v in r:
@@ -253,14 +259,16 @@ def azure_list_voices(key, region="eastasia"):
     return out[:40]
 
 
-# 配音厂商注册表（name=官方名；free=无需 Key；voices=内置可选音色；list_voices=配 Key 后实时拉取；need=额外字段）
+# 配音厂商注册表：name=官方名；free=无需 Key；voices=内置音色；
+# list_voices=配 Key 后实时拉取；need=额外字段
 TTS_PROVIDERS = {
     "openai": {"name": "OpenAI", "synth": openai_synth,
                "voices": [{"id": v, "name": v.title()} for v in
                           ["alloy", "echo", "fable", "onyx", "nova", "shimmer"]]},
     "siliconflow": {"name": "硅基流动", "synth": siliconflow_synth,
                     "voices": [{"id": "FunAudioLLM/CosyVoice2-0.5B", "name": "CosyVoice2-0.5B"}]},
-    "azure": {"name": "Azure 语音", "synth": azure_synth, "need": "region", "list_voices": azure_list_voices,
+    "azure": {"name": "Azure 语音", "synth": azure_synth, "need": "region",
+              "list_voices": azure_list_voices,
               "voices": [{"id": "zh-CN-XiaoxiaoNeural", "name": "晓晓 · 温柔女声"},
                          {"id": "zh-CN-XiaoyiNeural", "name": "晓伊 · 甜美女声"},
                          {"id": "zh-CN-YunxiNeural", "name": "云希 · 阳光男声"},
@@ -271,8 +279,8 @@ TTS_PROVIDERS = {
     "doubao": {"name": "火山方舟（豆包语音）", "synth": doubao_synth, "need": "app_id",
                "voices": [{"id": "BV700_streaming", "name": "通用女声"},
                           {"id": "BV001_streaming", "name": "通用男声"}]},
-    "elevenlabs": {"name": "ElevenLabs", "synth": elevenlabs_synth, "list_voices": elevenlabs_list_voices,
-                   "voices": []},
+    "elevenlabs": {"name": "ElevenLabs", "synth": elevenlabs_synth,
+                   "list_voices": elevenlabs_list_voices, "voices": []},
 }
 
 def clone(provider, key, ref_wav_path, name, model=None):
