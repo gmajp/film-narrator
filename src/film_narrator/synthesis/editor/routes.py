@@ -106,6 +106,7 @@ EDGE_VOICES=[("zh-CN-XiaoxiaoNeural","晓晓 · 温柔女声"),("zh-CN-XiaoyiNeu
  ("zh-CN-YunyangNeural","云扬 · 播报男声"),("zh-CN-YunhaoNeural","云浩 · 沉稳男声"),
  ("zh-CN-XiaoxuanNeural","晓萱 · 才气女声"),("zh-CN-XiaomoNeural","晓墨 · 知性女声"),
  ("zh-CN-YunyeNeural","云夜 · 磁性男声"),("zh-CN-XiaobeiNeural","晓北 · 东北女声")]
+BAIDU_VOICES=[(0,"度小美 · 标准女声"),(1,"度小宇 · 标准男声"),(3,"度逍遥 · 情感男声"),(4,"度丫丫 · 可爱童声")]
 def _edge_voice_id():
     """当前应使用的 edge 音色ID：选了 edge 具体音色则用之，否则回退项目默认 VOICE。"""
     v=voice_sel()
@@ -118,7 +119,8 @@ def _edge_voice_label(vid=None):
     return _EDGE_ZH.get(short,short)
 def _voice_tag():
     v=voice_sel(); m=v.get("mode","edge")
-    if m=="moss":  return "moss:"+str(v.get("voice_id",""))
+    if m in ("moss","minimax","elevenlabs"):  return m+":"+str(v.get("voice_id",""))
+    if m in _TTS_MODES: return m+":"+str(v.get("voice_id",""))
     if m=="baidu": return "baidu:"+str(v.get("voice_id",""))
     return "edge:"+_edge_voice_id()
 def _moss_synth(text, voice_id):
@@ -131,6 +133,58 @@ def _moss_synth(text, voice_id):
     url=r.get("url") or (r.get("data") or {}).get("url")
     if not url: raise RuntimeError("MOSS 未返回音频 url")
     with urllib.request.urlopen(url,timeout=60) as resp: return resp.read()
+
+def _clone_key_r(provider):
+    c=_vj(TTS_CFG,{})
+    if provider=="moss":       return c.get("MOSS_API_KEY","") or _tts_secret("MOSS_API_KEY")
+    if provider=="minimax":    return c.get("MINIMAX_API_KEY","") or _tts_secret("MINIMAX_API_KEY") or os.getenv("MINIMAX_API_KEY","")
+    if provider=="elevenlabs": return c.get("ELEVENLABS_API_KEY","") or _tts_secret("ELEVENLABS_API_KEY") or os.getenv("ELEVENLABS_API_KEY","")
+    return ""
+def _clone_synth(provider, text, voice_id):
+    from film_narrator.capabilities import voice as _V
+    key=_clone_key_r(provider)
+    if not key: raise RuntimeError("未配置 %s API Key"%provider)
+    return _V.synth(provider, key, voice_id, text)
+
+# ── 配音合成引擎（TTS）：openai/siliconflow/azure/gtts/doubao ──
+_TTS_MODES=("openai","siliconflow","azure","gtts","doubao")
+def _tts_key_r(provider):
+    c=_vj(TTS_CFG,{})
+    if provider=="openai":      return (_cfg.providers().get("openai",{}).get("api_key","") or _tts_secret("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY","")), {}
+    if provider=="siliconflow": return (_cfg.providers().get("siliconflow",{}).get("api_key","") or _tts_secret("SILICONFLOW_API_KEY") or os.getenv("SILICONFLOW_API_KEY","")), {}
+    if provider=="azure":       return (c.get("AZURE_SPEECH_KEY","") or _tts_secret("AZURE_SPEECH_KEY"), {"region": c.get("AZURE_SPEECH_REGION","") or _tts_secret("AZURE_SPEECH_REGION") or "eastasia"})
+    if provider=="gtts":        return ("", {})
+    if provider=="doubao":      return (c.get("DOUBAO_ACCESS_TOKEN","") or _tts_secret("DOUBAO_ACCESS_TOKEN"), {"app_id": c.get("DOUBAO_APP_ID","") or _tts_secret("DOUBAO_APP_ID")})
+    if provider=="elevenlabs":   return (c.get("ELEVENLABS_API_KEY","") or _tts_secret("ELEVENLABS_API_KEY") or os.getenv("ELEVENLABS_API_KEY","")), {}
+    return "", {}
+def _tts_synth(provider, voice, text):
+    from film_narrator.capabilities import voice as _V
+    p=_V.TTS_PROVIDERS.get(provider)
+    if not p: raise RuntimeError("未知配音引擎: "+provider)
+    key,extra=_tts_key_r(provider)
+    if not key and not p.get("free"): raise RuntimeError("未配置 %s"%p["name"])
+    return p["synth"](key, voice, text, **extra)
+_VCACHE={}
+def _cached_voices(pid, fn):
+    import time as _t
+    e=_VCACHE.get(pid); now=_t.time()
+    if e and now-e[0]<600: return e[1]
+    try: v=fn() or []
+    except Exception: v=[]
+    _VCACHE[pid]=(now,v); return v
+def _tts_groups():
+    from film_narrator.capabilities import voice as _V
+    g=[]
+    for pid,meta in _V.TTS_PROVIDERS.items():
+        key,extra=_tts_key_r(pid)
+        if not (meta.get("free") or key): continue
+        voices=meta.get("voices",[])
+        lv=meta.get("list_voices")
+        if lv and key:
+            fetched=_cached_voices(pid, lambda: lv(key, **extra))
+            if fetched: voices=fetched
+        g.append({"engine":pid,"label":meta["name"],"voices":[{"voice_id":v["id"],"label":v["name"]} for v in voices]})
+    return g
 
 # ── 百度语音合成（大模型/臻品音色）mode=baidu ──
 _BD_TOK={"tok":"","t":0.0}
@@ -178,8 +232,10 @@ def _preview_fixed_fp(mode,voice_id,spd):
     if fp.exists() and fp.stat().st_size>500: return fp
     if mode=="baidu" and voice_id:
         fp.write_bytes(_baidu_synth(PREVIEW_TXT,voice_id,spd))
-    elif mode=="moss" and voice_id:
-        fp.write_bytes(_moss_synth(PREVIEW_TXT,voice_id))
+    elif mode in ("moss","minimax","elevenlabs") and voice_id:
+        fp.write_bytes(_clone_synth(mode,PREVIEW_TXT,voice_id))
+    elif mode in _TTS_MODES:
+        fp.write_bytes(_tts_synth(mode,voice_id,PREVIEW_TXT))
     else:
         if edge_tts is None: raise RuntimeError("edge_tts 未安装")
         asyncio.run(edge_tts.Communicate(PREVIEW_TXT,(voice_id or _edge_voice_id()),rate=(spd or RATE)).save(str(fp)))
@@ -450,21 +506,38 @@ def tts_trim(text):
                     if _fatal_tts_err(e): break
                 mp3.unlink(missing_ok=True); import time; time.sleep(2)
             if err or not _mp3_ok(mp3): raise RuntimeError("百度配音失败:"+str(err or "空文件")[:80]+"|"+text[:10])
-        elif v.get("mode")=="moss" and v.get("voice_id"):
+        elif v.get("mode") in ("moss","minimax","elevenlabs") and v.get("voice_id"):
+            _pm=v.get("mode")
             for a in range(3):
                 if _stopped(): raise RuntimeError("已停止")
                 try:
-                    data=_moss_synth(text, v["voice_id"])
+                    data=_clone_synth(_pm, text, v["voice_id"])
                     if len(data)>300:
                         mp3.write_bytes(data)
                         if _mp3_valid(mp3): err=None; break
-                        err=RuntimeError("MOSS音频截断(校验未过,%d字节)"%len(data))
-                    else: err=RuntimeError("MOSS返回空音频(%d字节)"%len(data))
+                        err=RuntimeError("配音音频截断(校验未过,%d字节)"%len(data))
+                    else: err=RuntimeError("配音返回空音频(%d字节)"%len(data))
                 except Exception as e:
                     err=e
                     if _fatal_tts_err(e): break
                 mp3.unlink(missing_ok=True); import time; time.sleep(2)
-            if err or not _mp3_ok(mp3): raise RuntimeError("MOSS配音失败:"+str(err or "空文件")[:80]+"|"+text[:10])
+            if err or not _mp3_ok(mp3): raise RuntimeError("配音失败:"+str(err or "空文件")[:80]+"|"+text[:10])
+        elif v.get("mode") in _TTS_MODES:
+            _pm=v.get("mode")
+            for a in range(3):
+                if _stopped(): raise RuntimeError("已停止")
+                try:
+                    data=_tts_synth(_pm, v.get("voice_id",""), text)
+                    if len(data)>300:
+                        mp3.write_bytes(data)
+                        if _mp3_valid(mp3): err=None; break
+                        err=RuntimeError("配音音频截断(校验未过,%d字节)"%len(data))
+                    else: err=RuntimeError("配音返回空音频(%d字节)"%len(data))
+                except Exception as e:
+                    err=e
+                    if _fatal_tts_err(e): break
+                mp3.unlink(missing_ok=True); import time; time.sleep(2)
+            if err or not _mp3_ok(mp3): raise RuntimeError("配音失败:"+str(err or "空文件")[:80]+"|"+text[:10])
         else:
             for a in range(4):
                 if _stopped(): raise RuntimeError("已停止")
@@ -1556,12 +1629,24 @@ class EditorRoutes:
             _,_,_,vs=_moss_cfg(); v=voice_sel()
             bk,bs,bvoices=_baidu_cfg()
             # 二级结构：引擎(厂商) → 该引擎下的音色列表。edge=内置固定列表，moss=克隆(可添加)，baidu=已配置
-            groups=[{"engine":"edge","label":"Edge 旁白","voices":[{"label":lab,"voice_id":vid} for vid,lab in EDGE_VOICES]}]
-            groups.append({"engine":"moss","label":"MOSS 克隆","can_add":True,
-                           "voices":[{"label":nm,"voice_id":vid} for nm,vid in vs.items()]})
+            groups=[{"engine":"edge","label":"Microsoft Edge TTS","voices":[{"label":lab,"voice_id":vid} for vid,lab in EDGE_VOICES]}]
+            # 克隆音色按其真实厂商分组（moss/minimax/elevenlabs），只有该厂商配了 Key 才显示
+            _vprov=(_vj(TTS_CFG,{}).get("voice_provider") or {})
+            from film_narrator.capabilities import voice as _V
+            _byprov={}
+            for nm,vid in vs.items():
+                _pv=_vprov.get(nm,"moss")
+                _byprov.setdefault(_pv,[]).append({"label":nm,"voice_id":vid})
+            for _pv in ("moss","minimax"):
+                if _byprov.get(_pv) and _clone_key_r(_pv):
+                    groups.append({"engine":_pv,"label":_V.PROVIDERS[_pv]["name"],"voices":_byprov[_pv]})
             if bk and bs:
-                groups.append({"engine":"baidu","label":"百度语音",
-                               "voices":[{"label":nm,"voice_id":vid} for nm,vid in bvoices.items()]})
+                _bv=[{"label":lab,"voice_id":str(per)} for per,lab in BAIDU_VOICES]
+                for nm,vid in bvoices.items():
+                    _bv.append({"label":nm,"voice_id":str(vid)})
+                groups.append({"engine":"baidu","label":"百度智能云","voices":_bv})
+            groups.extend(_tts_groups())
+            groups=[g for g in groups if g.get("voices")]
             self._j({"groups":groups,"current":v,"rate":RATE,"bg_def":BG_DEF})
         elif u=="/api/preview_fixed":
             _q=urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)

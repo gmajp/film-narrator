@@ -1960,6 +1960,46 @@ def _moss_register(ref_path, name):
     except Exception as e:
         return (False,"MOSS 注册失败：%s"%str(e)[:160])
 
+
+def _clone_key(provider):
+    """按厂商解析克隆/合成用的 Key。"""
+    c = _tts_cfg()
+    if provider == "moss":
+        return _moss_key()
+    if provider == "minimax":
+        return (c.get("MINIMAX_API_KEY") or os.getenv("MINIMAX_API_KEY", "")
+                or _sec("MINIMAX_API_KEY")
+                or _cfgmod.providers().get("minimax", {}).get("api_key", ""))
+    if provider == "elevenlabs":
+        return (c.get("ELEVENLABS_API_KEY") or os.getenv("ELEVENLABS_API_KEY", "")
+                or _sec("ELEVENLABS_API_KEY"))
+    return ""
+
+
+def _clone_models():
+    """列出已配 Key 的克隆厂商及其模型（厂商→模型 二级结构）。"""
+    from film_narrator.capabilities import voice as _V
+    out = []
+    for pid, m in _V.PROVIDERS.items():
+        if not _clone_key(pid):
+            continue
+        out.append({"provider": pid, "display": m["name"],
+                    "models": [{"id": x["id"], "name": x["name"]} for x in m.get("models", [])]})
+    return {"providers": out}
+
+
+def _wav_from_bytes(blob, suffix=".wav"):
+    """把上传的音频字节转成单声道 16k wav，返回路径（失败返回 None）。"""
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="voiceref_")
+    src = Path(tmp) / ("in" + (suffix or ".wav"))
+    src.write_bytes(blob)
+    out = Path(tmp) / "ref.wav"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(src),
+                    "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(out)],
+                   capture_output=True)
+    return str(out) if out.exists() and out.stat().st_size > 4000 else None
+
 def _fp_lock_header():
     nm=gen_narrator(); prof=_match_role_identity(nm)
     if not nm: return ""
@@ -2316,7 +2356,19 @@ def _settings_get():
     out["tavily"] = {"configured": bool(tv_key), "masked": _mask_key(tv_key)}
     # tts
     tts = _cfg.block("tts")
-    out["tts"] = {"engine": (tts.get("engine") or "edge") if isinstance(tts, dict) else "edge"}
+    _bak = (tts.get("baidu_api_key") or "") if isinstance(tts, dict) else ""
+    _bsk = (tts.get("baidu_secret_key") or "") if isinstance(tts, dict) else ""
+    _mok = _clone_key("moss"); _mmk = _clone_key("minimax"); _elk = _clone_key("elevenlabs")
+    out["tts"] = {"engine": (tts.get("engine") or "edge") if isinstance(tts, dict) else "edge",
+                  "baidu_configured": bool(_bak.strip()),
+                  "baidu_api_key_masked": _mask_key(_bak),
+                  "baidu_secret_key_masked": _mask_key(_bsk),
+                  "moss_configured": bool(_mok), "moss_masked": _mask_key(_mok),
+                  "minimax_configured": bool(_mmk), "minimax_masked": _mask_key(_mmk),
+                  "elevenlabs_configured": bool(_elk), "elevenlabs_masked": _mask_key(_elk)}
+    _tj = _tts_cfg()
+    out["tts"]["azure_configured"] = bool((_tj.get("AZURE_SPEECH_KEY") or "").strip())
+    out["tts"]["doubao_configured"] = bool((_tj.get("DOUBAO_ACCESS_TOKEN") or "").strip() and (_tj.get("DOUBAO_APP_ID") or "").strip())
     # ocr
     out["ocr"] = {"ready": _up.installed()}
     return out
@@ -2360,16 +2412,47 @@ def _settings_post(data):
     elif action == "test_key":
         provider = data.get("provider", "")
         api_key = (data.get("api_key") or "").strip()
-        if not api_key: return {"err": "请先输入 Key"}
         base = _SETTINGS_BASES.get(provider, "")
         if provider == "tavily":
+            if not api_key:
+                tv = _cfg.block("tavily")
+                api_key = (tv.get("api_key") or "").strip() if isinstance(tv, dict) else ""
+            if not api_key: return {"err": "请先输入 Key"}
             return _test_tavily(api_key)
         if not base: return {"err": "未知服务商"}
-        return _test_llm(base, api_key)
+        if not api_key:
+            api_key = _cfgmod.providers().get(provider, {}).get("api_key", "")
+        if not api_key: return {"err": "请先输入 Key"}
+        return _test_llm(base, api_key, _provider_test_model(provider))
+    elif action == "test_baidu":
+        ak = (data.get("api_key") or "").strip()
+        sk = (data.get("secret_key") or "").strip()
+        if not ak or not sk:
+            tts = _cfg.block("tts")
+            if isinstance(tts, dict):
+                ak = ak or (tts.get("baidu_api_key") or "").strip()
+                sk = sk or (tts.get("baidu_secret_key") or "").strip()
+        if not ak or not sk: return {"err": "请输入 API Key 与 Secret Key"}
+        return _test_baidu_tts(ak, sk)
     elif action == "save_tts":
         engine = data.get("engine", "edge")
         if engine not in ("edge","moss","baidu"): return {"err": "未知 TTS 引擎"}
         _cfg_set_tts(engine, data.get("baidu_api_key",""), data.get("baidu_secret_key",""))
+        return {"ok": True}
+    if action == "save_tts_key":
+        provider = data.get("provider", "")
+        api_key = (data.get("api_key") or "").strip()
+        kk = {"moss": "MOSS_API_KEY", "minimax": "MINIMAX_API_KEY", "elevenlabs": "ELEVENLABS_API_KEY",
+              "azure": "AZURE_SPEECH_KEY", "doubao": "DOUBAO_ACCESS_TOKEN"}.get(provider)
+        if not kk: return {"err": "未知服务商: " + provider}
+        if api_key and (not api_key.isascii() or not api_key.isprintable()):
+            return {"err": "Key 包含非法字符"}
+        cfg = _tts_cfg()
+        if api_key: cfg[kk] = api_key   # 留空则保留原 Key
+        for ek, ev in (data.get("extra") or {}).items():
+            ev = str(ev).strip()
+            if ev: cfg[ek] = ev
+        savej(TTS_CFG, cfg)
         return {"ok": True}
     return {"err": "未知操作"}
 
@@ -2456,9 +2539,9 @@ def _cfg_set_tts(engine, baidu_key="", baidu_secret=""):
                 break
             if ln.strip().startswith("engine"):
                 lines[i] = f'engine = "{engine}"'
-            elif engine == "baidu" and ln.strip().startswith("baidu_api_key"):
+            elif engine == "baidu" and ln.strip().startswith("baidu_api_key") and baidu_key:
                 lines[i] = f'baidu_api_key = "{baidu_key}"'
-            elif engine == "baidu" and ln.strip().startswith("baidu_secret_key"):
+            elif engine == "baidu" and ln.strip().startswith("baidu_secret_key") and baidu_secret:
                 lines[i] = f'baidu_secret_key = "{baidu_secret}"'
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     _cfg_cache_clear()
@@ -2573,12 +2656,33 @@ def _test_tavily(api_key):
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             if r.status == 200: return {"ok": True}
-            return {"err": f"HTTP {r.status}"}
+            return {"ok": False, "auth": False, "err": f"HTTP {r.status}"}
     except urllib.error.HTTPError as e:
-        if e.code == 401: return {"err": "Key 无效（401）"}
-        return {"err": f"HTTP {e.code}"}
+        if e.code in (401, 403):
+            return {"ok": False, "auth": True, "err": f"Key 无效（{e.code}）"}
+        return {"ok": False, "auth": False, "err": f"HTTP {e.code}"}
     except Exception as e:
-        return {"err": f"网络错误：{str(e)[:100]}"}
+        return {"ok": False, "auth": False, "err": f"网络错误：{str(e)[:100]}"}
+
+def _test_baidu_tts(api_key, secret_key):
+    """向百度智能云 OAuth 端点换取 access_token 以验证 API Key / Secret Key。"""
+    import urllib.request, urllib.error, urllib.parse
+    q = urllib.parse.urlencode({
+        "grant_type": "client_credentials",
+        "client_id": api_key, "client_secret": secret_key,
+    })
+    url = "https://aip.baidubce.com/oauth/2.0/token?" + q
+    req = urllib.request.Request(url, data=b"", method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            body = json.loads(r.read().decode("utf-8", "replace") or "{}")
+        if body.get("access_token"):
+            return {"ok": True}
+        return {"ok": False, "auth": True, "err": body.get("error_description") or "Key 无效"}
+    except urllib.error.HTTPError as e:
+        return {"ok": False, "auth": True, "err": f"Key 无效（HTTP {e.code}）"}
+    except Exception as e:
+        return {"ok": False, "auth": False, "err": f"网络错误：{str(e)[:100]}"}
 
 _ROUTE={"/":"index.html","/index.html":"index.html","/upload":"upload.html",
         "/step2":"step2.html","/step3":"step3.html","/settings":"settings.html"}
@@ -2957,6 +3061,8 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             self._j(dict(models.public(), ready={"plot":[models.PLOT_MODEL] if _script_key() else []})); return
         if u=="/api/settings":
             self._j(_settings_get()); return
+        if u=="/api/clone_models":
+            self._j(_clone_models()); return
         if u=="/api/available_models":
             self._j(_available_models()); return
         if u in _ROUTE:
@@ -4384,32 +4490,64 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             v=str(b.get("thinking") or "on"); v=v if v in ("on","off") else "on"
             savej(GENTHINK_FP,{"thinking":v}); self._j({"ok":True,"thinking":v})
         elif u=="/api/voice_clone":
-            s0=_srtsec(b.get("start","")); e0=_srtsec(b.get("end",""))
-            if not (e0>s0>0): self._j({"ok":False,"err":"请填写有效的起/止时间段"}); return
-            vp=PR.get("src_video","")
-            if not (vp and Path(vp).exists()): self._j({"ok":False,"err":"未选择视频"}); return
-            ref=_extract_range_audio(vp,s0,e0)
-            if not ref: self._j({"ok":False,"err":"截取该时间段音频失败"}); return
-            ok,vid=_moss_register(ref,(b.get("name") or "codex_clone"))
-            self._j({"ok":bool(ok),"voice_id":vid if ok else "","err":"" if ok else vid})
+            from film_narrator.capabilities import voice as _V
+            provider=(b.get("provider") or "moss").strip()
+            if provider not in _V.PROVIDERS: self._j({"ok":False,"err":"未知克隆厂商"}); return
+            key=_clone_key(provider)
+            if not key: self._j({"ok":False,"err":"请先在「配音服务」配置 %s 的 API Key"%_V.PROVIDERS[provider]["name"]}); return
+            if (b.get("source") or "range")=="upload":
+                import base64 as _b64
+                raw=(b.get("audio") or "")
+                if "," in raw and raw.startswith("data:"): raw=raw.split(",",1)[1]
+                try: blob=_b64.b64decode(raw)
+                except Exception: self._j({"ok":False,"err":"上传音频解析失败"}); return
+                suf="."+((b.get("filename") or "a.wav").rsplit(".",1)[-1] or "wav")
+                ref=_wav_from_bytes(blob, suf)
+                if not ref: self._j({"ok":False,"err":"上传音频转换失败（请用常见音频格式）"}); return
+            else:
+                s0=_srtsec(b.get("start","")); e0=_srtsec(b.get("end",""))
+                if not (e0>s0>0): self._j({"ok":False,"err":"请填写有效的起/止时间段"}); return
+                vp=PR.get("src_video","")
+                if not (vp and Path(vp).exists()): self._j({"ok":False,"err":"未选择视频"}); return
+                ref=_extract_range_audio(vp,s0,e0)
+                if not ref: self._j({"ok":False,"err":"截取该时间段音频失败"}); return
+            try:
+                model=(b.get("model") or "").strip() or None
+                vid=_V.clone(provider, key, ref, (b.get("name") or "codex_clone"), model=model)
+                self._j({"ok":True,"voice_id":vid,"provider":provider,"model":model or ""})
+            except Exception as e:
+                self._j({"ok":False,"err":str(e)[:160]})
         elif u=="/api/voice_synth":
+            from film_narrator.capabilities import voice as _V
+            provider=(b.get("provider") or "moss").strip()
+            model=(b.get("model") or "").strip() or None
             vid=(b.get("voice_id") or "").strip()
             if not vid:
-                ch=(b.get("character") or "").strip(); vid=(_tts_cfg().get("voices") or {}).get(ch,"")
+                ch=(b.get("character") or "").strip()
+                cfg=_tts_cfg(); vid=(cfg.get("voices") or {}).get(ch,"")
+                provider=(cfg.get("voice_provider") or {}).get(ch, provider)
+                model=model or ((cfg.get("voice_model") or {}).get(ch) or None)
             txt=(b.get("text") or "").strip()
             if not vid: self._j({"ok":False,"err":"请先克隆音色"}); return
             if not txt: self._j({"ok":False,"err":"请输入试听文本"}); return
-            ok,data=_moss_synth(txt,vid)
-            if ok:
+            key=_clone_key(provider)
+            if not key: self._j({"ok":False,"err":"请先配置 %s 的 API Key"%provider}); return
+            try:
+                data=_V.synth(provider, key, vid, txt, model=model)
                 import base64
                 self._j({"ok":True,"audio":"data:audio/mpeg;base64,"+base64.b64encode(data).decode()})
-            else: self._j({"ok":False,"err":data})
+            except Exception as e:
+                self._j({"ok":False,"err":str(e)[:160]})
         elif u=="/api/voice_register":
             nm=(b.get("name") or "").strip(); vid=(b.get("voice_id") or "").strip()
+            provider=(b.get("provider") or "moss").strip()
             if not nm: self._j({"ok":False,"err":"请先给音色命名"}); return
             if not vid: self._j({"ok":False,"err":"请先克隆音色"}); return
-            cfg=_tts_cfg(); cfg.setdefault("voices",{})[nm]=vid; savej(TTS_CFG,cfg)
-            self._j({"ok":True,"name":nm,"voice_id":vid})
+            model=(b.get("model") or "").strip()
+            cfg=_tts_cfg(); cfg.setdefault("voices",{})[nm]=vid
+            cfg.setdefault("voice_provider",{})[nm]=provider
+            cfg.setdefault("voice_model",{})[nm]=model; savej(TTS_CFG,cfg)
+            self._j({"ok":True,"name":nm,"voice_id":vid,"provider":provider,"model":model})
         elif u=="/api/voice_preview":
             s0=_srtsec(b.get("start","")); e0=_srtsec(b.get("end",""))
             if not (e0>s0>0): self._j({"ok":False,"err":"请填写有效的起/止时间段"}); return

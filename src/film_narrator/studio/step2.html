@@ -94,6 +94,10 @@ input.fsec{width:92px;background:#10131a;border:1px solid var(--line);color:var(
 .fnd{color:var(--dim);flex-shrink:0}
 .frow>button{margin-left:auto}
 button.fbtn{border:1px solid #2c4a7a;background:#16233a;color:#cfe0ff;border-radius:7px;padding:7px 13px;font-size:12px;cursor:pointer;white-space:nowrap;flex-shrink:0;font-family:inherit}
+.fmodel{flex:1;min-width:0;background:#10131a;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:7px 10px;font-size:12.5px;font-family:inherit;cursor:pointer}
+.vsrc{font-size:12px;padding:6px 12px;border:1px solid var(--line);border-radius:7px;color:var(--dim);cursor:pointer;user-select:none}
+.vsrc.on{background:#16233a;color:#cfe0ff;border-color:#2c4a7a}
+.vflabel{font-size:12px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 button.fbtn:hover{background:#1c2f4d}
 button.fbtn.pri{background:#1c3a68;border-color:#2c4a7a;color:#dce9ff;font-weight:600}
 button.fbtn:disabled{opacity:.4;cursor:default}
@@ -183,7 +187,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   <div id=newtip class=newtip>✓ 有新稿：<a id=newname class=lnk></a> <a onclick=openNew() class=lnk2>[打开]</a></div>
   <div class=genfoot><button class="btn gen" id=genbtn onclick=doGen()><svg class=ic aria-hidden=true><use href="#i-play"></use></svg> 一键生成</button></div></div>
  <div class=card id=voiceCard style=display:none><h4>音色克隆</h4>
-  <div class=frow><input id=vst class=fsec placeholder="起"><span class=fnd>–</span><input id=ven class=fsec placeholder="止"><button class=fbtn id=vclbtn onclick=cloneVoice()>克隆</button></div>
+  <div class=frow><span id=vmodel-picker class=model-picker></span></div>
+  <div class=frow><span class="vsrc on" data-src=range onclick=setVSrc('range')>视频时间段</span><span class=vsrc data-src=upload onclick=setVSrc('upload')>上传音频</span></div>
+  <div class=frow id=vrowRange><input id=vst class=fsec placeholder="起"><span class=fnd>–</span><input id=ven class=fsec placeholder="止"></div>
+  <div class=frow id=vrowUpload style=display:none><button class=fbtn onclick="$('vfile').click()">选择音频</button><span id=vfilelabel class=vflabel>未选择文件</span><input type=file id=vfile accept="audio/*" style=display:none onchange=onVFile(this)></div>
+  <div class=frow><button class=fbtn id=vclbtn onclick=cloneVoice()>克隆</button></div>
   <div class=frow id=vr2 style=display:none><input id=cltxt class=fin placeholder="输入一段话，试听克隆效果"><button class=fbtn id=cpbtn onclick=clonePreview()>试听</button></div>
   <div class=frow id=vr3 style=display:none><input id=voname class=fin placeholder="给这个音色命名"><button class="fbtn pri" id=vobtn onclick=regVoice()>注册</button></div>
  </div>
@@ -212,7 +220,7 @@ var PID=(function(){try{return new URLSearchParams(location.search).get('project
   document.querySelectorAll('a[href="/"],a[href="/upload"],a[href="/step2"],a[href="/step3"]').forEach(function(a){var h=a.getAttribute('href')||'';if(h.indexOf('project=')<0)a.setAttribute('href',h+(h.indexOf('?')<0?'?':'&')+_qs)});
   document.querySelectorAll('video[src^="/media"],img[src^="/media"],video[poster^="/media"]').forEach(function(v){var s=v.getAttribute('src')||'';if(s&&s.indexOf('project=')<0)v.setAttribute('src',s+(s.indexOf('?')<0?'?':'&')+_qs);var ps=v.getAttribute('poster')||'';if(ps&&ps.indexOf('project=')<0)v.setAttribute('poster',ps+(ps.indexOf('?')<0?'?':'&')+_qs)});
  }catch(e){}})();
-let S=null,curPath=null,poll=null,editing=false,curText="",HIST=[],HP=0,CLONE_VID="",GENRUN=false;
+let S=null,curPath=null,poll=null,editing=false,curText="",HIST=[],HP=0,CLONE_VID="",GENRUN=false,CLONE_PROVIDER="moss",CLONE_MODEL="",CLONE_AUDIO="",VSRCS="range";
 const $=id=>document.getElementById(id);
 /* 每个请求都自带本页项目 id：服务端 _pin() 只认请求里的 ?project=，不带就会被别的标签页/操作把上下文抢走 */
 (function(){const P=new URLSearchParams(location.search).get('project')||'';if(!P)return;
@@ -323,22 +331,28 @@ function startPoll(){
 async function refreshFp(){const on=$("genstyle").value=="第一人称";
  $("narrRow").style.display=on?"flex":"none";$("voiceCard").style.display=on?"block":"none";
  if(!on){$("vr2").style.display="none";$("vr3").style.display="none";CLONE_VID="";return;}
+ await loadCloneModels();
  const m=await(await fetch("/api/narrators")).json();$("narrin").value=m.narrator||"";}
 async function setNarrator(v){await api("/api/gen_narrator",{narrator:v});}
 function vrange(){return {start:$("vst").value.trim(),end:$("ven").value.trim()}}
-async function cloneVoice(){const r0=vrange();if(!r0.start||!r0.end){toast("请填起/止时间");return}
+async function loadCloneModels(){try{const d=await(await fetch("/api/clone_models")).json();const ps=(d.providers||[]).filter(p=>(p.models||[]).length);const box=$("vmodel-picker");if(!box)return;if(!ps.length){box.innerHTML='<span class=vflabel>请先在「配音服务」配置克隆厂商 API Key</span>';return;}const cur={provider:ps[0].provider,model:(ps[0].models[0].id||ps[0].models[0])};CLONE_PROVIDER=cur.provider;CLONE_MODEL=cur.model;if(typeof ModelPicker!=='undefined')await ModelPicker.init(box,{task:'clone',current:cur,endpoint:'/api/clone_models',onChange:function(v){CLONE_PROVIDER=v.provider;CLONE_MODEL=v.model;}});}catch(e){}}
+function setVSrc(src){VSRCS=src;document.querySelectorAll("#voiceCard .vsrc").forEach(x=>x.classList.toggle("on",x.dataset.src===src));$("vrowRange").style.display=src==="range"?"flex":"none";$("vrowUpload").style.display=src==="upload"?"flex":"none";}
+function onVFile(inp){const f=inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{CLONE_AUDIO=r.result;$("vfilelabel").textContent=f.name;};r.readAsDataURL(f);}
+async function cloneVoice(){const provider=CLONE_PROVIDER||"moss";const body={provider,model:CLONE_MODEL,name:($("voname")?.value||"").trim()||"codex_clone"};
+ if(VSRCS==="upload"){if(!CLONE_AUDIO){toast("请先选择音频文件");return}body.source="upload";body.audio=CLONE_AUDIO;body.filename=($("vfile").files[0]||{}).name||"a.wav";}
+ else{const r0=vrange();if(!r0.start||!r0.end){toast("请填起/止时间");return}body.source="range";body.start=r0.start;body.end=r0.end;}
  const b=$("vclbtn");b.disabled=true;b.textContent="克隆中…";
- const r=await api("/api/voice_clone",r0);
+ const r=await api("/api/voice_clone",body);
  b.disabled=false;b.textContent="克隆";
- if(r.ok){CLONE_VID=r.voice_id;$("vr2").style.display="flex";$("vr3").style.display="flex";toast("克隆完成：先输入文本试听，满意再命名注册");}else toast("克隆失败："+(r.err||""));}
+ if(r.ok){CLONE_VID=r.voice_id;CLONE_PROVIDER=r.provider||provider;if(r.model)CLONE_MODEL=r.model;$("vr2").style.display="flex";$("vr3").style.display="flex";toast("克隆完成：先输入文本试听，满意再命名注册");}else toast("克隆失败："+(r.err||""));}
 async function clonePreview(){if(!CLONE_VID){toast("请先克隆");return}const t=$("cltxt").value.trim();if(!t){toast("请输入试听文本");return}
  const b=$("cpbtn");b.disabled=true;b.textContent="合成中…";
- const a=await api("/api/voice_synth",{voice_id:CLONE_VID,text:t});
+ const a=await api("/api/voice_synth",{voice_id:CLONE_VID,provider:CLONE_PROVIDER,model:CLONE_MODEL,text:t});
  b.disabled=false;b.textContent="试听";
  if(a.ok)new Audio(a.audio).play().catch(()=>{});else toast("试听失败："+(a.err||""));}
 async function regVoice(){if(!CLONE_VID){toast("请先克隆");return}const nm=$("voname").value.trim();if(!nm){toast("请先给音色命名");return}
  const b=$("vobtn");b.disabled=true;b.textContent="注册中…";
- const r=await api("/api/voice_register",{name:nm,voice_id:CLONE_VID});
+ const r=await api("/api/voice_register",{name:nm,voice_id:CLONE_VID,provider:CLONE_PROVIDER,model:CLONE_MODEL});
  b.disabled=false;b.textContent="注册";
  if(r.ok)toast("已注册「"+nm+"」，可在③视频合成选择该音色");else toast("注册失败："+(r.err||""));}
 const GPRK=[["words_min","gwMin"],["words_max","gwMax"],["blk_min","gbMin"],["blk_max","gbMax"]];
@@ -367,12 +381,10 @@ async function loadStyle(){const m=await(await fetch("/api/gen_style")).json();
  $("genstyle").innerHTML='<option value="" disabled selected hidden>选择文案类型</option>'+(m.options||[]).map(o=>'<option>'+o+'</option>').join("");refreshFp();}
 async function setStyle(v){await api("/api/gen_style",{style:v});toast("解说风格："+v);refreshFp();}
 async function loadModel(){const m=await(await fetch("/api/gen_model")).json();
- const select=$("genmodel");
- // 页面每次从磁盘读、服务进程只在启动时加载一次代码，两者版本会错位：
- // 旧进程返回字符串数组，新进程返回对象数组。统一成对象，避免下拉渲染成一片空白。
+ const _opt=(m.options||[]).find(o=>o.id===m.model||o.model===m.model);
  ModelPicker.invalidate();
- ModelPicker.init(select.closest('.model-picker')||document.getElementById('genmodel-picker'),{
-   task:'narration',current:{model:m.model||''},onChange:function(v){setModel(v.model)}});
+ ModelPicker.init(document.getElementById('genmodel-picker'),{
+   task:'narration',current:{model:m.model||'',label:_opt?_opt.label:(m.model||'')},onChange:function(v){setModel(v.model)}});
  $("genthink").closest(".genrow").style.display=m.thinking===false?"none":"";}
 if(window.BroadcastChannel) new BroadcastChannel("studio-models").onmessage=()=>loadModel();
 async function setModel(v){const r=await api("/api/gen_model",{model:v});
