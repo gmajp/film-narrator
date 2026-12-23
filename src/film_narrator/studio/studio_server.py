@@ -2191,11 +2191,207 @@ def _page(name,tab):
 # ── 工作台外壳（261214）：切页不重载 ─────────────────────────────────────────
 # 四个工序页默认由外壳承载：单文档 + 客户端路由 + 页面实例常驻（keep-alive）。
 # 帧内页面用 ?embed=1 取裸页；?shell=0 是随时退回旧「整页跳转」行为的开关，出问题不用回滚代码。
+
+# ── 设置页 API ──────────────────────────────────────────────────────────────────
+_SETTINGS_PROVIDERS = ("dashscope","openai","moonshot","deepseek","ark")
+_SETTINGS_BASES = {
+    "dashscope": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "openai": "https://api.openai.com/v1",
+    "moonshot": "https://api.moonshot.cn/v1",
+    "deepseek": "https://api.deepseek.com",
+    "ark": "https://ark.cn-beijing.volces.com/api/v3",
+}
+
+def _mask_key(k):
+    if not k: return ""
+    if len(k) > 14: return k[:8] + "…" + k[-4:]
+    return "***"
+
+def _settings_get():
+    """返回各服务商的脱敏状态，供设置页显示。"""
+    from film_narrator.core import config as _cfg
+    from film_narrator.studio import upstream as _up
+    provs = _cfg.providers()
+    out = {}
+    for p in _SETTINGS_PROVIDERS:
+        key = provs.get(p, {}).get("api_key", "")
+        out[p] = {"configured": bool(key), "masked": _mask_key(key)}
+    # tavily
+    tv = _cfg.block("tavily")
+    tv_key = (tv.get("api_key") or "").strip() if isinstance(tv, dict) else ""
+    out["tavily"] = {"configured": bool(tv_key), "masked": _mask_key(tv_key)}
+    # tts
+    tts = _cfg.block("tts")
+    out["tts"] = {"engine": (tts.get("engine") or "edge") if isinstance(tts, dict) else "edge"}
+    # ocr
+    out["ocr"] = {"ready": _up.installed()}
+    return out
+
+def _settings_post(data):
+    """处理设置页的保存/测试请求。"""
+    from film_narrator.core import config as _cfg
+    action = data.get("action")
+    if action == "save_key":
+        provider = data.get("provider", "")
+        api_key = (data.get("api_key") or "").strip()
+        if not api_key: return {"err": "Key 不能为空"}
+        if not api_key.isascii() or not api_key.isprintable():
+            return {"err": "Key 包含非法字符"}
+        if provider == "tavily":
+            _cfg_set_tavily_key(api_key)
+        elif provider in _SETTINGS_PROVIDERS:
+            _cfg_set_provider_key(provider, api_key)
+        else:
+            return {"err": "未知服务商: " + provider}
+        return {"ok": True}
+    elif action == "test_key":
+        provider = data.get("provider", "")
+        api_key = (data.get("api_key") or "").strip()
+        if not api_key: return {"err": "请先输入 Key"}
+        base = _SETTINGS_BASES.get(provider, "")
+        if provider == "tavily":
+            return _test_tavily(api_key)
+        if not base: return {"err": "未知服务商"}
+        return _test_llm(base, api_key)
+    elif action == "save_tts":
+        engine = data.get("engine", "edge")
+        if engine not in ("edge","moss","baidu"): return {"err": "未知 TTS 引擎"}
+        _cfg_set_tts(engine, data.get("baidu_api_key",""), data.get("baidu_secret_key",""))
+        return {"ok": True}
+    return {"err": "未知操作"}
+
+def _cfg_set_provider_key(provider, api_key):
+    """写入 config.toml 的 [providers.<name>].api_key。"""
+    from film_narrator.core.config import CONFIG_PATH
+    import tomllib, pathlib
+    path = CONFIG_PATH
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+    raw = path.read_text(encoding="utf-8")
+    # 简单文本替换（保持注释和格式）
+    section = f"[providers.{provider}]"
+    lines = raw.splitlines()
+    in_section = False
+    replaced = False
+    for i, ln in enumerate(lines):
+        if ln.strip() == section:
+            in_section = True
+            continue
+        if in_section:
+            if ln.strip().startswith("["):
+                # 段落结束但没找到 api_key，在段头后插入
+                lines.insert(i, f'api_key = "{api_key}"')
+                replaced = True
+                break
+            if ln.strip().startswith("api_key"):
+                lines[i] = f'api_key = "{api_key}"'
+                replaced = True
+                break
+    if not replaced and in_section:
+        # 段是文件最后一段
+        lines.append(f'api_key = "{api_key}"')
+    elif not replaced:
+        # 段不存在，追加
+        lines.append(f"\n{section}")
+        lines.append(f'api_key = "{api_key}"')
+        lines.append(f'base_url = "{_SETTINGS_BASES.get(provider, "")}"')
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # 清除缓存使下次读取生效
+    _cfg_cache_clear()
+
+def _cfg_set_tavily_key(api_key):
+    from film_narrator.core.config import CONFIG_PATH
+    path = CONFIG_PATH
+    raw = path.read_text(encoding="utf-8")
+    lines = raw.splitlines()
+    in_section = False
+    replaced = False
+    for i, ln in enumerate(lines):
+        if ln.strip() == "[tavily]":
+            in_section = True
+            continue
+        if in_section:
+            if ln.strip().startswith("["):
+                lines.insert(i, f'api_key = "{api_key}"')
+                replaced = True
+                break
+            if ln.strip().startswith("api_key"):
+                lines[i] = f'api_key = "{api_key}"'
+                replaced = True
+                break
+    if not replaced and in_section:
+        lines.append(f'api_key = "{api_key}"')
+    elif not replaced:
+        lines.append("\n[tavily]")
+        lines.append(f'api_key = "{api_key}"')
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _cfg_cache_clear()
+
+def _cfg_set_tts(engine, baidu_key="", baidu_secret=""):
+    from film_narrator.core.config import CONFIG_PATH
+    path = CONFIG_PATH
+    raw = path.read_text(encoding="utf-8")
+    lines = raw.splitlines()
+    in_section = False
+    for i, ln in enumerate(lines):
+        if ln.strip() == "[tts]":
+            in_section = True
+            continue
+        if in_section:
+            if ln.strip().startswith("["):
+                break
+            if ln.strip().startswith("engine"):
+                lines[i] = f'engine = "{engine}"'
+            elif engine == "baidu" and ln.strip().startswith("baidu_api_key"):
+                lines[i] = f'baidu_api_key = "{baidu_key}"'
+            elif engine == "baidu" and ln.strip().startswith("baidu_secret_key"):
+                lines[i] = f'baidu_secret_key = "{baidu_secret}"'
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _cfg_cache_clear()
+
+def _cfg_cache_clear():
+    """清除 config 模块的 mtime 缓存，使下次读取拿到最新内容。"""
+    from film_narrator.core import config as _c
+    _c._cache.update(sig=None, data={}, error="")
+
+def _test_llm(base, api_key):
+    """向 LLM 端点发一个最小请求验证 key 有效性。"""
+    import urllib.request, urllib.error
+    url = base.rstrip("/") + "/models"
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {api_key}"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            if r.status == 200: return {"ok": True}
+            return {"err": f"HTTP {r.status}"}
+    except urllib.error.HTTPError as e:
+        if e.code == 401: return {"err": "Key 无效（401 Unauthorized）"}
+        if e.code == 403: return {"err": "Key 无权限（403）"}
+        return {"err": f"HTTP {e.code}"}
+    except Exception as e:
+        return {"err": f"网络错误：{str(e)[:100]}"}
+
+def _test_tavily(api_key):
+    """向 Tavily 发一个搜索请求验证 key。"""
+    import urllib.request, urllib.error
+    url = "https://api.tavily.com/search"
+    body = json.dumps({"api_key": api_key, "query": "test", "max_results": 1}).encode()
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            if r.status == 200: return {"ok": True}
+            return {"err": f"HTTP {r.status}"}
+    except urllib.error.HTTPError as e:
+        if e.code == 401: return {"err": "Key 无效（401）"}
+        return {"err": f"HTTP {e.code}"}
+    except Exception as e:
+        return {"err": f"网络错误：{str(e)[:100]}"}
+
 _ROUTE={"/":"index.html","/index.html":"index.html","/upload":"upload.html",
-        "/step2":"step2.html","/step3":"step3.html"}
+        "/step2":"step2.html","/step3":"step3.html","/settings":"settings.html"}
 _ROUTE_TAB={"index.html":"① 内容理解","upload.html":"材料上传",
-            "step2.html":"② 解说稿","step3.html":"③ 视频合成"}
-_SHELL_VIEWS=[("/","① 内容理解"),("/upload","材料上传"),("/step2","② 解说稿"),("/step3","③ 视频合成")]
+            "step2.html":"② 解说稿","step3.html":"③ 视频合成","settings.html":"⚙️ 设置"}
+_SHELL_VIEWS=[("/","① 内容理解"),("/upload","材料上传"),("/step2","② 解说稿"),("/step3","③ 视频合成"),("/settings","⚙️ 设置")]
 
 def _shell(active):
     """读 shell.html 并注入路由表/项目/片名。任何异常都返回 None → 调用方退回整页跳转，绝不打不开。"""
@@ -2552,6 +2748,8 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             return self._j({"ok":True})
         if u=="/api/model_settings":
             self._j(dict(models.public(), ready={"plot":[models.PLOT_MODEL] if _script_key() else []})); return
+        if u=="/api/settings":
+            self._j(_settings_get()); return
         if u in _ROUTE:
             # 默认给外壳（页面实例常驻）；embed=1 是外壳里的帧要的裸页面，shell=0 退回旧行为
             if self._arg("embed")=="1" or self._arg("shell")=="0":
@@ -3013,6 +3211,16 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
     def _handle_POST(self):
         global CFG_FP
         u=self.path.split("?")[0]
+        if u=="/api/settings":
+            if self.headers.get("X-Studio-Settings")!="1" or self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin":
+                self._j({"err":"仅允许本机创作台修改配置"},403); return
+            try:
+                n=int(self.headers.get("Content-Length",0))
+                data=json.loads(self.rfile.read(n))
+                result=_settings_post(data)
+                self._j(result); return
+            except Exception as exc:
+                self._j({"err":str(exc)[:200]},400); return
         if u=="/api/model_settings":
             if self.headers.get("X-Studio-Settings")!="1" or self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin":
                 self._j({"err":"仅允许本机创作台修改配置"},403); return

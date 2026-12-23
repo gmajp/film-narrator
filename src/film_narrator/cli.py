@@ -30,6 +30,12 @@ def main(argv=None) -> int:
         from film_narrator.environment import doctor, setup_ocr
 
         return doctor(args.models) if args.cmd == "doctor" else setup_ocr()
+    # 首次启动自动生成 config.toml 模板
+    from film_narrator.core.config import ensure_config
+    if ensure_config():
+        print("📝 已生成配置文件：~/.film-narrator/config.toml")
+        print("   请填入 API Key 即可使用全部功能（未填的功能会自动跳过）\n")
+
     if not args.skip_check and os.environ.get("FILM_NARRATOR_SKIP_CHECK") != "1":
         from film_narrator.environment import preflight
 

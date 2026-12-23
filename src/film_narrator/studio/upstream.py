@@ -20,7 +20,21 @@ BASE = Path(__file__).resolve().parent
 ROOT = BASE.parents[2]
 UP_DIR = ROOT / "第三方" / "Video-Subtitle-OCR"
 _IS_WIN = os.name == "nt"
-VENV_PY = UP_DIR / ".venv" / ("Scripts/python.exe" if _IS_WIN else "bin/python")
+# 优先用主项目环境（pip install -e ".[pipeline]" 已装好 OCR 依赖）；
+# 兼容旧版：若独立 venv 存在且主环境缺包，仍回落到独立 venv。
+import sys as _sys
+VENV_PY = Path(_sys.executable) if _has_ocr_deps() else (UP_DIR / ".venv" / ("Scripts/python.exe" if _IS_WIN else "bin/python"))
+def _has_ocr_deps():
+    """主项目环境是否已具备 OCR 所需包。"""
+    try:
+        import importlib.util
+        for m in ("fastapi", "uvicorn", "cv2", "numpy", "multipart"):
+            if importlib.util.find_spec(m) is None:
+                return False
+        return True
+    except Exception:
+        return False
+
 HOST, PORT = "127.0.0.1", 8801
 BROKER = "http://%s:%d" % (HOST, PORT)
 UP_ENGINE = os.environ.get("UP_ENGINE", "lightocr")   # 261202：lightocr(Apple原生PP-OCRv6 sidecar)实测最快最省(短片4.4s/0.27GB)；其崩溃根因是旧run()把整窗所有帧band囤进kept→OOM→jetsam，现已改为单趟流式修复。paddle路径也已一并加固(OMP=1+small+rolling-best+分片)备用：export UP_ENGINE=paddle

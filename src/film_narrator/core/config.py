@@ -309,3 +309,100 @@ def advanced() -> dict:
     if isinstance(a, dict) and _s(a.get("baike_appid")):
         out["BAIDU_BAIKE_APPID"] = _s(a["baike_appid"])
     return out
+
+
+# ── 首次启动自动生成模板 ──────────────────────────────────────────────────────
+
+CONFIG_TEMPLATE = '''\
+# film-narrator 配置
+# 首次启动自动生成。填一个服务商的 api_key 即可跑通，未填的自动跳过。
+# 修改后保存即可生效，无需重启。
+
+# ═══════════════════════════════════════════════════════
+# 服务商密钥（填一个就够，多填备用）
+# ═══════════════════════════════════════════════════════
+
+[providers.dashscope]
+# 百炼（推荐，剧本生成必须用这个）
+# 注册：https://dashscope.console.aliyun.com/apiKey
+api_key = ""
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+
+# [providers.openai]
+# # 注册：https://platform.openai.com/api-keys
+# api_key = ""
+# base_url = "https://api.openai.com/v1"
+
+# [providers.moonshot]
+# # 注册：https://platform.moonshot.cn/console/api-keys
+# api_key = ""
+# base_url = "https://api.moonshot.cn/v1"
+
+# [providers.deepseek]
+# # 注册：https://platform.deepseek.com/api_keys
+# api_key = ""
+# base_url = "https://api.deepseek.com"
+
+# [providers.ark]
+# # 注册：https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey
+# api_key = ""
+# base_url = "https://ark.cn-beijing.volces.com/api/v3"
+
+# ═══════════════════════════════════════════════════════
+# 能力分配（provider 选上面哪个服务商，model 选模型）
+# ═══════════════════════════════════════════════════════
+
+[plot]
+# 剧本生成（固定 qwen3.9-omni-flash，只能走百炼）
+provider = "dashscope"
+model = "qwen3.9-omni-flash"
+
+[cast]
+# 角色识别
+provider = "dashscope"
+model = "qwen-plus"
+
+[narration]
+# 解说文案（可换 openai/deepseek/moonshot 等）
+provider = "dashscope"
+model = "qwen-plus"
+
+[match]
+# 画面匹配
+provider = "dashscope"
+model = "deepseek-v4-pro"
+
+# ═══════════════════════════════════════════════════════
+# TTS 配音（默认 edge，免费无需 key）
+# ═══════════════════════════════════════════════════════
+
+[tts]
+engine = "edge"
+# 可选：edge / moss / baidu
+#
+# moss（声音克隆，复用百炼 key）：
+# engine = "moss"
+# api_key = ""          # 留空则用 [providers.dashscope] 的 key
+#
+# baidu（需单独注册）：
+# engine = "baidu"
+# baidu_api_key = ""
+# baidu_secret_key = ""
+
+# ═══════════════════════════════════════════════════════
+# 联网搜索（可选，不填跳过搜索）
+# ═══════════════════════════════════════════════════════
+
+[tavily]
+# 注册：https://app.tavily.com
+api_key = ""
+'''
+
+
+def ensure_config() -> bool:
+    """首次启动时生成带注释的 config.toml 模板。返回 True 表示新建了。"""
+    if CONFIG_PATH.exists():
+        return False
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_PATH.write_text(CONFIG_TEMPLATE, encoding="utf-8")
+    return True

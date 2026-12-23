@@ -1,0 +1,252 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>设置 · 电影解说</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0a0c0f;color:#e0e0e0;padding:24px 32px;max-width:720px;margin:0 auto}
+h1{font-size:20px;margin-bottom:24px;color:#fff}
+h2{font-size:15px;color:#8ab4f8;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #1e2a3a}
+.field{margin-bottom:16px}
+.field label{display:block;font-size:13px;color:#999;margin-bottom:4px}
+.field .hint{font-size:12px;color:#666;margin-top:4px}
+.field .hint a{color:#8ab4f8;text-decoration:none}
+.row{display:flex;gap:8px;align-items:center}
+input[type=text],input[type=password],select{background:#1a1f2e;border:1px solid #2a3a4a;border-radius:6px;padding:8px 12px;color:#e0e0e0;font-size:14px;width:100%;outline:none;transition:border-color .2s}
+input:focus,select:focus{border-color:#8ab4f8}
+input:disabled{opacity:.5}
+.btn{background:#1a6dff;color:#fff;border:none;border-radius:6px;padding:8px 16px;font-size:13px;cursor:pointer;white-space:nowrap;transition:background .2s}
+.btn:hover{background:#1558d6}
+.btn.secondary{background:#2a3a4a;color:#ccc}
+.btn.secondary:hover{background:#3a4a5a}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.status{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.status.ok{background:#34a853}
+.status.missing{background:#ea4335}
+.status.optional{background:#9aa0a6}
+.masked{color:#666;font-style:italic}
+.card{background:#12161f;border:1px solid #1e2a3a;border-radius:10px;padding:16px 20px;margin-bottom:16px}
+.card-title{font-size:14px;font-weight:600;margin-bottom:12px}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:4px;margin-left:8px}
+.tag.required{background:#ea433520;color:#ea4335}
+.tag.optional{background:#9aa0a620;color:#9aa0a6}
+.tag.free{background:#34a85320;color:#34a853}
+.msg{margin-top:12px;padding:10px 14px;border-radius:6px;font-size:13px;display:none}
+.msg.success{display:block;background:#34a85315;color:#34a853;border:1px solid #34a85330}
+.msg.error{display:block;background:#ea433515;color:#ea4335;border:1px solid #ea433530}
+.footer{margin-top:32px;padding-top:16px;border-top:1px solid #1e2a3a;font-size:12px;color:#666}
+</style></head><body>
+<h1>⚙️ 设置</h1>
+
+<h2>🔑 服务商密钥</h2>
+<p style="font-size:13px;color:#888;margin-bottom:16px">填一个即可跑通全部流程。剧本生成必须使用百炼。</p>
+
+<div class="card">
+  <div class="card-title">百炼 Dashscope <span class="tag required">必需</span></div>
+  <div class="field">
+    <label>API Key</label>
+    <div class="row">
+      <input type="password" id="key-dashscope" placeholder="sk-..." autocomplete="off">
+      <button class="btn secondary" onclick="testKey('dashscope')">测试</button>
+      <button class="btn" onclick="saveKey('dashscope')">保存</button>
+    </div>
+    <div class="hint">注册：<a href="https://dashscope.console.aliyun.com/apiKey" target="_blank">dashscope.console.aliyun.com</a></div>
+  </div>
+  <div id="msg-dashscope" class="msg"></div>
+</div>
+
+<div class="card">
+  <div class="card-title">OpenAI <span class="tag optional">可选</span></div>
+  <div class="field">
+    <label>API Key</label>
+    <div class="row">
+      <input type="password" id="key-openai" placeholder="sk-..." autocomplete="off">
+      <button class="btn secondary" onclick="testKey('openai')">测试</button>
+      <button class="btn" onclick="saveKey('openai')">保存</button>
+    </div>
+    <div class="hint">注册：<a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a></div>
+  </div>
+  <div id="msg-openai" class="msg"></div>
+</div>
+
+<div class="card">
+  <div class="card-title">Kimi / 月之暗面 <span class="tag optional">可选</span></div>
+  <div class="field">
+    <label>API Key</label>
+    <div class="row">
+      <input type="password" id="key-moonshot" placeholder="sk-..." autocomplete="off">
+      <button class="btn secondary" onclick="testKey('moonshot')">测试</button>
+      <button class="btn" onclick="saveKey('moonshot')">保存</button>
+    </div>
+    <div class="hint">注册：<a href="https://platform.moonshot.cn/console/api-keys" target="_blank">platform.moonshot.cn</a></div>
+  </div>
+  <div id="msg-moonshot" class="msg"></div>
+</div>
+
+<div class="card">
+  <div class="card-title">DeepSeek <span class="tag optional">可选</span></div>
+  <div class="field">
+    <label>API Key</label>
+    <div class="row">
+      <input type="password" id="key-deepseek" placeholder="sk-..." autocomplete="off">
+      <button class="btn secondary" onclick="testKey('deepseek')">测试</button>
+      <button class="btn" onclick="saveKey('deepseek')">保存</button>
+    </div>
+    <div class="hint">注册：<a href="https://platform.deepseek.com/api_keys" target="_blank">platform.deepseek.com</a></div>
+  </div>
+  <div id="msg-deepseek" class="msg"></div>
+</div>
+
+<div class="card">
+  <div class="card-title">火山方舟 <span class="tag optional">可选</span></div>
+  <div class="field">
+    <label>API Key</label>
+    <div class="row">
+      <input type="password" id="key-ark" placeholder="..." autocomplete="off">
+      <button class="btn secondary" onclick="testKey('ark')">测试</button>
+      <button class="btn" onclick="saveKey('ark')">保存</button>
+    </div>
+    <div class="hint">注册：<a href="https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey" target="_blank">console.volcengine.com</a></div>
+  </div>
+  <div id="msg-ark" class="msg"></div>
+</div>
+
+<h2>🔊 TTS 配音</h2>
+<div class="card">
+  <div class="card-title">引擎选择 <span class="tag free">默认免费</span></div>
+  <div class="field">
+    <label>当前引擎</label>
+    <select id="tts-engine" onchange="saveTTS()">
+      <option value="edge">Edge TTS（免费，无需 Key）</option>
+      <option value="moss">MOSS 声音克隆（需百炼 Key）</option>
+      <option value="baidu">百度语音（需单独注册）</option>
+    </select>
+  </div>
+  <div class="field" id="tts-baidu-fields" style="display:none">
+    <label>百度 API Key</label>
+    <div class="row">
+      <input type="password" id="key-baidu-api" placeholder="...">
+      <button class="btn" onclick="saveTTS()">保存</button>
+    </div>
+    <label style="margin-top:8px">百度 Secret Key</label>
+    <div class="row">
+      <input type="password" id="key-baidu-secret" placeholder="...">
+    </div>
+    <div class="hint">注册：<a href="https://console.bce.baidu.com/ai/#/ai/speech/overview/index" target="_blank">console.bce.baidu.com</a></div>
+  </div>
+  <div id="msg-tts" class="msg"></div>
+</div>
+
+<h2>🌐 联网搜索</h2>
+<div class="card">
+  <div class="card-title">Tavily <span class="tag optional">可选</span></div>
+  <div class="field">
+    <label>API Key</label>
+    <div class="row">
+      <input type="password" id="key-tavily" placeholder="tvly-..." autocomplete="off">
+      <button class="btn secondary" onclick="testKey('tavily')">测试</button>
+      <button class="btn" onclick="saveKey('tavily')">保存</button>
+    </div>
+    <div class="hint">注册：<a href="https://app.tavily.com" target="_blank">app.tavily.com</a>（每月 1000 次免费）</div>
+    <div class="hint">不填则跳过搜索，不影响主流程</div>
+  </div>
+  <div id="msg-tavily" class="msg"></div>
+</div>
+
+<h2>📋 当前状态</h2>
+<div class="card" id="status-card">
+  <div id="status-list" style="font-size:13px;line-height:2"></div>
+</div>
+
+<div class="footer">
+  配置文件：<code>~/.film-narrator/config.toml</code>（可直接编辑，保存后自动生效）
+</div>
+
+<script>
+const PROVIDERS = ['dashscope','openai','moonshot','deepseek','ark','tavily'];
+const BASES = {
+  dashscope:'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  openai:'https://api.openai.com/v1',
+  moonshot:'https://api.moonshot.cn/v1',
+  deepseek:'https://api.deepseek.com',
+  ark:'https://ark.cn-beijing.volces.com/api/v3'
+};
+
+async function api(path, opts) {
+  const r = await fetch(path, {headers:{'X-Studio-Settings':'1',...(opts?.headers||{})}, ...opts});
+  return r.json();
+}
+
+async function load() {
+  const d = await api('/api/settings');
+  for (const p of PROVIDERS) {
+    const el = document.getElementById('key-'+p);
+    if (el && d[p]?.configured) {
+      el.placeholder = d[p].masked || '(已配置)';
+      el.value = '';
+    }
+  }
+  if (d.tts) {
+    document.getElementById('tts-engine').value = d.tts.engine || 'edge';
+    document.getElementById('tts-baidu-fields').style.display = d.tts.engine === 'baidu' ? '' : 'none';
+  }
+  renderStatus(d);
+}
+
+function renderStatus(d) {
+  const items = [];
+  items.push(dot(d.dashscope?.configured, '百炼密钥', d.dashscope?.configured ? '已配置' : '未配置（剧本生成不可用）'));
+  items.push(dot(d.tavily?.configured, 'Tavily', d.tavily?.configured ? '已配置' : '未配置（搜索将跳过）'));
+  const eng = d.tts?.engine || 'edge';
+  items.push(dot(true, 'TTS', eng === 'edge' ? 'Edge（免费）' : eng === 'moss' ? 'MOSS 声音克隆' : '百度'));
+  items.push(dot(d.ocr?.ready, 'OCR 组件', d.ocr?.ready ? '已就绪' : '未安装'));
+  document.getElementById('status-list').innerHTML = items.join('<br>');
+}
+
+function dot(ok, name, desc) {
+  return `<span class="status ${ok?'ok':'missing'}"></span><strong>${name}</strong> — ${desc}`;
+}
+
+async function saveKey(provider) {
+  const el = document.getElementById('key-'+provider);
+  const val = el.value.trim();
+  if (!val) return showMsg(provider, 'error', '请输入 API Key');
+  const r = await api('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({action:'save_key', provider, api_key: val})});
+  if (r.ok) { showMsg(provider, 'success', '已保存'); el.value=''; el.placeholder='(已配置)'; load(); }
+  else showMsg(provider, 'error', r.err || '保存失败');
+}
+
+async function testKey(provider) {
+  const el = document.getElementById('key-'+provider);
+  const val = el.value.trim();
+  if (!val) return showMsg(provider, 'error', '请先输入 Key 再测试');
+  showMsg(provider, 'success', '测试中...');
+  const r = await api('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({action:'test_key', provider, api_key: val})});
+  if (r.ok) showMsg(provider, 'success', '✓ 连接成功');
+  else showMsg(provider, 'error', r.err || '连接失败');
+}
+
+async function saveTTS() {
+  const engine = document.getElementById('tts-engine').value;
+  document.getElementById('tts-baidu-fields').style.display = engine === 'baidu' ? '' : 'none';
+  const body = {action:'save_tts', engine};
+  if (engine === 'baidu') {
+    body.baidu_api_key = document.getElementById('key-baidu-api').value.trim();
+    body.baidu_secret_key = document.getElementById('key-baidu-secret').value.trim();
+  }
+  const r = await api('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(body)});
+  if (r.ok) showMsg('tts', 'success', '已保存');
+  else showMsg('tts', 'error', r.err || '保存失败');
+}
+
+function showMsg(id, type, text) {
+  const el = document.getElementById('msg-'+id);
+  if (!el) return;
+  el.className = 'msg ' + type;
+  el.textContent = text;
+  if (type === 'success') setTimeout(() => el.className = 'msg', 3000);
+}
+
+load();
+</script>
+</body></html>

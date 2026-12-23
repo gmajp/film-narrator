@@ -181,9 +181,10 @@ def setup_ocr() -> int:
 def preflight():
     """启动前检查，返回 (blocking, warnings)：blocking 非空则拒绝启动；warnings 仅提示不阻断。
 
-    分级参照同类工具（如 NarratoAI 的按需校验）：几乎所有功能都要的（ffmpeg、流水线依赖、
-    OCR、百炼密钥）缺了硬拦；只有个别功能才用、且该功能入口本身已有兜底报错的（Tavily 仅
-    角色表用），降级为警告，不把只想跑字幕/解说的人挡在门外。
+    设计原则（对标 MoneyPrinterTurbo）：
+      - 能自动修的（OCR 依赖）→ 启动时自动装，不拦用户
+      - 必须用户做的（装 ffmpeg、装 Node.js）→ 硬拦
+      - 可以后补的（API key）→ 降级为警告，页面能打开，用时再提醒
     """
     from film_narrator.core import runtime as _rt
 
@@ -204,20 +205,20 @@ def preflight():
         miss = "、".join(probe.get("missing") or [probe.get("error") or "未知"])
         problems.append(f"流水线依赖缺失：{miss}（运行 python -m pip install -e \".[pipeline]\"）")
 
-    # OCR：全平台走内置上游 Video-Subtitle-OCR（LightOCR sidecar）。容器默认外置字幕，跳过该项。
+    # OCR：依赖已并入 [pipeline]（pip install 时装好），此处只检查运行时前提。
+    # 容器默认外置字幕，跳过该项。
     if os.environ.get("FILM_NARRATOR_CONTAINER") != "1":
         if not shutil.which("node"):
-            problems.append("缺少 Node.js：请安装 Node.js 22 或更新版本")
-        up_py = root / "第三方" / "Video-Subtitle-OCR" / ".venv" / (
-            "Scripts/python.exe" if os.name == "nt" else "bin/python")
-        if not up_py.exists():
-            problems.append("上游 OCR 未安装：运行 film-narrator setup ocr")
+            problems.append("缺少 Node.js：OCR 引擎需要 Node.js 22+，请安装后重试")
+        # OCR Python 依赖（fastapi/uvicorn/rapidocr 等）已在 [pipeline] extras 里，
+        # 如果 probe 通过说明已装好；未通过上面已报"流水线依赖缺失"。
 
-    # 必需密钥（只查是否配置，不联网、不外泄）
+    # 密钥检查：降级为警告（页面能打开，功能入口会提示）
     if not key("DASHSCOPE_API_KEY", "QWEN_API_KEY"):
-        problems.append("未配置百炼/通义密钥：在 ~/.film-narrator/config.toml 的 "
-                        "[providers.dashscope] 填 api_key")
+        warnings.append("未配置百炼/通义密钥：剧本生成不可用。"
+                        "在 ~/.film-narrator/config.toml 的 [providers.dashscope] 填 api_key，"
+                        "或在创作台设置页填写")
     if not key("TAVILY_API_KEY"):
-        problems.append("未配置 Tavily 密钥：在 ~/.film-narrator/config.toml 的 "
-                        "[tavily] 填 api_key")
+        warnings.append("未配置 Tavily 密钥：联网搜索将跳过（不影响主流程）")
+
     return problems, warnings
