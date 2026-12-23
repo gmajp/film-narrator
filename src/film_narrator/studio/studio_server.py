@@ -2207,6 +2207,31 @@ def _mask_key(k):
     if len(k) > 14: return k[:8] + "…" + k[-4:]
     return "***"
 
+def _available_models():
+    """返回已配 key 的厂商及其可用模型，供工序页二级下拉使用。"""
+    from film_narrator.core import config as _cfg
+    provs = _cfg.providers()
+    result = []
+    for pname, pcfg in provs.items():
+        if not pcfg.get("api_key"):
+            continue
+        # 从能力块收集该厂商已配的模型
+        model_set = set()
+        for task in ("cast", "narration", "match"):
+            blk = _cfg.block(task)
+            if isinstance(blk, dict) and (blk.get("provider") or "") == pname:
+                m = (blk.get("model") or "").strip()
+                if m:
+                    model_set.add(m)
+                for alt in (blk.get("alternatives") or []):
+                    alt = str(alt).strip()
+                    if alt:
+                        model_set.add(alt)
+        models = sorted(model_set) if model_set else []
+        result.append({"provider": pname, "base_url": pcfg.get("base_url", ""), "models": models})
+    return {"providers": result}
+
+
 def _settings_get():
     """返回各服务商的脱敏状态，供设置页显示。"""
     from film_narrator.core import config as _cfg
@@ -2215,7 +2240,21 @@ def _settings_get():
     out = {}
     for p in _SETTINGS_PROVIDERS:
         key = provs.get(p, {}).get("api_key", "")
-        out[p] = {"configured": bool(key), "masked": _mask_key(key)}
+        base = provs.get(p, {}).get("base_url", "")
+        # 从能力块收集该 provider 下所有已配的模型
+        model_set = set()
+        for task in ("cast", "narration", "match"):
+            blk = _cfg.block(task)
+            if isinstance(blk, dict) and (blk.get("provider") or "") == p:
+                m = (blk.get("model") or "").strip()
+                if m:
+                    model_set.add(m)
+                for alt in (blk.get("alternatives") or []):
+                    alt = str(alt).strip()
+                    if alt:
+                        model_set.add(alt)
+        out[p] = {"configured": bool(key), "masked": _mask_key(key),
+                  "base_url": base, "models": sorted(model_set)}
     # tavily
     tv = _cfg.block("tavily")
     tv_key = (tv.get("api_key") or "").strip() if isinstance(tv, dict) else ""
@@ -2231,6 +2270,23 @@ def _settings_post(data):
     """处理设置页的保存/测试请求。"""
     from film_narrator.core import config as _cfg
     action = data.get("action")
+    if action == "save_provider":
+        provider = data.get("provider", "")
+        api_key = (data.get("api_key") or "").strip()
+        base_url = (data.get("base_url") or "").strip()
+        if not api_key:
+            return {"err": "Key 不能为空"}
+        if not api_key.isascii() or not api_key.isprintable():
+            return {"err": "Key 包含非法字符"}
+        if provider not in _SETTINGS_PROVIDERS:
+            return {"err": "未知服务商: " + provider}
+        models = data.get("models") or []
+        _cfg_set_provider_key(provider, api_key)
+        if base_url:
+            _cfg_set_provider_base(provider, base_url)
+        if models:
+            _cfg_set_provider_models(provider, models)
+        return {"ok": True}
     if action == "save_key":
         provider = data.get("provider", "")
         api_key = (data.get("api_key") or "").strip()
@@ -2349,6 +2405,59 @@ def _cfg_set_tts(engine, baidu_key="", baidu_secret=""):
                 lines[i] = f'baidu_secret_key = "{baidu_secret}"'
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     _cfg_cache_clear()
+
+def _cfg_set_provider_base(provider, base_url):
+    """写入 config.toml 的 [providers.<name>].base_url。"""
+    from film_narrator.core.config import CONFIG_PATH
+    path = CONFIG_PATH
+    raw = path.read_text(encoding="utf-8")
+    lines = raw.splitlines()
+    section = f"[providers.{provider}]"
+    in_section = False
+    replaced = False
+    for i, ln in enumerate(lines):
+        if ln.strip() == section:
+            in_section = True
+            continue
+        if in_section:
+            if ln.strip().startswith("["):
+                break
+            if ln.strip().startswith("base_url"):
+                lines[i] = f'base_url = "{base_url}"'
+                replaced = True
+                break
+    if not replaced and in_section:
+        lines.insert(i, f'base_url = "{base_url}"')
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _cfg_cache_clear()
+
+
+def _cfg_set_provider_models(provider, models):
+    """把模型列表写入该 provider 关联的能力块的 alternatives 字段。
+    第一个模型作为 model，其余作为 alternatives。"""
+    from film_narrator.core.config import CONFIG_PATH
+    path = CONFIG_PATH
+    raw = path.read_text(encoding="utf-8")
+    lines = raw.splitlines()
+    for task in ("cast", "narration", "match"):
+        section = f"[{task}]"
+        in_section = False
+        prov_match = False
+        for i, ln in enumerate(lines):
+            if ln.strip() == section:
+                in_section = True
+                continue
+            if in_section:
+                if ln.strip().startswith("["):
+                    break
+                if ln.strip().startswith("provider") and provider in ln:
+                    prov_match = True
+                if prov_match and ln.strip().startswith("model"):
+                    lines[i] = f'model = "{models[0]}"'
+                    prov_match = False
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _cfg_cache_clear()
+
 
 def _cfg_cache_clear():
     """清除 config 模块的 mtime 缓存，使下次读取拿到最新内容。"""
