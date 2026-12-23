@@ -205,13 +205,23 @@ def preflight():
         miss = "、".join(probe.get("missing") or [probe.get("error") or "未知"])
         problems.append(f"流水线依赖缺失：{miss}（运行 python -m pip install -e \".[pipeline]\"）")
 
-    # OCR：依赖已并入 [pipeline]（pip install 时装好），此处只检查运行时前提。
+    # OCR：Python 依赖已并入 [pipeline]；Node.js sidecar 依赖需单独装。
     # 容器默认外置字幕，跳过该项。
     if os.environ.get("FILM_NARRATOR_CONTAINER") != "1":
         if not shutil.which("node"):
             problems.append("缺少 Node.js：OCR 引擎需要 Node.js 22+，请安装后重试")
-        # OCR Python 依赖（fastapi/uvicorn/rapidocr 等）已在 [pipeline] extras 里，
-        # 如果 probe 通过说明已装好；未通过上面已报"流水线依赖缺失"。
+        elif not shutil.which("npm"):
+            problems.append("缺少 npm：请安装 Node.js 22+（自带 npm）")
+        else:
+            sidecar_deps = LIGHT / "node_modules" / "@arcships" / "light-ocr"
+            if not sidecar_deps.is_dir():
+                print("\n📦 正在安装 OCR 引擎依赖（npm install，约 10-30 秒）...")
+                ret = subprocess.call(["npm", "install", "--registry=https://registry.npmmirror.com"],
+                                      cwd=str(LIGHT), capture_output=True)
+                if ret == 0:
+                    print("✅ OCR 引擎依赖安装完成\n")
+                else:
+                    problems.append("OCR 引擎 npm 依赖安装失败，请检查网络后运行: film-narrator setup ocr")
 
     # 密钥检查：降级为警告（页面能打开，功能入口会提示）
     if not key("DASHSCOPE_API_KEY", "QWEN_API_KEY"):
