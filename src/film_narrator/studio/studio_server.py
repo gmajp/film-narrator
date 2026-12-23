@@ -2440,6 +2440,20 @@ def _active_profile_fp():
     return _pf.active_profile_path()
 CFG_FP=_active_profile_fp()
 PROJECTS=ROOT/"projects"
+def _gen_cid(name, existing_ids):
+    """用项目名生成目录 ID（安全字符 + 去重），替代旧的 p%03d。"""
+    import unicodedata
+    nm = unicodedata.normalize("NFC", name.strip())
+    safe = "".join(c if (c.isalnum() or c in "_- ") else "" for c in nm).strip()
+    safe = safe.replace(" ", "_")[:40] or "untitled"
+    if safe in existing_ids:
+        i = 2
+        while f"{safe}_{i}" in existing_ids:
+            i += 1
+        safe = f"{safe}_{i}"
+    return safe
+
+
 def _projects_load():
     try: return json.loads((PROJECTS/"index.json").read_text(encoding="utf-8"))
     except Exception: return []
@@ -4031,8 +4045,8 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             if not film: self._j({"ok":False,"err":"电影名称为必填项，请填写准确片名"}); return
             nm=(b.get("name") or "").strip() or film
             if not nm: self._j({"ok":False,"err":"请输入项目名或电影名称"}); return
-            lst=_projects_load(); ids=[int(x["id"][1:]) for x in lst if str(x.get("id",""))[1:].isdigit()] or [0]
-            cid="p%03d"%(max(ids)+1); (PROJECTS/cid).mkdir(parents=True,exist_ok=True); _proj_skeleton(cid)
+            lst=_projects_load(); existing={x["id"] for x in lst}
+            cid=_gen_cid(nm, existing); (PROJECTS/cid).mkdir(parents=True,exist_ok=True); _proj_skeleton(cid)
             savej(PROJECTS/cid/"profile.json", _profile_default(nm,film,year,note=note))
             lst.append({"id":cid,"name":nm,"film":film,"year":year,"created":int(time.time()),"src_video":""}); savej(PROJECTS/"index.json",lst)
             (PROJECTS/"current").write_text(cid,encoding="utf-8"); _pf.set_pid(cid); _resolve_ctx(); _editor_switch()
@@ -4060,8 +4074,8 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             film=(b.get("film") or "").strip() or src.get("film","")
             year=str(b.get("year") or "").strip() or src.get("year","")
             note=(b.get("note") if b.get("note") is not None else src.get("note",""))
-            lst=_projects_load(); ids=[int(x["id"][1:]) for x in lst if str(x.get("id",""))[1:].isdigit()] or [0]
-            cid="p%03d"%(max(ids)+1); (PROJECTS/cid).mkdir(parents=True,exist_ok=True); _proj_skeleton(cid)
+            lst=_projects_load(); existing={x["id"] for x in lst}
+            cid=_gen_cid(nm, existing); (PROJECTS/cid).mkdir(parents=True,exist_ok=True); _proj_skeleton(cid)
             _clone_material(sid,cid)          # 素材按项目独立：APFS 克隆/硬链接，目录各自一份、字节不翻倍
             ssrc=PROJECTS/sid/"合成"; ddst=PROJECTS/cid/"合成"; ddst.mkdir(parents=True,exist_ok=True)
             SKIP={"audio","png","clips","成片"}   # 重媒体派生态不复制，打开后按需重算
@@ -4102,8 +4116,9 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 self._j({"ok":False,"err":"所选路径不是有效项目目录（缺 profile.json）"}); return
             try: src=json.loads((srcp/"profile.json").read_text(encoding="utf-8"))
             except Exception as e: self._j({"ok":False,"err":"profile.json 解析失败：%s"%e}); return
-            lst=_projects_load(); ids=[int(x["id"][1:]) for x in lst if str(x.get("id",""))[1:].isdigit()] or [0]
-            cid="p%03d"%(max(ids)+1); dst=PROJECTS/cid
+            lst=_projects_load(); existing={x["id"] for x in lst}
+            nm_tmp=(src.get("name") or "").strip() or (src.get("film") or "").strip() or "untitled"
+            cid=_gen_cid(nm_tmp, existing); dst=PROJECTS/cid
             if dst.exists(): self._j({"ok":False,"err":"目标项目目录已存在，请刷新后重试"}); return
             nm=(src.get("name") or "").strip() or (src.get("film") or "").strip() or cid
             _import_set(cid, pct=1, err="")
