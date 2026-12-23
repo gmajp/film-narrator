@@ -2,14 +2,14 @@
  * 二级弹出菜单：点击按钮 → 显示厂商列表 → hover 厂商 → 右侧展开模型列表
  */
 const ModelPicker = (() => {
-  let _cache = null;
+  let _cache = {};
   let _openEl = null;
 
-  async function fetchProviders() {
-    if (_cache) return _cache;
-    const r = await fetch('/api/available_models');
-    _cache = await r.json();
-    return _cache;
+  async function fetchProviders(endpoint) {
+    if (_cache[endpoint]) return _cache[endpoint];
+    const r = await fetch(endpoint);
+    _cache[endpoint] = await r.json();
+    return _cache[endpoint];
   }
 
   function close() {
@@ -32,22 +32,23 @@ const ModelPicker = (() => {
       const item = document.createElement('div');
       item.className = 'mp-item';
       item.style.cssText = 'position:relative;padding:7px 12px;cursor:pointer;color:#cfd5df;display:flex;align-items:center;justify-content:space-between;transition:background .15s';
-      item.innerHTML = `<span>${p.provider}</span><span style="color:#5b6675;font-size:11px">›</span>`;
+      item.innerHTML = `<span>${p.display||p.provider}</span><span style="color:#5b6675;font-size:11px">›</span>`;
 
       const sub = document.createElement('div');
       sub.className = 'mp-sub';
       sub.style.cssText = 'position:absolute;left:100%;top:-4px;background:#1c2230;border:1px solid #2b3446;border-radius:10px;padding:4px 0;min-width:160px;box-shadow:0 8px 32px #0008;display:none';
 
       for (const m of models) {
-        const name = typeof m === 'string' ? m : m.name;
+        const mid = typeof m === 'string' ? m : (m.id || m.name);
+        const mlabel = typeof m === 'string' ? m : (m.name || m.id);
         const opt = document.createElement('div');
         opt.className = 'mp-opt';
         opt.style.cssText = 'padding:6px 14px;cursor:pointer;color:#cfd5df;display:flex;align-items:center;gap:6px;transition:background .15s';
-        const isActive = current && current.model === name;
-        opt.innerHTML = (isActive ? '<span style="color:#57b86b">✓</span>' : '<span style="width:14px"></span>') + name;
+        const isActive = current && current.model === mid;
+        opt.innerHTML = (isActive ? '<span style="color:#57b86b">✓</span>' : '<span style="width:14px"></span>') + mlabel;
         opt.onmouseenter = () => opt.style.background = '#2a3a5a';
         opt.onmouseleave = () => opt.style.background = '';
-        opt.onclick = (e) => { e.stopPropagation(); onSelect({ provider: p.provider, model: name }); close(); };
+        opt.onclick = (e) => { e.stopPropagation(); onSelect({ provider: p.provider, model: mid }); close(); };
         sub.appendChild(opt);
       }
 
@@ -68,13 +69,19 @@ const ModelPicker = (() => {
   }
 
   async function init(container, opts) {
-    const { task, current, onChange } = opts;
-    const data = await fetchProviders();
+    const { task, current, onChange, endpoint } = opts;
+    const data = await fetchProviders(endpoint || '/api/available_models');
     const providers = (data.providers || []).filter(p => (p.models || []).length);
+    const dispName = (provider, model) => {
+      if (!model) return '';
+      const p = providers.find(x => x.provider === provider);
+      const m = p && (p.models || []).find(x => (typeof x === 'string' ? x : x.id) === model);
+      return m ? (typeof m === 'string' ? m : (m.name || m.id)) : model;
+    };
 
     const btn = document.createElement('button');
     btn.className = 'mp-btn';
-    const curLabel = current?.model || '选择模型';
+    const curLabel = current?.label || (current?.model ? (dispName(current.provider, current.model) || current.model) : '选择模型');
     const lbl = document.createElement('span'); lbl.className = 'mp-lbl'; lbl.textContent = curLabel;
     lbl.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0';
     const chev = document.createElement('span'); chev.className = 'mp-chev'; chev.textContent = '\u25BE';
@@ -90,7 +97,7 @@ const ModelPicker = (() => {
       const rect = btn.getBoundingClientRect();
       const menu = buildMenu(providers, container._current || current, (sel) => {
         container._current = sel;
-        lbl.textContent = sel.model;
+        lbl.textContent = dispName(sel.provider, sel.model) || sel.model;
         if (onChange) onChange(sel);
       });
       menu.style.top = (rect.bottom + 4) + 'px';
@@ -106,6 +113,6 @@ const ModelPicker = (() => {
     container.replaceChildren(btn);
   }
 
-  function invalidate() { _cache = null; }
+  function invalidate() { _cache = {}; }
   return { init, invalidate, close };
 })();

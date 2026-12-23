@@ -2211,14 +2211,51 @@ def _editor_page():
 # 帧内页面用 ?embed=1 取裸页；?shell=0 是随时退回旧「整页跳转」行为的开关，出问题不用回滚代码。
 
 # ── 设置页 API ──────────────────────────────────────────────────────────────────
-_SETTINGS_PROVIDERS = ("dashscope","openai","moonshot","deepseek","ark")
+_SETTINGS_PROVIDERS = ("dashscope","openai","moonshot","deepseek","ark","gemini","glm","minimax","hunyuan","siliconflow","xai","groq","mistral")
 _SETTINGS_BASES = {
     "dashscope": "https://dashscope.aliyuncs.com/compatible-mode/v1",
     "openai": "https://api.openai.com/v1",
     "moonshot": "https://api.moonshot.cn/v1",
     "deepseek": "https://api.deepseek.com",
     "ark": "https://ark.cn-beijing.volces.com/api/v3",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "glm": "https://open.bigmodel.cn/api/paas/v4",
+    "minimax": "https://api.minimaxi.chat/v1",
+    "hunyuan": "https://api.hunyuan.cloud.tencent.com/v1",
+    "siliconflow": "https://api.siliconflow.cn/v1",
+    "xai": "https://api.x.ai/v1",
+    "groq": "https://api.groq.com/openai/v1",
+    "mistral": "https://api.mistral.ai/v1",
 }
+# 服务商内部 id → 界面显示名（与设置页保持一致）
+_PROVIDER_NAMES = {
+    "dashscope": "阿里云百炼", "openai": "OpenAI", "moonshot": "Kimi",
+    "deepseek": "DeepSeek", "ark": "火山方舟", "gemini": "Gemini",
+    "glm": "智谱", "minimax": "MiniMax", "hunyuan": "腾讯混元",
+    "siliconflow": "硅基流动", "xai": "xAI", "groq": "Groq", "mistral": "Mistral",
+}
+# 各服务商用于"测试连接"的默认模型（裸名，OpenAI 兼容，不加 provider/ 前缀）
+_PROVIDER_TEST_MODEL = {
+    "dashscope": "qwen-plus", "openai": "gpt-4o-mini", "moonshot": "moonshot-v1-8k",
+    "deepseek": "deepseek-chat", "ark": "doubao-seed-2.1-pro", "gemini": "gemini-2.5-flash",
+    "glm": "glm-4-plus", "minimax": "MiniMax-Text-01", "hunyuan": "hunyuan-turbo",
+    "siliconflow": "deepseek-ai/DeepSeek-V3", "xai": "grok-3",
+    "groq": "llama-3.3-70b-versatile", "mistral": "mistral-large-latest",
+}
+
+def _provider_test_model(provider):
+    """优先取该 provider 在能力块里已配的模型，否则用默认。"""
+    from film_narrator.core import config as _cfg
+    for task in ("cast", "narration", "match"):
+        blk = _cfg.block(task)
+        if isinstance(blk, dict) and (blk.get("provider") or "") == provider:
+            m = (blk.get("model") or "").strip()
+            if m:
+                return m
+            alts = blk.get("alternatives") or []
+            if alts:
+                return str(alts[0]).strip()
+    return _PROVIDER_TEST_MODEL.get(provider, "gpt-4o-mini")
 
 def _mask_key(k):
     if not k: return ""
@@ -2246,7 +2283,7 @@ def _available_models():
                     if alt:
                         model_set.add(alt)
         models = sorted(model_set) if model_set else []
-        result.append({"provider": pname, "base_url": pcfg.get("base_url", ""), "models": models})
+        result.append({"provider": pname, "display": _PROVIDER_NAMES.get(pname, pname), "base_url": pcfg.get("base_url", ""), "models": models})
     return {"providers": result}
 
 
@@ -2292,14 +2329,16 @@ def _settings_post(data):
         provider = data.get("provider", "")
         api_key = (data.get("api_key") or "").strip()
         base_url = (data.get("base_url") or "").strip()
-        if not api_key:
-            return {"err": "Key 不能为空"}
-        if not api_key.isascii() or not api_key.isprintable():
-            return {"err": "Key 包含非法字符"}
         if provider not in _SETTINGS_PROVIDERS:
             return {"err": "未知服务商: " + provider}
+        existing = _cfgmod.providers().get(provider, {}).get("api_key", "")
+        if not api_key and not existing:
+            return {"err": "Key 不能为空"}
+        if api_key:
+            if not api_key.isascii() or not api_key.isprintable():
+                return {"err": "Key 包含非法字符"}
+            _cfg_set_provider_key(provider, api_key)   # 留空则保留原密钥，不覆盖
         models = data.get("models") or []
-        _cfg_set_provider_key(provider, api_key)
         if base_url:
             _cfg_set_provider_base(provider, base_url)
         if models:
@@ -2457,22 +2496,39 @@ def _cfg_set_provider_models(provider, models):
     path = CONFIG_PATH
     raw = path.read_text(encoding="utf-8")
     lines = raw.splitlines()
+    if len(models) > 1:
+        alt_val = "[" + ", ".join('"%s"' % m for m in models[1:]) + "]"
+    else:
+        alt_val = "[]"
     for task in ("cast", "narration", "match"):
         section = f"[{task}]"
-        in_section = False
+        try:
+            start = next(i for i, ln in enumerate(lines) if ln.strip() == section)
+        except StopIteration:
+            continue
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].strip().startswith("[")), len(lines))
         prov_match = False
-        for i, ln in enumerate(lines):
-            if ln.strip() == section:
-                in_section = True
+        model_idx = None
+        alt_idx = None
+        for i in range(start + 1, end):
+            st = lines[i].strip()
+            if st.startswith("#"):
                 continue
-            if in_section:
-                if ln.strip().startswith("["):
-                    break
-                if ln.strip().startswith("provider") and provider in ln:
-                    prov_match = True
-                if prov_match and ln.strip().startswith("model"):
-                    lines[i] = f'model = "{models[0]}"'
-                    prov_match = False
+            if st.startswith("provider"):
+                prov_match = provider in st
+            elif prov_match and st.startswith("model") and model_idx is None:
+                model_idx = i
+            elif prov_match and st.startswith("alternatives") and alt_idx is None:
+                alt_idx = i
+        if model_idx is None:
+            continue
+        indent = lines[model_idx][:len(lines[model_idx]) - len(lines[model_idx].lstrip())]
+        lines[model_idx] = f'{indent}model = "{models[0]}"'
+        if alt_idx is not None:
+            aind = lines[alt_idx][:len(lines[alt_idx]) - len(lines[alt_idx].lstrip())]
+            lines[alt_idx] = f'{aind}alternatives = {alt_val}'
+        else:
+            lines.insert(model_idx + 1, f'{indent}alternatives = {alt_val}')
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     _cfg_cache_clear()
 
@@ -2482,21 +2538,31 @@ def _cfg_cache_clear():
     from film_narrator.core import config as _c
     _c._cache.update(sig=None, data={}, error="")
 
-def _test_llm(base, api_key):
-    """向 LLM 端点发一个最小请求验证 key 有效性。"""
+def _test_llm(base, api_key, model="gpt-4o-mini"):
+    """向 OpenAI 兼容端点发一个 max_tokens=1 的最小对话验证 key。
+    返回 ok / auth（401/403 视为硬失败，可拦截保存）/ err。"""
     import urllib.request, urllib.error
-    url = base.rstrip("/") + "/models"
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {api_key}"})
+    url = base.rstrip("/") + "/chat/completions"
+    body = json.dumps({
+        "model": model,
+        "messages": [{"role": "user", "content": "ping"}],
+        "max_tokens": 1,
+    }).encode()
+    req = urllib.request.Request(url, data=body, method="POST", headers={
+        "Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
+    })
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with urllib.request.urlopen(req, timeout=8) as r:
             if r.status == 200: return {"ok": True}
-            return {"err": f"HTTP {r.status}"}
+            return {"ok": False, "auth": False, "err": f"HTTP {r.status}"}
     except urllib.error.HTTPError as e:
-        if e.code == 401: return {"err": "Key 无效（401 Unauthorized）"}
-        if e.code == 403: return {"err": "Key 无权限（403）"}
-        return {"err": f"HTTP {e.code}"}
+        if e.code in (401, 403):
+            return {"ok": False, "auth": True, "err": f"Key 无效（{e.code}）"}
+        if e.code == 404:
+            return {"ok": False, "auth": False, "err": f"模型不存在（404）：{model}"}
+        return {"ok": False, "auth": False, "err": f"HTTP {e.code}"}
     except Exception as e:
-        return {"err": f"网络错误：{str(e)[:100]}"}
+        return {"ok": False, "auth": False, "err": f"网络错误：{str(e)[:100]}"}
 
 def _test_tavily(api_key):
     """向 Tavily 发一个搜索请求验证 key。"""

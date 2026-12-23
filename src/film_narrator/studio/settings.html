@@ -1,261 +1,295 @@
 <!doctype html><html lang=zh><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=theme-color content="#0a0c0f"><link rel=icon href="data:,"><title>设置 · 电影解说</title>
 <style>
-:root{--bg:#0a0c0f;--card:#12151b;--line:#1e232c;--txt:#cfd5df;--dim:#6d7684;--acc:#4f8cff;--ok:#57b86b;--warn:#e0a52d;--err:#e05555}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--txt);font:14px/1.5 -apple-system,"PingFang SC",sans-serif}
+:root{--bg:#0a0c0f;--card:#12151b;--line:#1e232c;--txt:#cfd5df;--dim:#6d7684;--acc:#4f8cff;--ok:#57b86b;--warn:#e0a52d;--err:#e05555;--sel:#16233a}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;min-width:960px;background:var(--bg);color:var(--txt);font:14px/1.5 -apple-system,"PingFang SC",sans-serif}
 .top{display:flex;align-items:center;gap:12px;height:48px;padding:0 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#0a0c0fee;backdrop-filter:blur(8px);z-index:30}
 .top b{font-size:15px;color:#fff;font-weight:700}.top .sub{font-size:12px;color:var(--dim)}
-.back{color:var(--dim);text-decoration:none;font-size:13px;transition:color .2s}.back:hover{color:var(--txt)}
-.wrap{max-width:680px;margin:0 auto;padding:24px 24px 60px}
-h2{font-size:13px;color:var(--acc);font-weight:600;margin:28px 0 12px;letter-spacing:.3px}
-h2:first-child{margin-top:0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin-bottom:12px}
-.card-title{font-size:13px;font-weight:600;color:#e8edf5;margin-bottom:12px;display:flex;align-items:center;gap:8px}
-.tag{font-size:11px;padding:2px 7px;border-radius:4px;font-weight:500}
-.tag.req{background:#e0555518;color:var(--err)}.tag.opt{background:#6d768418;color:var(--dim)}.tag.free{background:#57b86b18;color:var(--ok)}
-.field{margin-bottom:10px;position:relative}
+.back{color:#cfd5df;text-decoration:none;font-size:19px;line-height:1;padding:3px 9px;border-radius:8px;border:1px solid transparent}.back:hover{background:#1a2230;color:#fff;border-color:#2c4a7a}
+.tabs{display:flex;gap:22px;padding:0 24px;border-bottom:1px solid var(--line);position:sticky;top:48px;background:var(--bg);z-index:20}
+.tab{padding:12px 2px;font-size:13.5px;color:var(--dim);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tab:hover{color:var(--txt)}.tab.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:600}
+.md{display:grid;grid-template-columns:280px minmax(0,1fr) 320px;align-items:stretch;min-height:calc(100vh - 96px)}
+.mlist{border-right:1px solid var(--line);padding:16px 12px}
+.search{position:relative;margin-bottom:10px}
+.search input[type=text]{width:100%;background:#0e1117;border:1px solid var(--line);border-radius:8px;padding:0 12px 0 32px !important;color:var(--txt);font-size:13px;outline:none}
+.search svg{position:absolute;left:9px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--dim)}
+.chips{display:flex;gap:8px;margin-bottom:10px}
+.chip{font-size:12px;padding:3px 10px;border-radius:14px;color:var(--dim);cursor:pointer}
+.chip.on{background:var(--sel);color:var(--txt)}
+.grp{font-size:11px;color:#4a5568;margin:10px 6px 4px}
+.pitem{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13.5px;color:var(--txt);border-left:3px solid transparent}
+.pitem:hover{background:#161b26}
+.pitem.on{background:var(--sel);border-left-color:var(--acc)}
+.pitem .st{color:var(--ok);font-size:13px}
+.pitem .req{font-size:10px;color:var(--err);background:#e0555518;padding:1px 6px;border-radius:4px;margin-left:7px;font-weight:500;vertical-align:middle}
+.mdetail{padding:22px 26px}
+.dhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.dhead h3{margin:0;font-size:16px;color:#fff}
+.badge{font-size:12px;color:var(--dim);display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:14px;background:#6d768418}
+.badge.on{color:var(--ok);background:#57b86b18}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:12.5px;color:var(--dim);margin-bottom:5px}
+.key-wrap{position:relative;display:block}
 .key-eye{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:24px;height:26px;cursor:pointer;color:#7a8798;display:inline-flex;align-items:center;justify-content:center;background:#0e1117;border-radius:6px}
-.key-eye:hover{color:#cfd5df}
-.key-eye svg{width:16px;height:16px;display:block}
-.field label{display:block;font-size:12px;color:var(--dim);margin-bottom:3px}
-.hint{font-size:11.5px;color:#4a5568;margin-top:4px}.hint a{color:var(--acc);text-decoration:none}.hint a:hover{text-decoration:underline}
-.row{display:flex;gap:8px;align-items:center}
-input[type=text],input[type=password],select{background:#0e1117;border:1px solid var(--line);border-radius:7px;padding:8px 12px;color:var(--txt);font-size:13px;width:100%;outline:none;transition:border-color .2s}
+.key-eye:hover{color:#cfd5df}.key-eye svg{width:16px;height:16px;display:block}
+input[type=text],input[type=password],select{background:#0e1117;border:1px solid var(--line);border-radius:7px;padding:9px 12px;color:var(--txt);font-size:13px;width:100%;outline:none}
 input:focus,select:focus{border-color:var(--acc)}
-.btn{background:var(--acc);color:#04070d;border:none;border-radius:7px;padding:7px 14px;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .2s}
-.btn:hover{background:#5f97ff}.btn:disabled{opacity:.5;cursor:not-allowed}
-.btn.sm{background:#1c2230;color:#c7d2e0;border:1px solid #2b3446;font-weight:500}
-.btn.sm:hover{background:#242c3d}
-.btn.xs{padding:3px 8px;font-size:11px;border-radius:5px}
-.btn.danger{background:#e0555518;color:var(--err);border:1px solid #e0555530}
-.btn.danger:hover{background:#e0555530}
-.msg{margin-top:8px;padding:8px 12px;border-radius:6px;font-size:12px;display:none}
-.msg.ok{display:block;background:#57b86b12;color:var(--ok);border:1px solid #57b86b25}
-.msg.err{display:block;background:#e0555512;color:var(--err);border:1px solid #e0555525}
-.actions{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
-.models-list{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+input[readonly]{color:var(--dim)}
+input.masked{color:var(--dim);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.2px}
+.models-list{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
 .model-chip{display:inline-flex;align-items:center;gap:4px;background:#1c2230;border:1px solid #2b3446;border-radius:6px;padding:4px 10px;font-size:12px;color:#c7d2e0}
 .model-chip .rm{cursor:pointer;color:var(--dim);font-size:14px;line-height:1;margin-left:2px}.model-chip .rm:hover{color:var(--err)}
-.add-model{display:flex;gap:6px;margin-top:6px}
-.add-model input{flex:1}
-.status-row{display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--line)}.status-row:last-child{border-bottom:none}
-.dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
-.dot.on{background:var(--ok)}.dot.off{background:var(--err)}
-.footer{margin-top:32px;font-size:11.5px;color:#4a5568}
-.footer code{background:#161b26;padding:1px 5px;border-radius:4px;color:#9fb0c8}
+.model-chip.locked{background:#16233a;border-color:#2c4a7a;color:#9fc4ff}
+.add-model{display:flex;gap:6px;margin-top:6px}.add-model input{flex:1}
+.btn{background:var(--acc);color:#04070d;border:none;border-radius:7px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn:hover{background:#5f97ff}.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.sm{background:#1c2230;color:#c7d2e0;border:1px solid #2b3446;font-weight:500}.btn.sm:hover{background:#242c3d}
+.btn.xs{padding:4px 10px;font-size:12px;border-radius:6px}
+.actions{display:flex;gap:10px;margin-top:18px}
+.note{font-size:13px;color:var(--txt);margin-bottom:6px}
+.getlink{font-size:12px;color:var(--dim);margin-top:14px}
+.getlink a{color:var(--acc);text-decoration:none}.getlink a:hover{text-decoration:underline}
+.msg{margin-top:12px;padding:8px 12px;border-radius:6px;font-size:12px;display:none}
+.msg.ok{display:block;background:#57b86b12;color:var(--ok);border:1px solid #57b86b25}
+.msg.err{display:block;background:#e0555512;color:var(--err);border:1px solid #e0555525}
+.mhelp{border-left:1px solid var(--line);padding:22px 20px;color:var(--dim);font-size:12.5px}
+.mhelp h4{margin:0 0 12px;font-size:13px;color:var(--txt)}
+.mhelp ul{margin:0;padding-left:18px}.mhelp li{margin-bottom:9px;line-height:1.6}
+.mhelp a{color:var(--acc);text-decoration:none}.mhelp a:hover{text-decoration:underline}
+.mhelp code{background:#161b26;padding:1px 6px;border-radius:4px;color:#9fb0c8;font-size:12px}
+.tag{font-size:11px;padding:2px 7px;border-radius:4px;font-weight:500}
+.tag.req{background:#e0555518;color:var(--err)}.tag.opt{background:#6d768418;color:var(--dim)}.tag.free{background:#57b86b18;color:var(--ok)}
+
 </style></head><body>
-<div class=top><a href="/projects" class="back">&larr; 返回</a><b>设置</b><span class=sub>全局配置</span></div>
-<div class=wrap>
-
-<h2>LLM 服务商</h2>
-<p style="font-size:12.5px;color:var(--dim);margin:-4px 0 14px">填一个服务商的 Key 并添加模型，工序页即可选用。</p>
-
-<div class=card id=card-dashscope>
-  <div class=card-title>百炼 Dashscope <span class="tag req">必需</span></div>
-  <div class=field><label>API Key</label><input type=password id=key-dashscope placeholder="sk-..." autocomplete=off></div>
-  <div class=field><label>Base URL</label><input type=text id=url-dashscope value="https://dashscope.aliyuncs.com/compatible-mode/v1"></div>
-  <div class=field><label>已配置模型</label><div class=models-list id=models-dashscope></div>
-    <div class=add-model><input type=text id=add-dashscope placeholder="输入模型名，如 qwen-plus"><button class="btn xs" onclick="addModel('dashscope')">添加</button></div>
-  </div>
-  <div class=hint>注册：<a href="https://dashscope.console.aliyun.com/apiKey" target=_blank>dashscope.console.aliyun.com</a></div>
-  <div class=actions><button class="btn sm" onclick="testKey('dashscope')">测试连接</button><button class=btn onclick="saveProvider('dashscope')">保存</button></div>
-  <div id=msg-dashscope class=msg></div>
+<div class=top><a href="/projects" class="back" title="返回项目">&larr;</a><b>设置</b></div>
+<div class=tabs id=tabs></div>
+<div class=md>
+  <div class=mlist id=mlist></div>
+  <div class=mdetail id=mdetail></div>
+  <div class=mhelp id=mhelp></div>
 </div>
-
-<div class=card id=card-openai>
-  <div class=card-title>OpenAI <span class="tag opt">可选</span></div>
-  <div class=field><label>API Key</label><input type=password id=key-openai placeholder="sk-..." autocomplete=off></div>
-  <div class=field><label>Base URL</label><input type=text id=url-openai value="https://api.openai.com/v1"></div>
-  <div class=field><label>已配置模型</label><div class=models-list id=models-openai></div>
-    <div class=add-model><input type=text id=add-openai placeholder="输入模型名，如 gpt-4o-mini"><button class="btn xs" onclick="addModel('openai')">添加</button></div>
-  </div>
-  <div class=hint>注册：<a href="https://platform.openai.com/api-keys" target=_blank>platform.openai.com</a></div>
-  <div class=actions><button class="btn sm" onclick="testKey('openai')">测试连接</button><button class=btn onclick="saveProvider('openai')">保存</button></div>
-  <div id=msg-openai class=msg></div>
-</div>
-
-<div class=card id=card-moonshot>
-  <div class=card-title>Kimi / 月之暗面 <span class="tag opt">可选</span></div>
-  <div class=field><label>API Key</label><input type=password id=key-moonshot placeholder="sk-..." autocomplete=off></div>
-  <div class=field><label>Base URL</label><input type=text id=url-moonshot value="https://api.moonshot.cn/v1"></div>
-  <div class=field><label>已配置模型</label><div class=models-list id=models-moonshot></div>
-    <div class=add-model><input type=text id=add-moonshot placeholder="输入模型名，如 moonshot-v1-8k"><button class="btn xs" onclick="addModel('moonshot')">添加</button></div>
-  </div>
-  <div class=hint>注册：<a href="https://platform.moonshot.cn/console/api-keys" target=_blank>platform.moonshot.cn</a></div>
-  <div class=actions><button class="btn sm" onclick="testKey('moonshot')">测试连接</button><button class=btn onclick="saveProvider('moonshot')">保存</button></div>
-  <div id=msg-moonshot class=msg></div>
-</div>
-
-<div class=card id=card-deepseek>
-  <div class=card-title>DeepSeek <span class="tag opt">可选</span></div>
-  <div class=field><label>API Key</label><input type=password id=key-deepseek placeholder="sk-..." autocomplete=off></div>
-  <div class=field><label>Base URL</label><input type=text id=url-deepseek value="https://api.deepseek.com"></div>
-  <div class=field><label>已配置模型</label><div class=models-list id=models-deepseek></div>
-    <div class=add-model><input type=text id=add-deepseek placeholder="输入模型名，如 deepseek-chat"><button class="btn xs" onclick="addModel('deepseek')">添加</button></div>
-  </div>
-  <div class=hint>注册：<a href="https://platform.deepseek.com/api_keys" target=_blank>platform.deepseek.com</a></div>
-  <div class=actions><button class="btn sm" onclick="testKey('deepseek')">测试连接</button><button class=btn onclick="saveProvider('deepseek')">保存</button></div>
-  <div id=msg-deepseek class=msg></div>
-</div>
-
-<div class=card id=card-ark>
-  <div class=card-title>火山方舟 <span class="tag opt">可选</span></div>
-  <div class=field><label>API Key</label><input type=password id=key-ark placeholder="" autocomplete=off></div>
-  <div class=field><label>Base URL</label><input type=text id=url-ark value="https://ark.cn-beijing.volces.com/api/v3"></div>
-  <div class=field><label>已配置模型</label><div class=models-list id=models-ark></div>
-    <div class=add-model><input type=text id=add-ark placeholder="输入模型名，如 doubao-pro-32k"><button class="btn xs" onclick="addModel('ark')">添加</button></div>
-  </div>
-  <div class=hint>注册：<a href="https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey" target=_blank>console.volcengine.com</a></div>
-  <div class=actions><button class="btn sm" onclick="testKey('ark')">测试连接</button><button class=btn onclick="saveProvider('ark')">保存</button></div>
-  <div id=msg-ark class=msg></div>
-</div>
-
-<h2>TTS 配音</h2>
-<div class=card>
-  <div class=card-title>引擎 <span class="tag free">默认免费</span></div>
-  <div class=field>
-    <select id=tts-engine onchange="onTTSEngine()">
-      <option value=edge>Edge TTS（免费，无需 Key）</option>
-      <option value=moss>MOSS 声音克隆（复用百炼 Key）</option>
-      <option value=baidu>百度语音（需单独注册）</option>
-    </select>
-  </div>
-  <div id=tts-baidu style="display:none">
-    <div class=field><label>百度 API Key</label><input type=password id=key-baidu-api></div>
-    <div class=field><label>百度 Secret Key</label><input type=password id=key-baidu-secret></div>
-    <div class=hint>注册：<a href="https://console.bce.baidu.com/ai/#/ai/speech/overview/index" target=_blank>console.bce.baidu.com</a></div>
-  </div>
-  <div class=actions><button class=btn onclick="saveTTS()">保存</button></div>
-  <div id=msg-tts class=msg></div>
-</div>
-
-<h2>联网搜索</h2>
-<div class=card>
-  <div class=card-title>Tavily <span class="tag opt">可选</span></div>
-  <div class=field><label>API Key</label>
-    <div class=row><input type=password id=key-tavily placeholder="tvly-..." autocomplete=off>
-    <button class="btn sm" onclick="testKey('tavily')">测试</button>
-    <button class=btn onclick="saveTavily()">保存</button></div>
-  </div>
-  <div class=hint>注册：<a href="https://app.tavily.com" target=_blank>app.tavily.com</a>（每月 1000 次免费）</div>
-  <div class=hint>不填则跳过搜索，不影响主流程</div>
-  <div id=msg-tavily class=msg></div>
-</div>
-
-<h2>当前状态</h2>
-<div class=card><div id=status-list></div></div>
-
-<div class=footer>配置文件：<code>~/.film-narrator/config.toml</code>（保存后自动生效，无需重启）</div>
-
 <script>
-const PROVIDERS=['dashscope','openai','moonshot','deepseek','ark'];
-// 本地模型列表缓存（从后端加载）
-let _models = {};
+const LLM=[
+ {id:'dashscope',name:'阿里云百炼',tag:'必填',req:true,base:'https://dashscope.aliyuncs.com/compatible-mode/v1',reg:'https://dashscope.console.aliyun.com/apiKey',regText:'dashscope.console.aliyun.com',ph:'qwen-plus',
+  help:['获取 API Key：<a href="https://dashscope.console.aliyun.com/apiKey" target=_blank>dashscope.console.aliyun.com</a>','默认 Base URL：<code>…/compatible-mode/v1</code>']},
+ {id:'openai',name:'OpenAI',tag:'可选',base:'https://api.openai.com/v1',reg:'https://platform.openai.com/api-keys',regText:'platform.openai.com/api-keys',ph:'gpt-4o-mini',
+  help:['获取 API Key：<a href="https://platform.openai.com/api-keys" target=_blank>platform.openai.com/api-keys</a>','默认 Base URL：<code>https://api.openai.com/v1</code>','OpenAI 兼容：可填任意兼容平台的 Key 与 Base URL']},
+ {id:'moonshot',name:'Kimi',tag:'可选',base:'https://api.moonshot.cn/v1',reg:'https://platform.moonshot.cn/console/api-keys',regText:'platform.moonshot.cn',ph:'moonshot-v1-8k',
+  help:['获取 API Key：<a href="https://platform.moonshot.cn/console/api-keys" target=_blank>platform.moonshot.cn</a>','默认 Base URL：<code>https://api.moonshot.cn/v1</code>']},
+ {id:'deepseek',name:'DeepSeek',tag:'可选',base:'https://api.deepseek.com',reg:'https://platform.deepseek.com/api_keys',regText:'platform.deepseek.com',ph:'deepseek-chat',
+  help:['获取 API Key：<a href="https://platform.deepseek.com/api_keys" target=_blank>platform.deepseek.com</a>','默认 Base URL：<code>https://api.deepseek.com</code>']},
+ {id:'ark',name:'火山方舟',tag:'可选',base:'https://ark.cn-beijing.volces.com/api/v3',reg:'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',regText:'console.volcengine.com',ph:'doubao-seed-2.1-pro',
+  help:['获取 API Key：<a href="https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey" target=_blank>console.volcengine.com</a>','默认 Base URL：<code>…/api/v3</code>','模型填方舟控制台的 Model ID，如 <code>doubao-seed-…</code>']},
+ {id:'gemini',name:'Gemini',tag:'可选',base:'https://generativelanguage.googleapis.com/v1beta/openai',reg:'https://aistudio.google.com/app/apikey',regText:'aistudio.google.com',ph:'gemini-2.5-flash',
+  help:['获取 API Key：<a href="https://aistudio.google.com/app/apikey" target=_blank>aistudio.google.com</a>','Base URL 用官方兼容端点：<code>…/v1beta/openai</code>']},
+ {id:'glm',name:'智谱',tag:'可选',base:'https://open.bigmodel.cn/api/paas/v4',reg:'https://open.bigmodel.cn/usercenter/apikeys',regText:'open.bigmodel.cn',ph:'glm-4-plus',
+  help:['获取 API Key：<a href="https://open.bigmodel.cn/usercenter/apikeys" target=_blank>open.bigmodel.cn</a>','默认 Base URL：<code>…/api/paas/v4</code>']},
+ {id:'minimax',name:'MiniMax',tag:'可选',base:'https://api.minimaxi.chat/v1',reg:'https://platform.minimaxi.com',regText:'platform.minimaxi.com',ph:'MiniMax-Text-01',
+  help:['获取 API Key：<a href="https://platform.minimaxi.com" target=_blank>platform.minimaxi.com</a>','默认 Base URL：<code>https://api.minimaxi.chat/v1</code>','OpenAI 兼容；国内端点返回 401 时可改用 <code>https://api.minimax.io/v1</code>']},
+ {id:'hunyuan',name:'腾讯混元',tag:'可选',base:'https://api.hunyuan.cloud.tencent.com/v1',reg:'https://console.cloud.tencent.com/hunyuan',regText:'console.cloud.tencent.com',ph:'hunyuan-turbo',
+  help:['获取 API Key：<a href="https://console.cloud.tencent.com/hunyuan" target=_blank>console.cloud.tencent.com</a>','默认 Base URL：<code>…/v1</code>']},
+ {id:'siliconflow',name:'硅基流动',tag:'可选',base:'https://api.siliconflow.cn/v1',reg:'https://cloud.siliconflow.cn',regText:'cloud.siliconflow.cn',ph:'deepseek-ai/DeepSeek-V3',
+  help:['获取 API Key：<a href="https://cloud.siliconflow.cn" target=_blank>cloud.siliconflow.cn</a>','默认 Base URL：<code>https://api.siliconflow.cn/v1</code>','模型需填全名，如 <code>deepseek-ai/DeepSeek-V3</code>']},
+ {id:'xai',name:'xAI',tag:'可选',base:'https://api.x.ai/v1',reg:'https://console.x.ai',regText:'console.x.ai',ph:'grok-3',
+  help:['获取 API Key：<a href="https://console.x.ai" target=_blank>console.x.ai</a>','默认 Base URL：<code>https://api.x.ai/v1</code>']},
+ {id:'groq',name:'Groq',tag:'可选',base:'https://api.groq.com/openai/v1',reg:'https://console.groq.com/keys',regText:'console.groq.com',ph:'llama-3.3-70b-versatile',
+  help:['获取 API Key：<a href="https://console.groq.com/keys" target=_blank>console.groq.com</a>','默认 Base URL：<code>…/openai/v1</code>']},
+ {id:'mistral',name:'Mistral',tag:'可选',base:'https://api.mistral.ai/v1',reg:'https://console.mistral.ai',regText:'console.mistral.ai',ph:'mistral-large-latest',
+  help:['获取 API Key：<a href="https://console.mistral.ai" target=_blank>console.mistral.ai</a>','默认 Base URL：<code>https://api.mistral.ai/v1</code>']},
+];
+
+const TTS=[
+ {id:'edge',name:'Microsoft Edge TTS',tag:'免费',fields:[],noKey:true,reg:'https://learn.microsoft.com/azure/ai-services/speech-service/rest-text-to-speech',regText:'Microsoft 文档',
+  help:['免费、无需 API Key，工序页直接可用','参考：<a href="https://learn.microsoft.com/azure/ai-services/speech-service/rest-text-to-speech" target=_blank>Microsoft Edge TTS 文档</a>']},
+ {id:'moss',name:'阿里云百炼',fields:['API Key'],reg:'https://dashscope.console.aliyun.com/apiKey',regText:'dashscope.console.aliyun.com',
+  help:['获取 API Key：<a href="https://dashscope.console.aliyun.com/apiKey" target=_blank>dashscope.console.aliyun.com</a>','填写百炼 API Key 后启用 MOSS 声音克隆','在工序页上传参考音频即可克隆音色']},
+ {id:'baidu',name:'百度智能云',fields:['API Key','Secret Key'],reg:'https://console.bce.baidu.com/ai/#/ai/speech/overview/index',regText:'console.bce.baidu.com',
+  help:['获取 API Key / Secret Key：<a href="https://console.bce.baidu.com/ai/#/ai/speech/overview/index" target=_blank>console.bce.baidu.com</a>','需分别填写 API Key 与 Secret Key']},
+ {id:'minimax',name:'MiniMax',fields:['API Key'],reg:'https://platform.minimaxi.com',regText:'platform.minimaxi.com',
+  help:['获取 API Key：<a href="https://platform.minimaxi.com" target=_blank>platform.minimaxi.com</a>','支持声音克隆与语音合成','参考音频建议 10 秒–5 分钟']},
+ {id:'elevenlabs',name:'ElevenLabs',fields:['API Key'],reg:'https://elevenlabs.io',regText:'elevenlabs.io',
+  help:['获取 API Key：<a href="https://elevenlabs.io/app/settings/api-keys" target=_blank>elevenlabs.io</a>','即时声音克隆（Instant Voice Cloning）','需账号具备相应克隆权限']},
+ {id:'openai',name:'OpenAI',fields:['API Key'],reg:'https://platform.openai.com/api-keys',regText:'platform.openai.com/api-keys',
+  help:['获取 API Key：<a href="https://platform.openai.com/api-keys" target=_blank>platform.openai.com/api-keys</a>','与「大模型设置」共用同一把 OpenAI Key','音色：alloy / nova / shimmer 等']},
+ {id:'siliconflow',name:'硅基流动',fields:['API Key'],reg:'https://cloud.siliconflow.cn',regText:'cloud.siliconflow.cn',
+  help:['获取 API Key：<a href="https://cloud.siliconflow.cn/account/ak" target=_blank>cloud.siliconflow.cn</a>','与「大模型设置」共用同一把硅基流动 Key','提供 CosyVoice2 等开源 TTS 模型']},
+ {id:'azure',name:'Azure 语音',fields:['API Key','Region'],reg:'https://portal.azure.com',regText:'portal.azure.com',
+  help:['获取 Key / Region：<a href="https://portal.azure.com" target=_blank>portal.azure.com</a>（创建"语音服务"资源）','需分别填写 API Key 与区域 Region（如 eastasia）','音色：zh-CN-XiaoxiaoNeural 等神经网络音色']},
+ {id:'gtts',name:'Google gTTS',tag:'免费',fields:[],noKey:true,reg:'https://translate.google.com',regText:'translate.google.com',
+  help:['免费、无需 API Key','基于 Google 翻译语音，音色较少、偏机械','适合快速试音']},
+ {id:'doubao',name:'火山方舟（豆包语音）',fields:['App ID','Access Token'],reg:'https://console.volcengine.com/speech',regText:'console.volcengine.com/speech',
+  help:['获取凭证：<a href="https://console.volcengine.com/speech" target=_blank>console.volcengine.com/speech</a>','需分别填写 App ID 与 Access Token','豆包语音合成，音色丰富']},
+];
+
+const SRCH=[{id:'tavily',name:'Tavily',tag:'必填',req:true,reg:'https://app.tavily.com',regText:'app.tavily.com',
+  help:['获取 API Key：<a href="https://app.tavily.com" target=_blank>app.tavily.com</a>（每月 1000 次免费）','不填则跳过联网搜索，不影响主流程']}];
+
+const TABS=[{id:'llm',name:'大模型设置',items:LLM},{id:'tts',name:'配音服务',items:TTS},{id:'search',name:'联网搜索',items:SRCH}];
+
+let tab='llm', sel='dashscope', _cfg={}, _models={}, _filter='all', _q='', _mask={};
+const byId=id=>document.getElementById(id);
+const meta=t=>TABS.find(x=>x.id===t).items;
+const item=(t,id)=>meta(t).find(x=>x.id===id);
+const configured=id=>!!(_cfg[id]&&_cfg[id].configured);
 
 async function api(p,opts){opts=opts||{};const r=await fetch(p,{...opts,headers:{'X-Studio-Settings':'1',...(opts.headers||{})}});return r.json()}
 
 async function load(){
-  const d=await api('/api/settings');
-  for(const p of PROVIDERS){
-    const ke=document.getElementById('key-'+p);
-    const ue=document.getElementById('url-'+p);
-    if(ke&&d[p]?.configured){ke.placeholder=d[p].masked||'(已配置)';ke.value=''}
-    if(ue&&d[p]?.base_url)ue.value=d[p].base_url;
-    _models[p] = d[p]?.models || [];
-    renderModels(p);
+  const d=await api('/api/settings'); _cfg=d;
+  for(const p of LLM){_models[p.id]=d[p.id]?.models||[];}
+  if(d.dashscope?.configured && !(_models.dashscope||[]).length) _models.dashscope=['qwen-plus'];
+  if(d.tts)_ttsEngine=d.tts.engine||'edge'; else _ttsEngine='edge';
+  renderTabs();renderList();renderDetail();renderHelp();armEyes();
+}
+let _ttsEngine='edge';
+
+function renderTabs(){byId('tabs').innerHTML=TABS.map(t=>`<div class="tab ${t.id===tab?'on':''}" onclick="setTab('${t.id}')">${t.name}</div>`).join('')}
+function setTab(t){tab=t;sel=meta(t)[0].id;_filter='all';_q='';renderTabs();renderList();renderDetail();renderHelp();armEyes()}
+function setFilter(f){_filter=f;renderList()}
+function onQ(v){_q=v.trim();renderList()}
+function pick(id){sel=id;renderList();renderDetail();renderHelp();armEyes()}
+
+function ttsCfgOf(id){const t=_cfg.tts||{};if(id==='edge')return true;if(id==='moss')return !!(_cfg.dashscope&&_cfg.dashscope.configured);if(id==='baidu')return !!t.baidu_configured;if(id==='minimax')return !!t.minimax_configured;if(id==='elevenlabs')return !!t.elevenlabs_configured;if(id==='openai')return !!(_cfg.openai&&_cfg.openai.configured);if(id==='siliconflow')return !!(_cfg.siliconflow&&_cfg.siliconflow.configured);if(id==='azure')return !!t.azure_configured;if(id==='doubao')return !!t.doubao_configured;if(id==='gtts')return true;return false;}
+function listCfg(tab,x){if(x.noKey)return false;if(tab==='tts'){return ttsCfgOf(x.id);}if(tab==='search'){return !!(_cfg.tavily&&_cfg.tavily.configured);}return configured(x.id);}
+function renderList(){
+  const items=meta(tab);
+  let list=items.filter(x=>(! _q || x.name.toLowerCase().includes(_q.toLowerCase())) && (_filter!=='cfg' || configured(x.id)));
+  const hasSearch=(tab==='llm');
+  let h='';
+  if(hasSearch) h+=`<div class=search><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input type=text placeholder="搜索服务商" value="${_q}" oninput="onQ(this.value)"></div>`;
+  if(hasSearch) h+=`<div class=chips><span class="chip ${_filter==='all'?'on':''}" onclick="setFilter('all')">全部</span><span class="chip ${_filter==='cfg'?'on':''}" onclick="setFilter('cfg')">已配置</span></div>`;
+  if(tab==='llm') h+=`<div class=grp>服务商</div>`;
+  h+=list.map(x=>`<div class="pitem ${x.id===sel?'on':''}" onclick="pick('${x.id}')"><span>${x.name}${x.req?'<span class=req>必填</span>':''}</span>${listCfg(tab,x)?'<span class=st>&#10003;</span>':''}</div>`).join('');
+  if(!list.length) h+='<div style="color:var(--dim);font-size:12px;padding:8px 12px">无匹配</div>';
+  byId('mlist').innerHTML=h;
+}
+
+function renderDetail(){
+  const it=item(tab,sel); let h='';
+  const isCfg=(tab==='tts')?ttsCfgOf(sel):configured(sel);
+  const badge=(tab==='llm'||tab==='plot'||tab==='tts')?`<span class="badge ${isCfg?'on':''}">${isCfg?'&#9678; 已配置':'&#9675; 未配置'}</span>`:'';
+  h+=`<div class=dhead><h3>${it.name} ${it.tag?`<span class="tag ${it.tag==='必填'?'req':it.tag==='免费'?'free':'opt'}">${it.tag}</span>`:''}</h3>${badge}</div>`;
+  if(tab==='llm'||tab==='plot'){
+    h+=field('API Key',`<input type=password id=key-${sel} placeholder="" autocomplete=off>`);
+    h+=field('Base URL',`<input type=text id=url-${sel} value="${it.base||''}">`);
+    if(tab==='llm'){
+      h+=`<div class=field><label>Model</label><div class=models-list id=models-${sel}></div><div class=add-model><input type=text id=add-${sel} placeholder=""><button class="btn xs" onclick="addModel('${sel}')">添加</button></div></div>`;
+      h+=actions(`<button class="btn sm" onclick="testKey('${sel}')">测试连接</button><button class=btn onclick="saveProvider('${sel}')">保存</button>`);
+    } else {
+      h+=field('模型名称',`<input type=text value="${it.model}" readonly>`);
+      h+=`<div style="font-size:12px;color:var(--dim);margin-top:6px">当前固定为该多模态模型；保存即写入百炼 Key（与「大模型设置」共用）。</div>`;
+      h+=actions(`<button class="btn sm" onclick="testKey('${sel}')">测试连接</button><button class=btn onclick="saveProvider('${sel}')">保存</button>`);
+    }
+    h+=`<div id=msg-${sel} class=msg></div>`;
+  } else if(tab==='tts'){
+    if(it.noKey){ h+=`<div class=note>免费、无需 API Key，工序页直接可用。</div>`; }
+    else { (it.fields||[]).forEach((lbl,i)=>h+=field(lbl,`<input type=password id=key-tts-${sel}-${i} autocomplete=off placeholder="">`)); }
+    if(!it.noKey) h+=actions(`<button class=btn onclick="saveTTS()">保存</button>`);
+    h+=`<div id=msg-tts class=msg></div>`;
+  } else if(tab==='search'){
+    h+=field('API Key',`<input type=password id=key-tavily placeholder="" autocomplete=off>`);
+    h+=actions(`<button class="btn sm" onclick="testKey('tavily')">测试</button><button class=btn onclick="saveTavily()">保存</button>`);
+    h+=`<div id=msg-tavily class=msg></div>`;
   }
-  const tv=document.getElementById('key-tavily');
-  if(tv&&d.tavily?.configured){tv.placeholder=d.tavily.masked||'(已配置)';tv.value=''}
-  if(d.tts){document.getElementById('tts-engine').value=d.tts.engine||'edge';onTTSEngine()}
-  renderStatus(d);
+  byId('mdetail').innerHTML=h;
+  if(tab==='llm')renderModels(sel);
+  fillMasked();
+}
+function fillMasked(){
+  _mask={};
+  const ss=(id,k)=>{try{const v=sessionStorage.getItem(k);if(v&&byId(id))byId(id).value=v;}catch(e){}};
+  if(tab==='llm'){ss('key-'+sel,'fnkey_'+sel);}
+  else if(tab==='search'){ss('key-tavily','fnkey_tavily');}
+  else if(tab==='tts'){const m={moss:['key-tts-moss-0','fnkey_dashscope'],minimax:['key-tts-minimax-0','fnkey_minimax'],elevenlabs:['key-tts-elevenlabs-0','fnkey_elevenlabs'],openai:['key-tts-openai-0','fnkey_openai'],siliconflow:['key-tts-siliconflow-0','fnkey_siliconflow'],azure:['key-tts-azure-0','fnkey_azure']};if(m[sel])ss(m[sel][0],m[sel][1]);}
+}
+function realKey(id){const el=byId(id);if(!el)return '';const v=(el.value||'').trim();if(_mask[id]&&v===_mask[id])return '';return v;}
+function field(l,inner){return `<div class=field><label>${l}</label>${inner}</div>`}
+function actions(inner){return `<div class=actions>${inner}</div>`}
+function getlink(it){return it&&it.reg?`<div class=getlink>获取地址：<a href="${it.reg}" target=_blank>${it.regText||it.reg}</a></div>`:''}
+
+function renderHelp(){
+  const it=item(tab,sel); const help=(it.help||[]).map(x=>`<li>${x}</li>`).join('');
+  byId('mhelp').innerHTML=`<h4>配置说明</h4><ul>${help}</ul>`;
 }
 
 function renderModels(p){
-  const el=document.getElementById('models-'+p);
-  const list=_models[p]||[];
-  if(!list.length){el.innerHTML='<span style="font-size:12px;color:var(--dim)">暂未添加模型</span>';return}
-  el.innerHTML=list.map(m=>`<span class=model-chip>${m}<span class=rm onclick="removeModel('${p}','${m}')">&times;</span></span>`).join('');
+  const el=byId('models-'+p); if(!el)return; const list=_models[p]||[];
+  let h=(p==='dashscope')?'<span class="model-chip locked" title="剧本生成/内容理解模型，必需，不可删除">qwen3.8-omni-flash</span>':'';
+  h+=list.map(m=>`<span class=model-chip>${m}<span class=rm onclick="removeModel('${p}','${m}')">&times;</span></span>`).join('');
+  if(!h) h='<span style="font-size:12px;color:var(--dim)">暂未添加模型</span>';
+  el.innerHTML=h;
 }
+function addModel(p){const inp=byId('add-'+p);const v=inp.value.trim();if(!v)return;_models[p]=_models[p]||[];if(_models[p].includes(v))return;_models[p].push(v);renderModels(p);inp.value=''}
+function removeModel(p,m){_models[p]=(_models[p]||[]).filter(x=>x!==m);renderModels(p)}
 
-function addModel(p){
-  const input=document.getElementById('add-'+p);
-  const v=input.value.trim();
-  if(!v) return;
-  if(!(_models[p]||[]).length) _models[p]=[];
-  if(_models[p].includes(v)) return;
-  _models[p].push(v);
-  renderModels(p);
-  input.value='';
-}
-
-function removeModel(p,m){
-  _models[p]=(_models[p]||[]).filter(x=>x!==m);
-  renderModels(p);
-}
-
+async function verifyKey(body){const c=new AbortController();const to=setTimeout(()=>c.abort(),10000);try{return await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:c.signal})}catch(e){return {ok:false,auth:false,err:'连接超时'}}finally{clearTimeout(to)}}
 async function saveProvider(p){
-  const key=document.getElementById('key-'+p).value.trim();
-  const base=document.getElementById('url-'+p).value.trim();
-  const models=_models[p]||[];
-  if(!key)return showMsg(p,'err','请输入 API Key');
-  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({action:'save_provider',provider:p,api_key:key,base_url:base,models:models})});
-  if(r.ok)showMsg(p,'ok','已保存')
+  const key=realKey('key-'+p); const base=(byId('url-'+p)?.value||'').trim(); const models=_models[p]||[];
+  let v=null;
+  if(key){showMsg(p,'ok','校验 Key 中...');v=await verifyKey({action:'test_key',provider:p,api_key:key});if(!v.ok&&v.auth){showMsg(p,'err',v.err||'Key 无效，未保存');return;}}
+  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_provider',provider:p,api_key:key,base_url:base,models:models})});
+  if(r.ok){try{if(key)sessionStorage.setItem('fnkey_'+p,key)}catch(e){}const d=await api('/api/settings');_cfg=d;renderList();const bd=document.querySelector('.badge');if(bd){bd.className='badge on';bd.innerHTML='&#9678; 已配置';}if(key&&v&&!v.ok)showMsg(p,'ok','已保存，但未能在线验证');else showMsg(p,'ok','已保存');}
   else showMsg(p,'err',r.err||'保存失败');
 }
-
 async function saveTavily(){
-  const key=document.getElementById('key-tavily').value.trim();
-  if(!key)return showMsg('tavily','err','请输入 API Key');
-  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({action:'save_key',provider:'tavily',api_key:key})});
-  if(r.ok)showMsg('tavily','ok','已保存')
-  else showMsg('tavily','err',r.err||'保存失败');
+  const key=realKey('key-tavily'); if(!key)return showMsg('tavily','err','请输入 API Key');
+  showMsg('tavily','ok','校验 Key 中...');
+  const v=await verifyKey({action:'test_key',provider:'tavily',api_key:key});
+  if(!v.ok&&v.auth){showMsg('tavily','err',v.err||'Key 无效，未保存');return;}
+  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_key',provider:'tavily',api_key:key})});
+  if(r.ok){try{sessionStorage.setItem('fnkey_tavily',key)}catch(e){}if(!v.ok)showMsg('tavily','ok','已保存，但未能在线验证');else showMsg('tavily','ok','已保存')}else showMsg('tavily','err',r.err||'保存失败');
 }
-
 async function testKey(p){
-  const key=document.getElementById('key-'+p)?.value.trim();
-  if(!key)return showMsg(p,'err','请先输入 Key');
+  const key=realKey('key-'+p);
   showMsg(p,'ok','测试中...');
-  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({action:'test_key',provider:p,api_key:key})});
+  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'test_key',provider:p,api_key:key})});
   if(r.ok)showMsg(p,'ok','连接成功');else showMsg(p,'err',r.err||'连接失败');
 }
-
-function onTTSEngine(){const e=document.getElementById('tts-engine').value;document.getElementById('tts-baidu').style.display=e==='baidu'?'':'none'}
 async function saveTTS(){
-  const engine=document.getElementById('tts-engine').value;
-  const body={action:'save_tts',engine};
-  if(engine==='baidu'){body.baidu_api_key=document.getElementById('key-baidu-api').value.trim();body.baidu_secret_key=document.getElementById('key-baidu-secret').value.trim()}
-  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  if(r.ok)showMsg('tts','ok','已保存');else showMsg('tts','err',r.err||'保存失败');
-}
-
-function renderStatus(d){
-  const items=[];
-  items.push(dot(d.dashscope?.configured,'百炼密钥',d.dashscope?.configured?'已配置':'未配置（剧本生成不可用）'));
-  items.push(dot(d.tavily?.configured,'Tavily',d.tavily?.configured?'已配置':'未配置（搜索将跳过）'));
-  const eng=d.tts?.engine||'edge';
-  items.push(dot(true,'TTS',eng==='edge'?'Edge（免费）':eng==='moss'?'MOSS 声音克隆':'百度语音'));
-  items.push(dot(d.ocr?.ready,'OCR 组件',d.ocr?.ready?'已就绪':'未安装'));
-  document.getElementById('status-list').innerHTML=items.join('');
-}
-function dot(ok,name,desc){return `<div class=status-row><span class="dot ${ok?'on':'off'}"></span><strong style="min-width:80px">${name}</strong><span style="color:var(--dim)">${desc}</span></div>`}
-function showMsg(id,type,text){const el=document.getElementById('msg-'+id);if(!el)return;el.className='msg '+type;el.textContent=text;if(type==='ok')setTimeout(()=>el.className='msg',3000)}
-
-/* 眼睛：切换密钥明文/掩码（只影响正在输入的明文，已保存的密钥服务端只回传掩码） */
-(function(){
-  var EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
-  var EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 5.1A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a13.2 13.2 0 0 1-2.2 3M6.6 6.6A13.3 13.3 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4.3-1"/><path d="m3 3 18 18"/></svg>';
-  function arm(inp){ if(inp._eye) return; inp._eye=1;
-    var f=inp.closest('.field'); if(!f) return;
-    var b=document.createElement('span'); b.className='key-eye'; b.title='显示 / 隐藏';
-    function paint(){ b.innerHTML = inp.type==='text' ? EYE : EYE_OFF; }
-    b.onclick=function(){ inp.type = inp.type==='password' ? 'text' : 'password'; paint(); };
-    paint();
-    f.appendChild(b); inp.style.paddingRight='40px';
+  const setBadge=async()=>{const d=await api('/api/settings');_cfg=d;renderList();const bd=document.querySelector('.badge');if(bd){bd.className='badge on';bd.innerHTML='&#9678; 已配置';}};
+  if(sel==='moss'){
+    const key=realKey('key-tts-moss-0');
+    if(!key){showMsg('tts','err','请输入 API Key');return;}
+    const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_provider',provider:'dashscope',api_key:key,base_url:'',models:[]})});
+    if(r.ok){try{sessionStorage.setItem('fnkey_dashscope',key)}catch(e){}setBadge();showMsg('tts','ok','已保存');}else showMsg('tts','err',r.err||'保存失败');
+  } else if(sel==='baidu'){
+    const ak=realKey('key-tts-baidu-0'), sk=realKey('key-tts-baidu-1');
+    const body={action:'save_tts',engine:_ttsEngine,baidu_api_key:ak,baidu_secret_key:sk};
+    const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(r.ok){setBadge();showMsg('tts','ok','已保存');}else showMsg('tts','err',r.err||'保存失败');
+  } else if(sel==='minimax'||sel==='elevenlabs'){
+    const key=realKey('key-tts-'+sel+'-0');
+    if(!key){showMsg('tts','err','请输入 API Key');return;}
+    const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_tts_key',provider:sel,api_key:key})});
+    if(r.ok){try{sessionStorage.setItem('fnkey_'+sel,key)}catch(e){}setBadge();showMsg('tts','ok','已保存');}else showMsg('tts','err',r.err||'保存失败');
+  } else if(sel==='openai'||sel==='siliconflow'){
+    const key=realKey('key-tts-'+sel+'-0');
+    if(!key){showMsg('tts','err','请输入 API Key');return;}
+    const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_provider',provider:sel,api_key:key,base_url:'',models:[]})});
+    if(r.ok){try{sessionStorage.setItem('fnkey_'+sel,key)}catch(e){}setBadge();showMsg('tts','ok','已保存');}else showMsg('tts','err',r.err||'保存失败');
+  } else if(sel==='azure'){
+    const key=realKey('key-tts-azure-0'), region=realKey('key-tts-azure-1');
+    if(!key){showMsg('tts','err','请输入 API Key');return;}
+    const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_tts_key',provider:'azure',api_key:key,extra:{AZURE_SPEECH_REGION:region}})});
+    if(r.ok){try{sessionStorage.setItem('fnkey_azure',key)}catch(e){}setBadge();showMsg('tts','ok','已保存');}else showMsg('tts','err',r.err||'保存失败');
+  } else if(sel==='doubao'){
+    const appid=realKey('key-tts-doubao-0'), token=realKey('key-tts-doubao-1');
+    if(!appid||!token){showMsg('tts','err','请输入 App ID 与 Access Token');return;}
+    const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_tts_key',provider:'doubao',api_key:token,extra:{DOUBAO_APP_ID:appid}})});
+    if(r.ok){setBadge();showMsg('tts','ok','已保存');}else showMsg('tts','err',r.err||'保存失败');
   }
-  document.querySelectorAll('input[type=password][id^=key-]').forEach(arm);
-})();
+}
+
+function showMsg(id,type,text){const el=byId('msg-'+id);if(!el)return;el.className='msg '+type;el.textContent=text;if(type==='ok')setTimeout(()=>{if(el)el.className='msg'},3000)}
+
+const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 5.1A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a13.2 13.2 0 0 1-2.2 3M6.6 6.6A13.3 13.3 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4.3-1"/><path d="m3 3 18 18"/></svg>';
+function armEyes(){document.querySelectorAll('#mdetail input[type=password]').forEach(inp=>{if(inp._eye)return;inp._eye=1;
+  const wrap=document.createElement('span');wrap.className='key-wrap';inp.parentNode.insertBefore(wrap,inp);wrap.appendChild(inp);
+  const b=document.createElement('span');b.className='key-eye';b.title='显示 / 隐藏';
+  const paint=()=>{b.innerHTML=inp.type==='text'?EYE:EYE_OFF};
+  b.onclick=()=>{inp.type=inp.type==='password'?'text':'password';paint()};
+  wrap.appendChild(b);inp.style.paddingRight='40px';paint();});}
 
 load();
 </script>
