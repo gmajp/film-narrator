@@ -221,7 +221,9 @@ def preflight():
                 if ret == 0:
                     print("✅ OCR 引擎依赖安装完成\n")
                 else:
-                    problems.append("OCR 引擎 npm 依赖安装失败，请检查网络后运行: film-narrator setup ocr")
+                    problems.append(
+                        "OCR 引擎 npm 依赖安装失败，"
+                        "请检查网络后运行: film-narrator setup ocr")
 
     # 密钥检查：降级为警告（页面能打开，功能入口会提示）
     if not key("DASHSCOPE_API_KEY", "QWEN_API_KEY"):
