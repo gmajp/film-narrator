@@ -216,8 +216,8 @@ def preflight():
             sidecar_deps = LIGHT / "node_modules" / "@arcships" / "light-ocr"
             if not sidecar_deps.is_dir():
                 print("\n📦 正在安装 OCR 引擎依赖（npm install，约 10-30 秒）...")
-                ret = subprocess.call(["npm", "install", "--registry=https://registry.npmmirror.com"],
-                                      cwd=str(LIGHT), capture_output=True)
+                ret = subprocess.run(["npm", "install", "--registry=https://registry.npmmirror.com"],
+                                     cwd=str(LIGHT), capture_output=True).returncode
                 if ret == 0:
                     print("✅ OCR 引擎依赖安装完成\n")
                 else:
