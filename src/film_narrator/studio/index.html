@@ -194,7 +194,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
 </style></head><body>
 <div class=top><a href="/projects" class=back title="返回项目">←</a>
-<div class=step><a href="/upload" title="上传视频/字幕，做时间轴体检">材料上传</a><span class=on id=st1>① 内容理解</span><span class=lk2 onclick=goStep2() title="进入②解说稿工作台">② 解说稿</span><span class=lk2 onclick=goStep3() title="进入③视频合成">③ 视频合成</span><a href="/settings" title="API Key 与偏好设置">⚙️ 设置</a></div>
+<div class=step><a href="/upload" title="上传视频/字幕，做时间轴体检">材料上传</a><span class=on id=st1>① 内容理解</span><span class=lk2 onclick=goStep2() title="进入②解说稿工作台">② 解说稿</span><span class=lk2 onclick=goStep3() title="进入③视频合成">③ 视频合成</span></div>
 <span class=spacer></span><span class=gchip id=gchip></span><button id=modelOpen type=button>模型设置</button><span class=split>
  <button class=gbtn id=gbtn onclick=onGen() title="字幕/角色表/分镜就绪后可生成"><svg class=ic aria-hidden=true><use href="#i-play"></use></svg> 生成剧本</button><button class=gcaret id=gcaret onclick=gtmenu(event) aria-label="生成菜单（续跑／全新重跑）" title="生成菜单"><svg class=ic aria-hidden=true><use href="#i-chevron"></use></svg></button>
  <div class=gmenu id=gmenu style=display:none>
