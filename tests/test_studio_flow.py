@@ -9,6 +9,7 @@ import sys
 import time
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,8 +87,8 @@ def test_single_port(tmp_path):
         assert "/editor/" in request("/step3?embed=1")
         assert "/editor/api/rows" in request("/editor/")
         assert "busy" in json.loads(request("/editor/api/status"))
-        assert json.loads(request("/editor/api/rows?project=p001"))[0]["text"] == "解说词1"
-        assert json.loads(request("/editor/api/rows?project=p002"))[0]["text"] == "解说词2"
+        assert json.loads(request(f"/editor/api/rows?project={quote('电影1')}"))[0]["text"] == "解说词1"
+        assert json.loads(request(f"/editor/api/rows?project={quote('电影2')}"))[0]["text"] == "解说词2"
     finally:
         proc.terminate()
         proc.wait(timeout=10)

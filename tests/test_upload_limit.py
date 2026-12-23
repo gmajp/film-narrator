@@ -13,6 +13,7 @@ import sys
 import time
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,7 +51,7 @@ def test_oversized_upload_returns_413_with_reason(tmp_path):
                                          data=body,
                                          headers={"Content-Type": "application/json"}),
                                  timeout=20).read().decode())["id"]
-        req = Request(f"http://127.0.0.1:{port}/api/upload_video?project={pid}&name=big.mp4",
+        req = Request(f"http://127.0.0.1:{port}/api/upload_video?project={quote(pid)}&name=big.mp4",
                       data=bytes(2 * 1024 * 1024), method="POST")
         try:
             urlopen(req, timeout=60)

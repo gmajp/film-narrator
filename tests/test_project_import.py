@@ -69,7 +69,7 @@ def test_project_import(tmp_path):
         assert r.get("ok"), f"导入失败：{r}"
         assert r.get("importing"), f"应立即返回 importing 态(卡片先出现)：{r}"
         cid = r["id"]
-        assert cid == "p001", f"应分配新编号 p001，实际 {cid}"
+        assert cid == "旧片", f"应分配项目名作为编号，实际 {cid}"
         wait_import(cid)                       # 等后台克隆+改写完成
         dst = tmp_path / "projects" / cid
         assert (dst / "profile.json").is_file(), "目标 profile.json 未生成"
@@ -85,8 +85,8 @@ def test_project_import(tmp_path):
 
         # 2) 再次导入同一目录：递增编号 p002，不覆盖
         r2 = post("/api/project_import", {"path": str(src)})
-        assert r2.get("ok") and r2["id"] == "p002", f"二次导入编号错误：{r2}"
-        wait_import("p002")
+        assert r2.get("ok") and r2["id"] == "旧片_2", f"二次导入编号错误：{r2}"
+        wait_import("旧片_2")
 
         # 3) 跨平台改写：复现 Windows resolve() 规范化导致的前缀分歧。
         #    建一个指向真实部署目录的软链接，profile 里存的是"软链接形态"的绝对路径
@@ -208,7 +208,7 @@ def test_root_lands_on_projects(tmp_path):
         st, loc = _raw_get(port, "/")
         assert st == 302 and loc == "/projects", f"裸 / 应跳项目库：{st} {loc}"
         # 带 ?project=（外壳 iframe 形态）→ 200，正常进工作台
-        st2, _ = _raw_get(port, f"/?project={pid}&embed=1")
+        st2, _ = _raw_get(port, f"/?project={quote(pid)}&embed=1")
         assert st2 == 200, f"带 project 参数应进工作台：{st2}"
     finally:
         proc.kill()
