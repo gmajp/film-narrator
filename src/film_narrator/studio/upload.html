@@ -225,6 +225,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
      <button class=pri id=cbtn onclick=onCastOCR() disabled style=width:100%>开始识别名单</button>
     </div>
     <div id=ctlTable style=display:none;flex-direction:column;gap:10px>
+     <div id=cast-model-picker class=model-picker style="display:flex;gap:6px"></div>
      <button class=pri id=rmbtn onclick=onRole() style=width:100%>生成角色表</button>
      <div class=rchip id=rstat></div>
     </div>
@@ -666,4 +667,6 @@ function fmt(s){s=Math.round((s||0)*1000);return (s/3600000|0)+':'+String(s/6000
 function esc(t){return (t||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
 window.addEventListener('resize',redraw);load();loadUp();setInterval(fjp,5000);setInterval(()=>{if(M.video&&document.visibilityState=='visible'&&!tm)load()},20000);
 </script>
+<script src="model_picker.js"></script>
+<script>ModelPicker.init(document.getElementById("cast-model-picker"),{task:"cast",current:{},onChange:function(v){window._castModel=v}});</script>
 </body></html>

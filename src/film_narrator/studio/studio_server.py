@@ -2188,6 +2188,24 @@ def _page(name,tab):
     except Exception:
         return (BASE/name).read_bytes()
 
+def _editor_page():
+    """③ 视频合成：直接把剪辑台(editor)作为外壳的一层 iframe 页渲染，去掉 step3→#wb 的双层嵌套
+       （双层 iframe 会吞掉触控板惯性滚动，导致表格滑到一半卡住）。注入 __pst 让顶栏导航在壳内换帧。"""
+    try:
+        s=editor.HTML
+        sm=editor._select_layer()
+        if sm: s=s.replace("</body>", sm+"</body>", 1)
+        s=(s.replace("__PID__", _cur_id() or "")
+             .replace("__MOVIE_NAME__", os.path.basename(str(editor.SRC)))
+             .replace("__SRCW__", str(editor._src_wh()[0]))
+             .replace("__SRCH__", str(editor._src_wh()[1]))
+             .replace("__JSVER__", editor.html_hash()))
+        if "id=pstjs" not in s: s=_ins_head(s, '<script id=pstjs>'+_PST_JS+'</script>')
+        if "id=cfmjs" not in s: s=_ins_head(s, '<script id=cfmjs>'+_CFM_JS+'</script>')
+        return s.encode("utf-8")
+    except Exception:
+        return None
+
 # ── 工作台外壳（261214）：切页不重载 ─────────────────────────────────────────
 # 四个工序页默认由外壳承载：单文档 + 客户端路由 + 页面实例常驻（keep-alive）。
 # 帧内页面用 ?embed=1 取裸页；?shell=0 是随时退回旧「整页跳转」行为的开关，出问题不用回滚代码。
@@ -2873,12 +2891,30 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             self._j(dict(models.public(), ready={"plot":[models.PLOT_MODEL] if _script_key() else []})); return
         if u=="/api/settings":
             self._j(_settings_get()); return
+        if u=="/api/available_models":
+            self._j(_available_models()); return
         if u in _ROUTE:
+            # ③ 视频合成：帧内直接给剪辑台（单层 iframe），不再走 step3→#wb 双层嵌套
+            if u=="/step3" and (self._arg("embed")=="1" or self._arg("shell")=="0"):
+                _ep=_editor_page()
+                if _ep: return self._html(_ep)
             # 默认给外壳（页面实例常驻）；embed=1 是外壳里的帧要的裸页面，shell=0 退回旧行为
             if self._arg("embed")=="1" or self._arg("shell")=="0":
                 self._html(_page(_ROUTE[u],_ROUTE_TAB[_ROUTE[u]]))
             else:
                 self._html(_shell(u) or _page(_ROUTE[u],_ROUTE_TAB[_ROUTE[u]]))
+        elif u.endswith(".js") or u.endswith(".css"):
+            # 静态资源：从 studio 目录直接读取
+            fp = BASE / u.lstrip("/")
+            if fp.is_file() and fp.parent == BASE:
+                ct = "application/javascript" if u.endswith(".js") else "text/css"
+                self.send_response(200)
+                self.send_header("Content-Type", ct + "; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                self.wfile.write(fp.read_bytes())
+            else:
+                self._j({"err":"404"},404)
         elif u=="/api/script":
             if self._arg("live")=="1" and SCRIPT.get("running"):
                 sv=Path(SCRIPT.get("outdir") or "")/"raw_plot"/"combined"/"studio_view.json"

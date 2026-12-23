@@ -52,7 +52,7 @@ where = ["src"]
                              "characters/scripts/*.sh", "pipeline/*.md", "pipeline/prompts/*.md"]
 "film_narrator.sourcecheck" = ["*.md"]
 "film_narrator.storyboard" = ["*.md", "scripts/*.txt"]
-"film_narrator.studio" = ["*.css", "*.html", "*.md", "*.spr", "lightocr/*.json",
+"film_narrator.studio" = ["*.css", "*.html", "*.js", "*.md", "*.spr", "lightocr/*.json",
                           "lightocr/*.mjs", "自检/*.mjs", "自检/*.sh"]
 "film_narrator.synthesis" = ["*.md", "config/*.json", "editor/*.html", "editor/*.json",
                              "editor/*.md", "prompts/*.md", "scripts/*.txt"]

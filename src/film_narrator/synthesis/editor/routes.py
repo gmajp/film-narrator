@@ -86,7 +86,10 @@ def _vj(fp,d):
     try: return json.loads(Path(fp).read_text(encoding="utf-8"))
     except Exception: return d
 def _vs(fp,x):
-    Path(fp).write_text(json.dumps(x,ensure_ascii=False,indent=1),encoding="utf-8")
+    fp=Path(fp)
+    try: fp.parent.mkdir(parents=True,exist_ok=True)
+    except Exception: pass
+    fp.write_text(json.dumps(x,ensure_ascii=False,indent=1),encoding="utf-8")
 def _tts_secret(name):
     return keysrc.key(name) if keysrc else os.getenv(name,"")
 
@@ -97,6 +100,17 @@ _EDGE_ZH={"Xiaoxiao":"晓晓","Xiaoyi":"晓伊","Yunxi":"云希","Yunjian":"云�
  "Yunxia":"云夏","Yunfeng":"云丰","Yunye":"云夜","Yunzhou":"云舟","Yunze":"云泽","Xiaobei":"晓北","Xiaoni":"晓妮",
  "Xiaoxuan":"晓萱","Xiaoqian":"晓倩","Xiaorui":"晓睿","Xiaoshuang":"晓双","Xiaowei":"晓伟","Xiaoxue":"晓雪",
  "Xiaochen":"晓辰","Xiaoqiu":"晓秋","Xiaomo":"晓墨","Xiaohan":"晓涵","HsiaoChen":"晓臻","HsiaoYu":"晓雨","YunJhe":"云哲"}
+# Edge 内置旁白音色目录（与 MoneyPrinterTurbo 一致：内置固定列表，无需"添加"）
+EDGE_VOICES=[("zh-CN-XiaoxiaoNeural","晓晓 · 温柔女声"),("zh-CN-XiaoyiNeural","晓伊 · 甜美女声"),
+ ("zh-CN-YunxiNeural","云希 · 阳光男声"),("zh-CN-YunjianNeural","云健 · 磁性男声"),
+ ("zh-CN-YunyangNeural","云扬 · 播报男声"),("zh-CN-YunhaoNeural","云浩 · 沉稳男声"),
+ ("zh-CN-XiaoxuanNeural","晓萱 · 才气女声"),("zh-CN-XiaomoNeural","晓墨 · 知性女声"),
+ ("zh-CN-YunyeNeural","云夜 · 磁性男声"),("zh-CN-XiaobeiNeural","晓北 · 东北女声")]
+def _edge_voice_id():
+    """当前应使用的 edge 音色ID：选了 edge 具体音色则用之，否则回退项目默认 VOICE。"""
+    v=voice_sel()
+    if v.get("mode","edge")=="edge" and v.get("voice_id"): return v["voice_id"]
+    return VOICE or "zh-CN-YunxiNeural"
 def _edge_voice_label(vid=None):
     """edge 音色ID → 中文显示名（未知音色退回短名，如 zh-CN-YunxiNeural→云希）"""
     v=vid or VOICE or "zh-CN-YunxiNeural"
@@ -106,7 +120,7 @@ def _voice_tag():
     v=voice_sel(); m=v.get("mode","edge")
     if m=="moss":  return "moss:"+str(v.get("voice_id",""))
     if m=="baidu": return "baidu:"+str(v.get("voice_id",""))
-    return "edge:"+VOICE
+    return "edge:"+_edge_voice_id()
 def _moss_synth(text, voice_id):
     import urllib.request
     key,model,base,_=_moss_cfg()
@@ -159,7 +173,7 @@ def _apply_rate(r):
     return False
 def _preview_fixed_fp(mode,voice_id,spd):
     """固定台词试听：按 音色+语速 缓存，只合成一次，之后直接复用。"""
-    tag=("edge:"+VOICE) if (mode=="edge" or not mode) else (mode+":"+(voice_id or ""))
+    tag=("edge:"+(voice_id or _edge_voice_id())) if (mode=="edge" or not mode) else (mode+":"+(voice_id or ""))
     fp=_pf.audio_dir()/("试听_%s.mp3"%h(tag+"|"+(spd or "")))     # 试听缓存归 合成/音频/
     if fp.exists() and fp.stat().st_size>500: return fp
     if mode=="baidu" and voice_id:
@@ -168,7 +182,7 @@ def _preview_fixed_fp(mode,voice_id,spd):
         fp.write_bytes(_moss_synth(PREVIEW_TXT,voice_id))
     else:
         if edge_tts is None: raise RuntimeError("edge_tts 未安装")
-        asyncio.run(edge_tts.Communicate(PREVIEW_TXT,VOICE,rate=(spd or RATE)).save(str(fp)))
+        asyncio.run(edge_tts.Communicate(PREVIEW_TXT,(voice_id or _edge_voice_id()),rate=(spd or RATE)).save(str(fp)))
     if not fp.exists() or fp.stat().st_size<500: raise RuntimeError("试听合成失败")
     return fp
 FONT="/Applications/Microsoft Word.app/Contents/Resources/DFonts/msyh.ttc"
@@ -456,7 +470,7 @@ def tts_trim(text):
                 if _stopped(): raise RuntimeError("已停止")
                 try:
                     # 硬超时：防止微软语音服务半开连接把线程挂死（stop也因此能生效）
-                    asyncio.run(asyncio.wait_for(edge_tts.Communicate(text,VOICE,rate=RATE).save(str(mp3)),timeout=60))
+                    asyncio.run(asyncio.wait_for(edge_tts.Communicate(text,_edge_voice_id(),rate=RATE).save(str(mp3)),timeout=60))
                     if mp3.stat().st_size>300 and _mp3_valid(mp3): err=None; break
                     err=RuntimeError("edge音频不完整(%d字节)"%mp3.stat().st_size)
                 except Exception as e: err=e
@@ -1537,13 +1551,18 @@ class EditorRoutes:
             self._j(out)
         elif u=="/api/status": self._j(job)
         elif u=="/api/version": self._j({"v":html_hash()})
+        elif u=="/api/match_model": self._j({"model":_match_model()})
         elif u=="/api/voices":
             _,_,_,vs=_moss_cfg(); v=voice_sel()
             bk,bs,bvoices=_baidu_cfg()
-            opts=[{"label":_edge_voice_label(),"mode":"edge","voice_id":""}]   # 显示当前edge音色真名(如"云希")，跟随profile.voice
-            if bk and bs: opts+=[{"label":nm,"mode":"baidu","voice_id":vid} for nm,vid in bvoices.items()]
-            opts+=[{"label":nm,"mode":"moss","voice_id":vid} for nm,vid in vs.items()]
-            self._j({"options":opts,"current":v,"rate":RATE,"bg_def":BG_DEF})
+            # 二级结构：引擎(厂商) → 该引擎下的音色列表。edge=内置固定列表，moss=克隆(可添加)，baidu=已配置
+            groups=[{"engine":"edge","label":"Edge 旁白","voices":[{"label":lab,"voice_id":vid} for vid,lab in EDGE_VOICES]}]
+            groups.append({"engine":"moss","label":"MOSS 克隆","can_add":True,
+                           "voices":[{"label":nm,"voice_id":vid} for nm,vid in vs.items()]})
+            if bk and bs:
+                groups.append({"engine":"baidu","label":"百度语音",
+                               "voices":[{"label":nm,"voice_id":vid} for nm,vid in bvoices.items()]})
+            self._j({"groups":groups,"current":v,"rate":RATE,"bg_def":BG_DEF})
         elif u=="/api/preview_fixed":
             _q=urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             _m=(_q.get("mode") or ["edge"])[0]; _v=(_q.get("voice_id") or [""])[0]; _s=(_q.get("spd") or [RATE])[0]
@@ -1576,6 +1595,26 @@ class EditorRoutes:
             self._j({"ok":True,"rows":len(L),"reslice":n})
         elif u=="/api/set_voice":
             set_voice(body)
+            self._j({"ok":True})
+        elif u=="/api/set_match_model":
+            # 写入本项目 matching_model.json 的 model（合并保留其它批参数），画面匹配即时生效
+            m=(body.get("model") or "").strip()
+            if not m: self._j({"ok":False,"err":"模型名不能为空"}); return
+            d=_vj(MATCH_MODEL_FP,{}); d["model"]=m; _vs(MATCH_MODEL_FP,d)
+            self._j({"ok":True,"model":m})
+        elif u=="/api/add_voice":
+            # 注册一个 MOSS 克隆音色：name + voice_id 写入 tts_config.json 的 voices（克隆在 MOSS 侧完成后取回 voice_id）
+            nm=(body.get("name") or "").strip(); vid=(body.get("voice_id") or "").strip()
+            if not nm or not vid: self._j({"ok":False,"err":"名称和 voice_id 都不能为空"}); return
+            c=_vj(TTS_CFG,{}); vs=c.get("voices") or {}
+            if nm in vs and vs[nm]!=vid: self._j({"ok":False,"err":"该名称已存在，请换一个"}); return
+            vs[nm]=vid; c["voices"]=vs; _vs(TTS_CFG,c)
+            self._j({"ok":True})
+        elif u=="/api/del_voice":
+            nm=(body.get("name") or "").strip()
+            c=_vj(TTS_CFG,{}); vs=c.get("voices") or {}
+            if nm in vs:
+                del vs[nm]; c["voices"]=vs; _vs(TTS_CFG,c)
             self._j({"ok":True})
         elif u=="/api/set_bgdef":
             global BG_DEF
