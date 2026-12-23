@@ -12,7 +12,11 @@ h2:first-child{margin-top:0}
 .card-title{font-size:13px;font-weight:600;color:#e8edf5;margin-bottom:12px;display:flex;align-items:center;gap:8px}
 .tag{font-size:11px;padding:2px 7px;border-radius:4px;font-weight:500}
 .tag.req{background:#e0555518;color:var(--err)}.tag.opt{background:#6d768418;color:var(--dim)}.tag.free{background:#57b86b18;color:var(--ok)}
-.field{margin-bottom:10px}
+.field{margin-bottom:10px;position:relative}
+.key-eye{position:absolute;right:9px;bottom:9px;width:18px;height:18px;cursor:pointer;color:#7a8798;display:inline-flex;align-items:center;justify-content:center}
+.key-eye:hover{color:#cfd5df}
+.key-eye svg{width:16px;height:16px;display:block}
+input.saved::placeholder{color:#8fd69a;opacity:1}
 .field label{display:block;font-size:12px;color:var(--dim);margin-bottom:3px}
 .hint{font-size:11.5px;color:#4a5568;margin-top:4px}.hint a{color:var(--acc);text-decoration:none}.hint a:hover{text-decoration:underline}
 .row{display:flex;gap:8px;align-items:center}
@@ -155,13 +159,13 @@ async function load(){
   for(const p of PROVIDERS){
     const ke=document.getElementById('key-'+p);
     const ue=document.getElementById('url-'+p);
-    if(ke&&d[p]?.configured){ke.placeholder=d[p].masked||'(已配置)';ke.value=''}
+    if(ke){ if(d[p]?.configured){ke.placeholder='✓ 已保存 '+(d[p].masked||'');ke.value='';ke.classList.add('saved');} else {ke.placeholder='sk-...';ke.classList.remove('saved');} }
     if(ue&&d[p]?.base_url)ue.value=d[p].base_url;
     _models[p] = d[p]?.models || [];
     renderModels(p);
   }
   const tv=document.getElementById('key-tavily');
-  if(tv&&d.tavily?.configured){tv.placeholder=d.tavily.masked||'(已配置)';tv.value=''}
+  if(tv){ if(d.tavily?.configured){tv.placeholder='✓ 已保存 '+(d.tavily.masked||'');tv.value='';tv.classList.add('saved');} else {tv.placeholder='';tv.classList.remove('saved');} }
   if(d.tts){document.getElementById('tts-engine').value=d.tts.engine||'edge';onTTSEngine()}
   renderStatus(d);
 }
@@ -238,6 +242,21 @@ function renderStatus(d){
 }
 function dot(ok,name,desc){return `<div class=status-row><span class="dot ${ok?'on':'off'}"></span><strong style="min-width:80px">${name}</strong><span style="color:var(--dim)">${desc}</span></div>`}
 function showMsg(id,type,text){const el=document.getElementById('msg-'+id);if(!el)return;el.className='msg '+type;el.textContent=text;if(type==='ok')setTimeout(()=>el.className='msg',3000)}
+
+/* 眼睛：切换密钥明文/掩码（只影响正在输入的明文，已保存的密钥服务端只回传掩码） */
+(function(){
+  var EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 5.1A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a13.2 13.2 0 0 1-2.2 3M6.6 6.6A13.3 13.3 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4.3-1"/><path d="m3 3 18 18"/></svg>';
+  function arm(inp){ if(inp._eye) return; inp._eye=1;
+    var f=inp.closest('.field'); if(!f) return;
+    var b=document.createElement('span'); b.className='key-eye'; b.title='显示 / 隐藏'; b.innerHTML=EYE;
+    b.onclick=function(){ var show=inp.type==='password'; inp.type=show?'text':'password'; b.innerHTML=show?EYE_OFF:EYE; };
+    f.appendChild(b); inp.style.paddingRight='34px';
+    inp.addEventListener('input',function(){ inp.classList.remove('saved'); });
+  }
+  document.querySelectorAll('input[type=password][id^=key-]').forEach(arm);
+})();
+
 load();
 </script>
 </body></html>
