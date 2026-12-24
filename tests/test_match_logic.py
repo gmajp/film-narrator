@@ -44,11 +44,28 @@ class MatchCfgTest(unittest.TestCase):
         self.fp = pathlib.Path(self.tmp.name) / "matching_model.json"
         self._old_fp, self._old_block = R.MATCH_MODEL_FP, R._cfg.block
         R.MATCH_MODEL_FP = self.fp
+        # 模型档案也要指到临时目录：否则读到开发者机器的真实配置，
+        # 本机有密钥就通过、CI 干净环境就失败，测试结果随环境漂移。
+        from film_narrator.studio import model_settings as MS
+        self._MS = MS
+        self._old_home = MS.HOME
+        MS.HOME = pathlib.Path(self.tmp.name) / "profile-home"
+        MS.HOME.mkdir(parents=True, exist_ok=True)
+        self._profiles("qwen-plus")
 
     def tearDown(self):
         R.MATCH_MODEL_FP = self._old_fp
         R._cfg.block = self._old_block
+        self._MS.HOME = self._old_home
         self.tmp.cleanup()
+
+    def _profiles(self, *models, active=""):
+        rows = [{"id": m, "label": m, "model": m,
+                 "base": "https://dashscope.aliyuncs.com/compatible-mode/v1", "key": ""}
+                for m in models]
+        (self._MS.HOME / "match.json").write_text(json.dumps(
+            {"v": 1, "active": active or (rows[0]["id"] if rows else ""),
+             "profiles": rows}), encoding="utf-8")
 
     def test_profile_wins_and_extras(self):
         self.fp.write_text(json.dumps({"model": "qwen-plus", "label": "x", "batch_cap": 80,
@@ -61,16 +78,21 @@ class MatchCfgTest(unittest.TestCase):
 
     def test_config_chain_and_alias(self):
         R._cfg.block = lambda t: {"model": None, "max_tokens_per_row": 90} if t == "match" else {}
-        self.assertEqual(R._match_model(), "qwen-plus")            # config 无 model → 兜底
+        self.assertEqual(R._match_model(), "qwen-plus")            # 项目文件无 model → 取档案生效项
         self.assertEqual(R._match_opt("tok_per_row", 120), 90)     # 长名 max_tokens_per_row 互认
         R._cfg.block = lambda t: {}
-        self.assertEqual(R._match_model(), "qwen-plus")
+        self.assertEqual(R._match_model(), "qwen-plus")            # 档案优先于 config
         self.assertEqual(R._match_opt("batch_cap", 120), 120)
 
     def test_broken_profile_falls_back(self):
         self.fp.write_text("{坏json", encoding="utf-8")
-        self.assertEqual(R._match_model(), "qwen-plus")
+        self.assertEqual(R._match_model(), "qwen-plus")            # 坏文件 → 退回档案
         self.assertEqual(R._match_extra(), {})
+
+    def test_no_profile_yields_empty_not_a_hardcoded_default(self):
+        """没有可用档案时返回空，由调用方报错——静默兜底会让界面显示与实际不一致。"""
+        self._profiles()
+        self.assertEqual(R._match_model(), "")
 
 
 class AutobakTest(unittest.TestCase):
