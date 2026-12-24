@@ -29,7 +29,9 @@ class _GenResp(_Resp):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self._old = (R.SESS, R.job, R.keysrc, R.MATCH_MODEL_FP)
+        from film_narrator.studio import model_settings as MS
+        self._MS = MS
+        self._old = (R.SESS, R.job, R.keysrc, R.MATCH_MODEL_FP, MS.HOME)
         R.SESS = {"res": {}, "texts": {},
                   "usage": {"calls": 0, "prompt": 0, "cached": 0, "compl": 0}}
         R.job = {}
@@ -37,12 +39,19 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         R.MATCH_MODEL_FP = pathlib.Path(self.tmp.name) / "matching_model.json"
         R.MATCH_MODEL_FP.write_text('{"model":"test-model"}', encoding="utf-8")
+        # call_msgs 现在按模型解析端点与密钥，因此 test-model 必须是已登记的 match 档案
+        MS.HOME = pathlib.Path(self.tmp.name) / "profile-home"
+        MS.HOME.mkdir(parents=True, exist_ok=True)
+        (MS.HOME / "match.json").write_text(json.dumps({
+            "v": 1, "active": "p1", "profiles": [
+                {"id": "p1", "label": "test-model", "model": "test-model",
+                 "base": "https://example.test/v1", "key": "testkey"}]}), encoding="utf-8")
         self.p_sleep = mock.patch("time.sleep")
         self.p_sleep.start()
 
     def tearDown(self):
         self.p_sleep.stop()
-        R.SESS, R.job, R.keysrc, R.MATCH_MODEL_FP = self._old
+        R.SESS, R.job, R.keysrc, R.MATCH_MODEL_FP, self._MS.HOME = self._old
         self.tmp.cleanup()
 
     def _urlopen(self, seq):
@@ -101,11 +110,26 @@ class CallMsgsTest(Base):
         self.assertIn("1|a|g=1", out)                            # 已收部分仍交回
 
     def test_missing_key_raises_before_network(self):
+        """档案没带 key、环境变量与 config 也取不到时，必须在发请求前失败。"""
+        (self._MS.HOME / "match.json").write_text(json.dumps({
+            "v": 1, "active": "p1", "profiles": [
+                {"id": "p1", "label": "test-model", "model": "test-model",
+                 "base": "https://example.test/v1", "key": ""}]}), encoding="utf-8")
         R.keysrc = mock.Mock(key=mock.Mock(return_value=""))
-        with mock.patch("urllib.request.urlopen") as u:
+        with mock.patch("film_narrator.core.secrets.key_for_base", return_value=""), \
+             mock.patch("urllib.request.urlopen") as u:
             with self.assertRaises(RuntimeError):
                 R.call_msgs([{"role": "user", "content": "x"}])
-        u.assert_not_called()
+            u.assert_not_called()
+
+    def test_unregistered_model_raises_before_network(self):
+        """项目覆盖里写了个没登记的模型名：不得静默打到某个默认端点。"""
+        R.MATCH_MODEL_FP.write_text('{"model":"ghost-model"}', encoding="utf-8")
+        with mock.patch("urllib.request.urlopen") as u:
+            with self.assertRaises(RuntimeError) as cm:
+                R.call_msgs([{"role": "user", "content": "x"}])
+            u.assert_not_called()
+        self.assertIn("ghost-model", str(cm.exception))
 
 
 if __name__ == "__main__":

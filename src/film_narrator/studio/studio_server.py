@@ -42,6 +42,7 @@ def _pipeline_py(names):
 PINNED=(os.environ.get("VZB_PROJECT") or "").strip()
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/"src"))
+from film_narrator.studio import model_registry as registry
 from film_narrator.studio import model_settings as models, platform_tasks as tasks, proj_import as _pi
 from film_narrator.core import model_check, runtime as _rt, config as _cfgmod
 from film_narrator.core.secrets import key_for_base
@@ -853,12 +854,16 @@ def _base_key(base):
 
 
 def _text_profile(task):
-    """文本任务当前生效的模型档案。配置是唯一来源：文件不存在时先按默认表落盘。"""
-    models.ensure(task, models.seed(task, _base_key))
-    prof = models.read(task)
-    if prof and not prof.get("key"):
-        prof["key"] = _base_key(prof.get("base", ""))
-    return prof
+    """文本任务当前生效的模型档案 (model, base, key)。
+
+    直接复用登记层的 target()：界面显示与生成执行走同一个解析器，
+    不存在"两条路径各自兜底"导致所见非所跑的可能。
+    """
+    registry.KEY_RESOLVER = _base_key
+    model, base, key = registry.target(task)
+    if not model:
+        return {}
+    return {"model": model, "base": base, "key": key, "label": model}
 
 
 def _plot_profile():
@@ -2302,6 +2307,46 @@ def _mask_key(k):
     if len(k) > 14: return k[:8] + "…" + k[-4:]
     return "***"
 
+# 非对话/生成类模型关键字：拉取 /models 后剔除，只留可用于角色表／解说稿／画面匹配的模型。
+_NON_CHAT_MARKS = ("embedding", "embed", "bge-", "rerank", "moderation", "whisper",
+                   "transcribe", "asr", "tts", "speech", "audio", "voice-", "realtime",
+                   "dall", "image", "sora", "ocr", "captions", "music")
+
+def _is_chat_model(mid):
+    m = (mid or "").lower()
+    if not m or m.startswith(("davinci-", "babbage-")):
+        return False
+    return not any(k in m for k in _NON_CHAT_MARKS)
+
+def _provider_models(base, api_key):
+    """调用 OpenAI 兼容端点 GET {base}/models，返回可勾选的对话类模型 id。
+    端点不支持 / 网络失败时返回 auth=False 并提示手动添加。"""
+    import urllib.request, urllib.error
+    if not base:
+        return {"ok": False, "err": "未知服务商或未填 Base URL"}
+    if not api_key:
+        return {"ok": False, "err": "请先输入 API Key"}
+    req = urllib.request.Request(base.rstrip("/") + "/models", method="GET",
+                                 headers={"Authorization": "Bearer " + api_key})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            payload = json.loads(r.read().decode("utf-8", "replace") or "{}")
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return {"ok": False, "auth": True, "err": "Key 无效（%d）" % e.code}
+        return {"ok": False, "err": "该厂商不提供模型列表（HTTP %d），请手动添加" % e.code}
+    except Exception as e:
+        return {"ok": False, "err": "网络错误：%s，请手动添加" % str(e)[:80]}
+    items = payload.get("data") or payload.get("models") or []
+    ids = []
+    for it in items:
+        mid = str((it or {}).get("id") if isinstance(it, dict) else it or "").strip()
+        if not mid and isinstance(it, dict) and it.get("name"):
+            mid = str(it["name"]).split("/")[-1].strip()
+        if mid and _is_chat_model(mid) and mid not in ids:
+            ids.append(mid)
+    return {"ok": True, "models": sorted(ids, key=str.lower)}
+
 def _available_models():
     """返回已配 key 的厂商及其可用模型，供工序页二级下拉使用。"""
     from film_narrator.core import config as _cfg
@@ -2322,8 +2367,22 @@ def _available_models():
                     alt = str(alt).strip()
                     if alt:
                         model_set.add(alt)
-        models = sorted(model_set) if model_set else []
-        result.append({"provider": pname, "display": _PROVIDER_NAMES.get(pname, pname), "base_url": pcfg.get("base_url", ""), "models": models})
+        # 该厂商在文本任务档案里真实用到的模型也算"可用"，
+        # 否则界面显示着 kimi-k3.1-pro、下拉里却只有 qwen-plus，两边对不上。
+        for _task in ("cast", "narration", "match"):
+            try:
+                _act, _rows = models.options(_task)
+            except Exception:
+                continue
+            _b = (pcfg.get("base_url") or "").rstrip("/")
+            for r in _rows:
+                if not _b or (r.get("base") or "").rstrip("/") != _b:
+                    continue
+                nm = str(r.get("model") or "").strip()
+                if nm:
+                    model_set.add(nm)
+        mlist = sorted(model_set) if model_set else []
+        result.append({"provider": pname, "display": _PROVIDER_NAMES.get(pname, pname), "base_url": pcfg.get("base_url", ""), "models": mlist})
     return {"providers": result}
 
 
@@ -2387,21 +2446,22 @@ def _settings_post(data):
         if not api_key and not existing:
             return {"err": "Key 不能为空"}
         if api_key:
-            if not api_key.isascii() or not api_key.isprintable():
-                return {"err": "Key 包含非法字符"}
+            _e=_scalar_err(api_key)
+            if _e: return {"err": _e}
             _cfg_set_provider_key(provider, api_key)   # 留空则保留原密钥，不覆盖
         models = data.get("models") or []
         if base_url:
             _cfg_set_provider_base(provider, base_url)
         if models:
-            _cfg_set_provider_models(provider, models)
+            # 模型列表的唯一写入通道：写声明 -> 采纳进档案 -> 镜像回 config
+            registry.declare(provider, models)
         return {"ok": True}
     if action == "save_key":
         provider = data.get("provider", "")
         api_key = (data.get("api_key") or "").strip()
         if not api_key: return {"err": "Key 不能为空"}
-        if not api_key.isascii() or not api_key.isprintable():
-            return {"err": "Key 包含非法字符"}
+        _e=_scalar_err(api_key)
+        if _e: return {"err": _e}
         if provider == "tavily":
             _cfg_set_tavily_key(api_key)
         elif provider in _SETTINGS_PROVIDERS:
@@ -2423,7 +2483,16 @@ def _settings_post(data):
         if not api_key:
             api_key = _cfgmod.providers().get(provider, {}).get("api_key", "")
         if not api_key: return {"err": "请先输入 Key"}
-        return _test_llm(base, api_key, _provider_test_model(provider))
+        model = (data.get("model") or "").strip() or _provider_test_model(provider)
+        return _test_llm(base, api_key, model)
+    elif action == "list_models":
+        provider = data.get("provider", "")
+        base = (data.get("base_url") or "").strip() or _SETTINGS_BASES.get(provider, "")
+        if not base: return {"ok": False, "err": "未知服务商"}
+        api_key = (data.get("api_key") or "").strip()
+        if not api_key:
+            api_key = _cfgmod.providers().get(provider, {}).get("api_key", "")
+        return _provider_models(base, api_key)
     elif action == "test_baidu":
         ak = (data.get("api_key") or "").strip()
         sk = (data.get("secret_key") or "").strip()
@@ -2445,8 +2514,9 @@ def _settings_post(data):
         kk = {"moss": "MOSS_API_KEY", "minimax": "MINIMAX_API_KEY", "elevenlabs": "ELEVENLABS_API_KEY",
               "azure": "AZURE_SPEECH_KEY", "doubao": "DOUBAO_ACCESS_TOKEN"}.get(provider)
         if not kk: return {"err": "未知服务商: " + provider}
-        if api_key and (not api_key.isascii() or not api_key.isprintable()):
-            return {"err": "Key 包含非法字符"}
+        if api_key:
+            _e=_scalar_err(api_key)
+            if _e: return {"err": _e}
         cfg = _tts_cfg()
         if api_key: cfg[kk] = api_key   # 留空则保留原 Key
         for ek, ev in (data.get("extra") or {}).items():
@@ -2456,6 +2526,22 @@ def _settings_post(data):
         return {"ok": True}
     return {"err": "未知操作"}
 
+def _scalar_err(value, what="API Key"):
+    """写盘前的统一校验：ASCII 可打印 + 不含破坏 TOML 结构的字符。
+
+    isascii/isprintable 都放行引号和反斜杠（它们确实可打印），而这两个字符会
+    提前闭合 TOML 字符串并拼出新语句，把整份配置写坏。
+    """
+    v = str(value or "")
+    if not v.isascii() or not v.isprintable():
+        return what + " 包含非法字符"
+    try:
+        _cfgmod.safe_scalar(v, what)
+    except ValueError as exc:
+        return str(exc)
+    return ""
+
+
 def _cfg_set_provider_key(provider, api_key):
     """写入 config.toml 的 [providers.<name>].api_key。"""
     from film_narrator.core.config import CONFIG_PATH
@@ -2463,7 +2549,7 @@ def _cfg_set_provider_key(provider, api_key):
     path = CONFIG_PATH
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("", encoding="utf-8")
+        _cfgmod.save_text("")
     raw = path.read_text(encoding="utf-8")
     # 简单文本替换（保持注释和格式）
     section = f"[providers.{provider}]"
@@ -2492,7 +2578,7 @@ def _cfg_set_provider_key(provider, api_key):
         lines.append(f"\n{section}")
         lines.append(f'api_key = "{api_key}"')
         lines.append(f'base_url = "{_SETTINGS_BASES.get(provider, "")}"')
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _cfgmod.save_text("\n".join(lines) + "\n")
     # 清除缓存使下次读取生效
     _cfg_cache_clear()
 
@@ -2521,7 +2607,7 @@ def _cfg_set_tavily_key(api_key):
     elif not replaced:
         lines.append("\n[tavily]")
         lines.append(f'api_key = "{api_key}"')
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _cfgmod.save_text("\n".join(lines) + "\n")
     _cfg_cache_clear()
 
 def _cfg_set_tts(engine, baidu_key="", baidu_secret=""):
@@ -2543,7 +2629,7 @@ def _cfg_set_tts(engine, baidu_key="", baidu_secret=""):
                 lines[i] = f'baidu_api_key = "{baidu_key}"'
             elif engine == "baidu" and ln.strip().startswith("baidu_secret_key") and baidu_secret:
                 lines[i] = f'baidu_secret_key = "{baidu_secret}"'
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _cfgmod.save_text("\n".join(lines) + "\n")
     _cfg_cache_clear()
 
 def _cfg_set_provider_base(provider, base_url):
@@ -2568,51 +2654,7 @@ def _cfg_set_provider_base(provider, base_url):
                 break
     if not replaced and in_section:
         lines.insert(i, f'base_url = "{base_url}"')
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    _cfg_cache_clear()
-
-
-def _cfg_set_provider_models(provider, models):
-    """把模型列表写入该 provider 关联的能力块的 alternatives 字段。
-    第一个模型作为 model，其余作为 alternatives。"""
-    from film_narrator.core.config import CONFIG_PATH
-    path = CONFIG_PATH
-    raw = path.read_text(encoding="utf-8")
-    lines = raw.splitlines()
-    if len(models) > 1:
-        alt_val = "[" + ", ".join('"%s"' % m for m in models[1:]) + "]"
-    else:
-        alt_val = "[]"
-    for task in ("cast", "narration", "match"):
-        section = f"[{task}]"
-        try:
-            start = next(i for i, ln in enumerate(lines) if ln.strip() == section)
-        except StopIteration:
-            continue
-        end = next((i for i in range(start + 1, len(lines)) if lines[i].strip().startswith("[")), len(lines))
-        prov_match = False
-        model_idx = None
-        alt_idx = None
-        for i in range(start + 1, end):
-            st = lines[i].strip()
-            if st.startswith("#"):
-                continue
-            if st.startswith("provider"):
-                prov_match = provider in st
-            elif prov_match and st.startswith("model") and model_idx is None:
-                model_idx = i
-            elif prov_match and st.startswith("alternatives") and alt_idx is None:
-                alt_idx = i
-        if model_idx is None:
-            continue
-        indent = lines[model_idx][:len(lines[model_idx]) - len(lines[model_idx].lstrip())]
-        lines[model_idx] = f'{indent}model = "{models[0]}"'
-        if alt_idx is not None:
-            aind = lines[alt_idx][:len(lines[alt_idx]) - len(lines[alt_idx].lstrip())]
-            lines[alt_idx] = f'{aind}alternatives = {alt_val}'
-        else:
-            lines.insert(model_idx + 1, f'{indent}alternatives = {alt_val}')
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _cfgmod.save_text("\n".join(lines) + "\n")
     _cfg_cache_clear()
 
 
@@ -2621,9 +2663,149 @@ def _cfg_cache_clear():
     from film_narrator.core import config as _c
     _c._cache.update(sig=None, data={}, error="")
 
+# ── 上游错误归一化 ────────────────────────────────────────────────
+# 分层：机器可读 code/type > HTTP status > 文案模式 > unknown。
+# 界面拿 kind 决定动作，拿 err 做人话提示，拿 detail 做可复制的排查依据。
+_ERR_LABEL = {
+    "auth": "Key 无效或无访问权限，请检查 API Key",
+    "not_activated": "该模型未在厂商控制台开通，开通后才能调用",
+    "quota": "额度不足或已欠费",
+    "rate_limited": "触发限流，稍后重试",
+    "context": "上下文超出模型上限",
+    "blocked": "内容被安全审核拦截",
+    "model": "模型不存在或当前不可用",
+    "param": "请求参数不合法",
+    "network": "无法连接到该端点，请检查 Base URL 或网络",
+    "endpoint": "端点返回异常",
+    "unknown": "未识别的厂商错误",
+}
+# 各厂商文档里的稳定 code/type（小写）→ 内部分类；空串表示太泛，交给文案规则
+_CODE_KIND = {
+    "invalid_api_key": "auth", "invalid_apikey": "auth", "invalid_key": "auth",
+    "missing_api_key": "auth", "no_api_key": "auth", "invalid_authentication": "auth",
+    "authentication_error": "auth", "unauthorized": "auth", "access_denied": "auth",
+    "context_length_exceeded": "context", "request_too_large": "context",
+    "insufficient_quota": "quota", "insufficient_balance": "quota",
+    "insufficientbalance": "quota", "arrearage": "quota", "quota_exceeded": "quota",
+    "billing_not_active": "quota",
+    "rate_limit_exceeded": "rate_limited", "requests_throttled_user": "rate_limited",
+    "throttling": "rate_limited", "throttlingexception": "rate_limited",
+    "limit_requests": "rate_limited", "requests_to_this_model_is_limited": "rate_limited",
+    "content_filter": "blocked", "responsibleaipolicyviolation": "blocked",
+    "safety": "blocked", "data_inspection_failed": "blocked",
+    "model_not_found": "model", "model_not_available": "model",
+    "model_not_supported": "model", "invalidmodelerror": "model",
+    "product_not_activated": "not_activated", "productnotactivated": "not_activated",
+    "accessdenied.unpurchased": "not_activated", "unpurchased": "not_activated",
+    "model_access_denied": "not_activated", "accessdenied.model": "not_activated",
+}
+# 有序：具体在前，泛化在后
+_ERR_PATTERNS = (
+    ("not_activated", ("not activated", "not been activated", "activate the product",
+                       "activate products", "unpurchased", "not purchased", "no purchase",
+                       "access to model denied", "eligible for using", "not eligible",
+                       "开通", "未订阅", "未购买", "无权限使用", "未购买该模型")),
+    ("blocked", ("content management policy", "content filter", "content_filter",
+                 "filtered due to", "moderation", "safety", "审核", "拦截")),
+    ("context", ("context length", "maximum context", "too many tokens", "reduce the length",
+                 "input length", "range of input", "上下文", "超出长度")),
+    ("rate_limited", ("rate limit", "ratelimit", "too many requests", "throttl",
+                      "is limited", "限流", "请求过于频繁", "qps")),
+    ("quota", ("insufficient", "balance", "quota", "billing", "arrearage",
+               "exceeded your current", "额度", "欠费", "余额")),
+    ("auth", ("api key", "apikey", "api-key", "invalid authentication", "unauthorized",
+              "forbidden", "permission denied", "invalid token", "鉴权", "密钥")),
+    ("model", ("does not exist", "not found", "no such model", "unknown model",
+               "not a supported model", "模型不存在", "不支持的模型")),
+    ("param", ("must be", "should be", "range of", "invalid value", "invalid parameter",
+               "is not supported", "参数")),
+)
+
+
+def _parse_upstream_error(raw):
+    """从厂商响应体提取 {code, type, message, request_id}，各家字段位置不同逐个兜底。"""
+    out = {"code": "", "type": "", "message": "", "request_id": ""}
+    raw = (raw or "").strip()
+    if not raw:
+        return out
+    try:
+        obj = json.loads(raw)
+    except Exception:
+        out["message"] = raw[:300]
+        return out
+    if not isinstance(obj, dict):
+        out["message"] = raw[:300]
+        return out
+    src = obj.get("error") if isinstance(obj.get("error"), dict) else obj
+
+    def _pick(d, *keys):
+        for k in keys:
+            v = d.get(k)
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+        return ""
+
+    out["code"] = _pick(src, "code", "error_code", "errorCode") or _pick(obj, "code")
+    out["type"] = _pick(src, "type", "err_type")
+    out["message"] = _pick(src, "message", "msg", "detail") or raw[:300]
+    out["request_id"] = _pick(obj, "request_id", "requestId", "id") or _pick(src, "request_id", "requestId")
+    return out
+
+
+def _classify_error(msg, code="", type_="", status=0):
+    """归一化成内部 kind。
+
+    顺序：机器可读 code/type > 401（明确未认证）> 文案语义 > 403/404/429 兜底 > unknown。
+    403 刻意不直接当 Key 失效：它更常表示"已认证但无权限/未购买该模型"，
+    误判成 auth 会让界面提示用户去改一把本来有效的 Key。"""
+    for v in (code, type_):
+        k = _CODE_KIND.get(str(v or "").strip().lower())
+        if k:
+            return k
+    if status == 401:
+        return "auth"
+    t = str(msg or "").lower()
+    if t:
+        for kind, pats in _ERR_PATTERNS:
+            if any(pt in t for pt in pats):
+                return kind
+    if status == 403:
+        return "auth"
+    if status == 404:
+        return "model"
+    if status == 429:
+        return "rate_limited"
+    return "unknown"
+
+
+def _upstream_error(base, status, raw):
+    """把一次失败响应整理成 {kind, err, detail}。err 是人话，detail 留全证据。"""
+    info = _parse_upstream_error(raw)
+    kind = _classify_error(info["message"], info["code"], info["type"], status)
+    head = _ERR_LABEL.get(kind, _ERR_LABEL["unknown"])
+    bits = []
+    if status:
+        bits.append("HTTP %d" % status)
+    if info["code"]:
+        bits.append("code=%s" % info["code"])
+    if info["type"]:
+        bits.append("type=%s" % info["type"])
+    if info["request_id"]:
+        bits.append("request_id=%s" % info["request_id"])
+    detail = {
+        "status": status, "code": info["code"], "type": info["type"],
+        "message": info["message"][:400], "request_id": info["request_id"],
+        "meta": " · ".join(bits),
+    }
+    err = head + ("：" + info["message"][:120] if info["message"] and kind == "unknown" else "")
+    return {"ok": False, "kind": kind, "err": err, "detail": detail}
+
+
 def _test_llm(base, api_key, model="gpt-4o-mini"):
-    """向 OpenAI 兼容端点发一个 max_tokens=1 的最小对话验证 key。
-    返回 ok / auth（401/403 视为硬失败，可拦截保存）/ err。"""
+    """向 OpenAI 兼容端点发一个 max_tokens=1 的最小对话探针。
+    返回 {ok, auth, kind, err}：kind 为稳定分类，供界面映射成固定文案。
+      auth=Key 无效 / model=模型不存在 / quota=额度或限流 /
+      endpoint=端点或参数异常 / network=连不上。"""
     import urllib.request, urllib.error
     url = base.rstrip("/") + "/chat/completions"
     body = json.dumps({
@@ -2636,16 +2818,31 @@ def _test_llm(base, api_key, model="gpt-4o-mini"):
     })
     try:
         with urllib.request.urlopen(req, timeout=8) as r:
-            if r.status == 200: return {"ok": True}
-            return {"ok": False, "auth": False, "err": f"HTTP {r.status}"}
+            if r.status == 200:
+                return {"ok": True, "kind": "ok"}
+            return _finish(_upstream_error(base, r.status, _read_body(r)), model)
     except urllib.error.HTTPError as e:
-        if e.code in (401, 403):
-            return {"ok": False, "auth": True, "err": f"Key 无效（{e.code}）"}
-        if e.code == 404:
-            return {"ok": False, "auth": False, "err": f"模型不存在（404）：{model}"}
-        return {"ok": False, "auth": False, "err": f"HTTP {e.code}"}
+        return _finish(_upstream_error(base, e.code, _read_body(e)), model)
     except Exception as e:
-        return {"ok": False, "auth": False, "err": f"网络错误：{str(e)[:100]}"}
+        return {"ok": False, "auth": False, "kind": "network", "err": _ERR_LABEL["network"],
+                "detail": {"status": 0, "code": "", "type": "", "message": str(e)[:300],
+                           "request_id": "", "meta": ""}}
+
+def _read_body(e):
+    """安全读取失败响应体，读不到就返回空串。"""
+    try:
+        return e.read().decode("utf-8", "replace")
+    except Exception:
+        return ""
+
+def _finish(out, model):
+    """补齐 ok/auth，并把出问题的模型名带进最相关的两类提示里。"""
+    out = dict(out)
+    out["ok"] = False
+    out["auth"] = out.get("kind") == "auth"
+    if out.get("kind") in ("model", "not_activated") and model:
+        out["err"] = out["err"] + "：" + model
+    return out
 
 def _test_tavily(api_key):
     """向 Tavily 发一个搜索请求验证 key。"""
@@ -3065,6 +3262,17 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             self._j(_clone_models()); return
         if u=="/api/available_models":
             self._j(_available_models()); return
+        if u=="/api/plot_model":
+            # 剧本用固定的多模态模型：界面必须说出用的是哪个、密钥是否就绪，
+            # 不能让用户对着一个隐形的配置点「生成剧本」
+            _pp=_plot_profile()
+            self._j({"model":_pp.get("model") or "","configured":bool(_pp.get("model") and _pp.get("key"))}); return
+        if u=="/api/cast_model":
+            # 与 role_start 用同一个解析器，configured 口径也一致（模型且密钥齐备）
+            _cp=_text_profile("cast")
+            _m=_cp.get("model") or ""
+            self._j({"model":_m,"options":registry.listing("cast"),
+                     "configured":bool(_m and _cp.get("key"))}); return
         if u in _ROUTE:
             # ③ 视频合成：帧内直接给剪辑台（单层 iframe），不再走 step3→#wb 双层嵌套
             if u=="/step3" and (self._arg("embed")=="1" or self._arg("shell")=="0"):
@@ -3373,7 +3581,9 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             if cur and cur != active:
                 models.save({"task": "narration", "action": "select", "id": cur})
             chosen = next((r for r in rows if r["id"] == cur), rows[0] if rows else {})
-            self._j({"model": cur, "options": rows, "configured": bool(rows),
+            _tp=_text_profile("narration")
+            self._j({"model": cur, "options": rows,
+                     "configured": bool(_tp.get("model") and _tp.get("key")),
                      "thinking": bool(_base_provider(chosen.get("base", "")))})
         elif u=="/api/gen_style": self._j({"style":gen_style(),"options":list(GEN_STYLES)})
         elif u=="/api/gen_thinking": self._j({"thinking":gen_thinking()})
@@ -3559,8 +3769,12 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 n=int(self.headers.get("Content-Length",0))
                 if not 0<n<=16384: raise ValueError("配置大小异常")
                 data=json.loads(self.rfile.read(n))
-                if data.get("task") in models.TEXT_TASKS:
-                    # 密钥不进浏览器：文本任务在本页只能切换，新增/删除改磁盘配置文件
+                _t=data.get("task")
+                if _t in models.TEXT_TASKS:
+                    # 密钥不进浏览器：文本任务在本页只能切换已配置的模型；
+                    # 切换经登记层，顺带回写 config，避免档案与声明漂移
+                    if data.get("action")=="select" and data.get("model"):
+                        self._j(registry.select(_t, str(data["model"]))); return
                     raise ValueError("文本模型请在 ~/.film-narrator 的配置文件里维护，网页只能切换已配置的模型")
                 if data.get("task")=="plot" and not data.get("reset"):
                     m=str(data.get("model") or "")
@@ -3683,7 +3897,9 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             if not _tv:
                 self._j({"err":"生成角色表需要 Tavily 密钥，请在 ~/.film-narrator/config.toml 的 [tavily] 填写 api_key 后重启创作台"},400); return
             cast=_text_profile("cast")
-            if not cast.get("key"): self._j({"err":"未配置可用的角色表模型，请编辑 ~/.film-narrator/cast.json 后重开创作台"},400); return
+            # 模型与密钥都要有：界面显示"未选择"时这里必须拦住，不能偷偷用默认模型跑
+            if not cast.get("model"): self._j({"err":"请先选择角色表模型"},400); return
+            if not cast.get("key"): self._j({"err":"角色表模型 %s 没有可用密钥，请在「设置 · 大模型设置」为对应厂商填写 API Key" % cast["model"]},400); return
             if not ROLE_RUNNER.exists(): self._j({"err":"缺少角色表管线"},500); return
             if ROLE["running"]: self._j({"err":"角色表正在生成"},409); return
             _nm=vp or sp or cs or cf
@@ -3718,7 +3934,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             if cast: env.update(LLM_API_BASE=cast["base"],LLM_API_STYLE="chat",LLM_DISABLE_THINKING="0")
             env["TAVILY_API_KEY"]=_tv
             for _ak,_av in _cfgmod.advanced().items(): env[_ak]=_av   # config [advanced] 调优项注入
-            cmd=[ROLE_PY,"-X","utf8",str(ROLE_RUNNER),vv,(cast.get("model") or _cfg.get("MODEL_NAME") or "qwen-plus")]
+            cmd=[ROLE_PY,"-X","utf8",str(ROLE_RUNNER),vv,cast["model"]]   # 与界面显示严格一致
             ROLE.update(running=True,step="启动",err="",out="",log=[],rows=0,cov=None,done=0,stopped=False,
                         stopreq=False,started=int(time.monotonic()),vv=vv,slug=slug,proj=_cur_id(),matfp=str(MAT))
             def pump():
@@ -4335,10 +4551,11 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 self._j({"ok":False,"err":"载入时间轴失败："+str(exc)[:160]},500); return
             self._j({"ok":True,"rows":len(rows),"narr":sum(1 for r_ in rows if not r_[4]),"orig":sum(1 for r_ in rows if r_[4]),"unmatched":unmatched,"ts_ok":ts_ok,"ts_miss":ts_miss,"ts_rev":ts_rev,"ts_gap":ts_gap,"gapdetail":[[n,s,[[a,b] for a,b in sk]] for n,s,sk in GAPLOG[:20]],"changed":len(rows),"draft":Path(dr).name})
         elif u=="/api/gen_model":
-            mid=str(b.get("model") or "")
-            if not models.has("narration",mid):
-                self._j({"ok":False,"err":"该模型不在 ~/.film-narrator/narration.json 里"}); return
-            models.save({"task":"narration","action":"select","id":mid}); self._j({"ok":True})
+            # 一律走登记层：切档案 + 回写 config [narration]，两侧不会各说各话
+            try:
+                self._j(registry.select("narration", str(b.get("model") or "")))
+            except ValueError as exc:
+                self._j({"ok":False,"err":str(exc)[:200]})
         elif u=="/api/gen_params":
             cur=gen_params(); out={}
             for k,lo,hi,nm in GPR_FIELDS:
@@ -4353,6 +4570,11 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 if out.get(lo_k) and out.get(hi_k) and int(out[lo_k])>int(out[hi_k]):
                     self._j({"ok":False,"err":"%s 的下限不能大于上限（当前 %s–%s）"%(nm,out[lo_k],out[hi_k])}); return
             savej(GENPARAMS_FP,out); self._j({"ok":True,**gen_params_active()})
+        elif u=="/api/cast_model":
+            try:
+                self._j(registry.select("cast", str(b.get("model") or "")))
+            except ValueError as exc:
+                self._j({"ok":False,"err":str(exc)[:200]})
         elif u=="/api/gen_style":
             st=str(b.get("style") or "第三人称顺叙")
             if st not in GEN_STYLES: self._j({"ok":False,"err":"未知风格"}); return
@@ -4652,6 +4874,18 @@ if __name__=="__main__":
         print("  当前解析：%s（%s）" % (_EXTRACT_PY, PIPELINE_PY_SRC or "当前进程解释器"))
         print("  修复：在仓库 .venv 里执行 pip install -e '.[pipeline]'，"
               "或用 FILM_NARRATOR_PYTHON 指定带 numpy/opencv-python/av/scenedetect 的解释器。")
+    # 启动即对齐「档案 ↔ config」两侧：设置页声明的模型补进档案，
+    # 档案里生效的模型回写 config，避免两边长期各说各话。
+    try:
+        _st = registry.sync_all()
+        _bad = {k: v["err"] for k, v in _st.items() if v.get("err")}
+        for _t, _i in _st.items():
+            if not _i.get("err"):
+                print("模型登记 %-9s 生效=%s 可选=%d" % (_t, _i.get("active") or "-", len(_i.get("models") or [])))
+        for _t, _e in _bad.items():
+            print("⚠ 模型登记 %s 未对齐：%s" % (_t, _e))
+    except Exception as _exc:
+        print("⚠ 模型登记对齐失败:", str(_exc)[:120])
     editor.initialize()
     tok=_auth_init()
     host="0.0.0.0" if os.getenv("FILM_NARRATOR_CONTAINER")=="1" else "127.0.0.1"

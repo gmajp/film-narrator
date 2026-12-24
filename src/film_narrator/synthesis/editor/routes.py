@@ -1115,7 +1115,6 @@ def gtxt(gstr):
     return ""
 def g_to_time(gstr):
     return _ops.g_to_time(gstr,GTIME)
-EP="https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
 def _match_opt(key,default):
     # 批参数三级链：项目 matching_model.json → config [match] → 内置默认；全程热读免重启
     # profile 用短名(batch_cap/tok_per_row)，config 示例用长名(max_tokens_per_row)，两边都认
@@ -1136,13 +1135,26 @@ def _match_extra():
         d=json.loads(MATCH_MODEL_FP.read_text(encoding="utf-8"))
         return {k:v for k,v in d.items() if k not in ("model","label","batch_cap","tok_per_row","max_tokens_per_row")}
     except Exception: return {}
+def _match_target():
+    """画面匹配实际调用的 (model, base, key)。
+
+    模型名：项目覆盖 matching_model.json → match 档案的生效项；端点与密钥随模型
+    所属厂商解析，不写死百炼——否则界面选了别家模型仍打到 dashscope。
+    首次使用由登记层播种默认模型，使"初始默认选中"可见且可改；这里不做运行时替换。
+    """
+    want = ""
+    try:
+        want = str(json.loads(MATCH_MODEL_FP.read_text(encoding="utf-8")).get("model") or "").strip()
+    except Exception:
+        want = ""
+    try:
+        from film_narrator.studio import model_registry as _reg
+        return _reg.target("match", want)
+    except Exception:
+        return want, "", ""
+
 def _match_model():
-    # 优先级：项目 profile 文件 → config [match].model → qwen-plus(实测画面匹配性价比最优)
-    try: return json.loads(MATCH_MODEL_FP.read_text(encoding="utf-8")).get("model") or _cfg_model()
-    except Exception: return _cfg_model()
-def _cfg_model():
-    try: return (_cfg.block("match") or {}).get("model") or "qwen-plus"
-    except Exception: return "qwen-plus"
+    return _match_target()[0]
 SESS={"res":{},"texts":{},"usage":{"calls":0,"prompt":0,"cached":0,"compl":0},"ssig":""}
 def script_sig():
     import hashlib
@@ -1167,12 +1179,18 @@ def rows_sig(rows):
     return hashlib.md5("\n".join("%d|%s"%(r["idx"],r["text"]) for r in rows).encode()).hexdigest()[:12]
 def call_msgs(messages,maxtok=6000,prog=None):
     import urllib.request,time as _t
-    key=(keysrc.key("DASHSCOPE_API_KEY","QWEN_API_KEY","LLM_API_KEY") if keysrc else "")
-    if not key: raise RuntimeError("缺 key: 请设环境变量 DASHSCOPE_API_KEY 或在 config.toml 的 [providers.dashscope] 填 api_key")
-    # 动态读 matching_model.json，改模型免重启
-    b={"model":_match_model(),"messages":messages,"max_tokens":maxtok,"temperature":0.2,"stream":True,"stream_options":{"include_usage":True}}
+    # 动态读 matching_model.json，改模型免重启；端点/密钥随模型走
+    mdl, base, key = _match_target()
+    if not mdl:
+        raise RuntimeError("未选择画面匹配模型：请在剪辑台上方选择，或在「设置 · 大模型设置」为对应厂商填写 API Key")
+    if not base:
+        raise RuntimeError("画面匹配模型 %s 没有可用端点：请在「设置 · 大模型设置」登记其厂商" % mdl)
+    if not key:
+        raise RuntimeError("画面匹配模型 %s 没有可用密钥：请在「设置 · 大模型设置」为对应厂商填写 API Key" % mdl)
+    ep = base + "/chat/completions"
+    b={"model":mdl,"messages":messages,"max_tokens":maxtok,"temperature":0.2,"stream":True,"stream_options":{"include_usage":True}}
     b.update(_match_extra())
-    req=urllib.request.Request(EP,data=json.dumps(b).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+    req=urllib.request.Request(ep,data=json.dumps(b).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
     last=None
     for a in range(3):
         if job.get("stop"): raise RuntimeError("已停止")
@@ -1624,7 +1642,7 @@ class EditorRoutes:
             self._j(out)
         elif u=="/api/status": self._j(job)
         elif u=="/api/version": self._j({"v":html_hash()})
-        elif u=="/api/match_model": self._j({"model":_match_model()})
+        elif u=="/api/match_model": self._j({"model":_match_model(),"configured":bool(_match_model())})
         elif u=="/api/voices":
             _,_,_,vs=_moss_cfg(); v=voice_sel()
             bk,bs,bvoices=_baidu_cfg()
@@ -1682,10 +1700,17 @@ class EditorRoutes:
             set_voice(body)
             self._j({"ok":True})
         elif u=="/api/set_match_model":
-            # 写入本项目 matching_model.json 的 model（合并保留其它批参数），画面匹配即时生效
+            # 写入本项目 matching_model.json 的 model（合并保留其它批参数），画面匹配即时生效；
+            # 同时经登记层把全局默认对齐到同一个模型，避免设置页与实际各说各话。
+            # 全局对齐失败不影响本项目生效，故只记不抛。
             m=(body.get("model") or "").strip()
             if not m: self._j({"ok":False,"err":"模型名不能为空"}); return
             d=_vj(MATCH_MODEL_FP,{}); d["model"]=m; _vs(MATCH_MODEL_FP,d)
+            try:
+                from film_narrator.studio import model_registry as _reg
+                _reg.select("match", m)
+            except Exception as exc:
+                print("[match-同步] 全局默认未对齐:", str(exc)[:120])
             self._j({"ok":True,"model":m})
         elif u=="/api/add_voice":
             # 注册一个 MOSS 克隆音色：name + voice_id 写入 tts_config.json 的 voices（克隆在 MOSS 侧完成后取回 voice_id）
