@@ -166,6 +166,7 @@ body.vfs-native .vwrap video{object-fit:contain}
 .gbtn.stop{background:#4a2222;border-color:#6e3232;color:#ffd9d9}
 .gbtn[disabled]{opacity:.45;cursor:not-allowed}
 .gchip{font-size:12px;color:var(--dim);margin-right:6px;white-space:nowrap}
+.pmiss{color:#e05555!important}
 .gcaret{padding:5px 7px;border-radius:8px;border:1px solid #2c4a7a;background:#1c3a68;color:#9fc3ef;font-size:12px;cursor:pointer}
 .gcaret:hover{background:#24508f}
 .gmenu{position:absolute;right:0;top:calc(100% + 8px);background:#121a26;border:1px solid var(--line);border-radius:10px;z-index:80;min-width:150px;box-shadow:0 10px 30px #000a;overflow:hidden}
@@ -195,7 +196,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 </style></head><body>
 <div class=top><a href="/projects" class=back title="返回项目">←</a>
 <div class=step><a href="/upload" title="上传视频/字幕，做时间轴体检">材料上传</a><span class=on id=st1>① 内容理解</span><span class=lk2 onclick=goStep2() title="进入②解说稿工作台">② 解说稿</span><span class=lk2 onclick=goStep3() title="进入③视频合成">③ 视频合成</span></div>
-<span class=spacer></span><span class=gchip id=gchip></span><span class=split>
+<span class=spacer></span><span class=gchip id=gchip></span><span class=gchip id=pmodel title="生成剧本使用的多模态模型"></span><span class=split>
  <button class=gbtn id=gbtn onclick=onGen() title="字幕/角色表/分镜就绪后可生成"><svg class=ic aria-hidden=true><use href="#i-play"></use></svg> 生成剧本</button><button class=gcaret id=gcaret onclick=gtmenu(event) aria-label="生成菜单（续跑／全新重跑）" title="生成菜单"><svg class=ic aria-hidden=true><use href="#i-chevron"></use></svg></button>
  <div class=gmenu id=gmenu style=display:none>
   <div onclick="gtmenu();onGen(false)">▶ 续跑</div>
@@ -322,12 +323,20 @@ function paintGen(run,phase){var b=$("gbtn");if(!b)return;
                 :'<svg class=ic aria-hidden=true><use href="#i-play"></use></svg> 生成剧本';
  b.classList.toggle('stop',!!run);
  b.title=run?(phase||'点击停止本次生成（已完成的窗口保留，下次点『生成剧本』续跑）'):'字幕/角色表/分镜就绪后可生成'}
+var PLOT={model:"",ok:false};
+async function loadPlot(){try{var d=await (await fetch("/api/plot_model")).json()||{};
+ PLOT={model:d.model||"",ok:!!d.configured};}catch(e){PLOT={model:"",ok:false}}
+ var el=$("pmodel"); if(!el)return;
+ el.textContent=PLOT.model?("剧本模型 "+PLOT.model):"未选择剧本模型";
+ el.className="gchip"+(PLOT.ok?"":" pmiss");
+ el.title=PLOT.ok?("生成剧本使用的多模态模型："+PLOT.model):"剧本模型不可用，请先在「设置 · 大模型设置」配置百炼 API Key"}
 async function onGen(fresh){var b=$("gbtn");
  if(G.run){   // 同一个键＝停止：必须二次确认（按钮文字靠轮询刷新，误点会白白杀掉整波）
    askConfirm({title:"停止生成剧本？",msg:"当前波次里已开始的窗口会被中断。\n已完成的窗口会保留，再点『生成剧本』从断点续跑。",
      ok:"停止生成",cancel:"继续跑"},async function(){
      b.disabled=true;paintGen(true,"停止中…");await api("/api/script_stop",{});toast("已请求停止");b.disabled=false;gpoll()});
    return}
+ if(!PLOT.ok){await loadPlot();if(!PLOT.ok){toast(PLOT.model?"剧本模型 "+PLOT.model+" 的密钥未配置，无法生成":"请先配置剧本模型",6000);var _e=$("pmodel");if(_e){_e.classList.add("pmiss");_e.scrollIntoView({block:"center",behavior:"smooth"})}return}}
  b.disabled=true;paintGen(true,"启动中…");let r=await api("/api/script_start",{fresh:!!fresh});b.disabled=false;paintGen(false);
  if(r&&r.err){toast(r.err);return}
  if(r&&r.confirm==="no_srt"){                 // 无字幕：web 弹窗确认（面向用户的说法）后才切听写管线
@@ -690,7 +699,7 @@ document.addEventListener("keydown",e=>{
   if(edMode==="item"){e.preventDefault();saveItem();}
   else if(edMode==="scene"){e.preventDefault();saveScene();}}});
 async function flowCheck(){}
-load();flowCheck();
+load();flowCheck();loadPlot();
 warmMedia();
 </script>
 <style>

@@ -40,18 +40,59 @@ input.masked{color:var(--dim);font-family:ui-monospace,SFMono-Regular,Menlo,mono
 .model-chip{display:inline-flex;align-items:center;gap:4px;background:#1c2230;border:1px solid #2b3446;border-radius:6px;padding:4px 10px;font-size:12px;color:#c7d2e0}
 .model-chip .rm{cursor:pointer;color:var(--dim);font-size:14px;line-height:1;margin-left:2px}.model-chip .rm:hover{color:var(--err)}
 .model-chip.locked{background:#16233a;border-color:#2c4a7a;color:#9fc4ff}
-.add-model{display:flex;gap:6px;margin-top:6px}.add-model input{flex:1}
+.model-pick{margin-top:8px}
+.model-bar{display:flex;align-items:center;gap:7px}
+.model-bar input{flex:1;min-width:0}
+.model-bar .cnt{flex:none;font-size:12px;color:#4a5568;font-variant-numeric:tabular-nums}
+.model-bar .caret{flex:none;color:var(--dim);font-size:9px;line-height:1;transition:transform .15s}
+.model-bar.open .caret{transform:rotate(180deg)}
+.icon-btn{flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--dim);cursor:pointer}
+.icon-btn:hover{background:#1c2230;color:#cfd5df}
+.icon-btn svg{width:14px;height:14px;display:block}
+.icon-btn.spin svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.model-panel{margin-top:6px;background:#0d1116;border-radius:8px;padding:6px 0;display:none}
+.model-panel.open{display:block}
+.model-list{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:1px;padding:0 6px}
+.model-list::-webkit-scrollbar{width:9px}.model-list::-webkit-scrollbar-thumb{background:#232b3a;border-radius:5px;border:2px solid #0d1116}
+.model-list .model-row{display:flex;align-items:center;flex:none;margin:0;gap:8px;height:26px;padding:0 8px;border-radius:5px;font-size:12px;color:#aeb9ca;cursor:pointer;user-select:none;min-width:0}
+.model-list .model-row:hover{background:#161b26}
+.model-list .model-row.sel{background:#16233a;color:#cfe0ff}
+.model-list .model-row input{accent-color:var(--acc);margin:0;cursor:pointer;flex:none}
+.model-list .model-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.model-empty{font-size:12px;color:var(--dim);padding:12px 8px;text-align:center}
+.model-foot{margin-top:4px;padding:5px 6px 2px;border-top:1px solid #161b26}
+.model-mtoggle{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--dim);cursor:pointer;padding:4px 8px;border-radius:5px}
+.model-mtoggle:hover{color:var(--acc);background:#4f8cff12}
+.model-mrow{display:none;gap:6px;padding:5px 2px 2px}
+.model-mrow.open{display:flex}
+.model-mrow input{flex:1}
+.model-chip{cursor:pointer;gap:7px;padding:5px 9px;transition:border-color .15s,background .15s}
+.model-chip:hover{border-color:#3a4a63;background:#222a3a}
+.model-chip .dot{flex:none;width:7px;height:7px;border-radius:50%;background:#39424f;position:relative}
+.model-chip.pass{border-color:#57b86b40;background:#57b86b0d}.model-chip.pass .dot{background:var(--ok);box-shadow:0 0 0 3px #57b86b1f}
+.model-chip.fail{border-color:#e0555540;background:#e055550d}.model-chip.fail .dot{background:var(--err);box-shadow:0 0 0 3px #e055551f}
+.model-chip.testing .dot{background:transparent;border:1.5px solid #2f3a4f;border-top-color:var(--acc);animation:spin .7s linear infinite}
+.model-chip.locked{cursor:pointer}
 .btn{background:var(--acc);color:#04070d;border:none;border-radius:7px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
 .btn:hover{background:#5f97ff}.btn:disabled{opacity:.5;cursor:not-allowed}
 .btn.sm{background:#1c2230;color:#c7d2e0;border:1px solid #2b3446;font-weight:500}.btn.sm:hover{background:#242c3d}
 .btn.xs{padding:4px 10px;font-size:12px;border-radius:6px}
-.actions{display:flex;gap:10px;margin-top:18px}
+.actions{display:flex;gap:10px;margin-top:18px;align-items:center}
 .note{font-size:13px;color:var(--txt);margin-bottom:6px}
 .getlink{font-size:12px;color:var(--dim);margin-top:14px}
 .getlink a{color:var(--acc);text-decoration:none}.getlink a:hover{text-decoration:underline}
 .msg{margin-top:12px;padding:8px 12px;border-radius:6px;font-size:12px;display:none}
 .msg.ok{display:block;background:#57b86b12;color:var(--ok);border:1px solid #57b86b25}
 .msg.err{display:block;background:#e0555512;color:var(--err);border:1px solid #e0555525}
+.mdet{margin-top:8px;border:1px solid var(--line);border-radius:7px;background:#0b0e13;font-size:12px;display:none}
+.mdet.open{display:block}
+.mdet-row{padding:8px 11px;border-bottom:1px solid #161b26}
+.mdet-row:last-child{border-bottom:0}
+.mdet-nm{color:#cfd5df;font-weight:600;margin-bottom:3px;word-break:break-all}
+.mdet-meta{color:#4a5568;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;margin-bottom:3px}
+.mdet-raw{color:#8b96a8;word-break:break-word}
+.mdet-copy{float:right;margin-left:8px;cursor:pointer;color:var(--dim);font-size:11px}
+.mdet-copy:hover{color:var(--acc)}
 .mhelp{border-left:1px solid var(--line);padding:22px 20px;color:var(--dim);font-size:12.5px}
 .mhelp h4{margin:0 0 12px;font-size:13px;color:var(--txt)}
 .mhelp ul{margin:0;padding-left:18px}.mhelp li{margin-bottom:9px;line-height:1.6}
@@ -126,8 +167,9 @@ const SRCH=[{id:'tavily',name:'Tavily',tag:'必填',req:true,reg:'https://app.ta
 
 const TABS=[{id:'llm',name:'大模型设置',items:LLM},{id:'tts',name:'配音服务',items:TTS},{id:'search',name:'联网搜索',items:SRCH}];
 
-let tab='llm', sel='dashscope', _cfg={}, _models={}, _filter='all', _q='', _mask={};
+let tab='llm', sel='dashscope', _cfg={}, _models={}, _discovered={}, _filter='all', _q='', _mask={};
 const byId=id=>document.getElementById(id);
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const meta=t=>TABS.find(x=>x.id===t).items;
 const item=(t,id)=>meta(t).find(x=>x.id===id);
 const configured=id=>!!(_cfg[id]&&_cfg[id].configured);
@@ -136,7 +178,7 @@ async function api(p,opts){opts=opts||{};const r=await fetch(p,{...opts,headers:
 
 async function load(){
   const d=await api('/api/settings'); _cfg=d;
-  for(const p of LLM){_models[p.id]=d[p.id]?.models||[];}
+  for(const p of LLM){_models[p.id]=d[p.id]?.models||[];_discovered[p.id]=d[p.id]?.available_models||[];}
   if(d.dashscope?.configured && !(_models.dashscope||[]).length) _models.dashscope=['qwen-plus'];
   if(d.tts)_ttsEngine=d.tts.engine||'edge'; else _ttsEngine='edge';
   renderTabs();renderList();renderDetail();renderHelp();armEyes();
@@ -173,14 +215,14 @@ function renderDetail(){
     h+=field('API Key',`<input type=password id=key-${sel} placeholder="" autocomplete=off>`);
     h+=field('Base URL',`<input type=text id=url-${sel} value="${it.base||''}">`);
     if(tab==='llm'){
-      h+=`<div class=field><label>Model</label><div class=models-list id=models-${sel}></div><div class=add-model><input type=text id=add-${sel} placeholder=""><button class="btn xs" onclick="addModel('${sel}')">添加</button></div></div>`;
-      h+=actions(`<button class="btn sm" onclick="testKey('${sel}')">测试连接</button><button class=btn onclick="saveProvider('${sel}')">保存</button>`);
+      h+=`<div class=field><label>Model</label><div class=models-list id=models-${sel}></div><div class=model-pick><div class="model-bar" id=bar-${sel} onclick="openPanel('${sel}')"><input type=text id=q-${sel} placeholder="搜索并添加模型" autocomplete=off oninput="renderGrid('${sel}')" onfocus="openPanel('${sel}')" onkeydown="if(event.key==='Escape')closePanel('${sel}')"><span class=cnt id=cnt-${sel}></span><span class="icon-btn" id=ref-${sel} title="刷新模型列表" onclick="event.stopPropagation();fetchModels('${sel}',1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></span><span class=caret>&#9662;</span></div><div class=model-panel id=panel-${sel}><div class=model-list id=grid-${sel}></div><div class=model-foot><span class=model-mtoggle onclick="showManual('${sel}')">+ 手动添加模型</span><div class=model-mrow id=mrow-${sel}><input type=text id=add-${sel} placeholder="输入模型名" autocomplete=off onkeydown="if(event.key==='Enter')addModel('${sel}')"><button class="btn xs" onclick="addModel('${sel}')">添加</button></div></div></div></div>`;
+      h+=actions(`<button class="btn sm" id=testall-${sel} onclick="testAll('${sel}')">检测模型</button><button class=btn onclick="saveProvider('${sel}')">保存</button>`);
     } else {
       h+=field('模型名称',`<input type=text value="${it.model}" readonly>`);
       h+=`<div style="font-size:12px;color:var(--dim);margin-top:6px">当前固定为该多模态模型；保存即写入百炼 Key（与「大模型设置」共用）。</div>`;
       h+=actions(`<button class="btn sm" onclick="testKey('${sel}')">测试连接</button><button class=btn onclick="saveProvider('${sel}')">保存</button>`);
     }
-    h+=`<div id=msg-${sel} class=msg></div>`;
+    h+=`<div id=msg-${sel} class=msg></div><div class=mdet id=det-${sel}></div>`;
   } else if(tab==='tts'){
     if(it.noKey){ h+=`<div class=note>免费、无需 API Key，工序页直接可用。</div>`; }
     else { (it.fields||[]).forEach((lbl,i)=>h+=field(lbl,`<input type=password id=key-tts-${sel}-${i} autocomplete=off placeholder="">`)); }
@@ -192,7 +234,7 @@ function renderDetail(){
     h+=`<div id=msg-tavily class=msg></div>`;
   }
   byId('mdetail').innerHTML=h;
-  if(tab==='llm')renderModels(sel);
+  if(tab==='llm'){renderModels(sel);renderGrid(sel);if(configured(sel)&&!_loaded[sel]&&!_loading[sel])fetchModels(sel);}
   fillMasked();
 }
 function fillMasked(){
@@ -214,21 +256,118 @@ function renderHelp(){
 
 function renderModels(p){
   const el=byId('models-'+p); if(!el)return; const list=_models[p]||[];
-  let h=(p==='dashscope')?'<span class="model-chip locked" title="剧本生成/内容理解模型，必需，不可删除">qwen3.8-omni-flash</span>':'';
-  h+=list.map(m=>`<span class=model-chip>${m}<span class=rm onclick="removeModel('${p}','${m}')">&times;</span></span>`).join('');
+  const dot='<span class=dot></span>';
+  const st=m=>_tstate[p+':'+m]||'';
+  let h=(p==='dashscope')?`<span class="model-chip locked ${st(LOCKED_MODEL)}" title="${LOCKED_MODEL} · 必需，不可删除 · 点击检测" onclick="testModel('${esc(p)}','${LOCKED_MODEL}')">${dot}${LOCKED_MODEL}</span>`:'';
+  h+=list.map(m=>`<span class="model-chip ${st(m)}" title="${esc(m)} · 点击检测" onclick="testModel('${esc(p)}','${esc(m)}')">${dot}${esc(m)}<span class=rm onclick="event.stopPropagation();removeModel('${esc(p)}','${esc(m)}')">&times;</span></span>`).join('');
   if(!h) h='<span style="font-size:12px;color:var(--dim)">暂未添加模型</span>';
   el.innerHTML=h;
 }
-function addModel(p){const inp=byId('add-'+p);const v=inp.value.trim();if(!v)return;_models[p]=_models[p]||[];if(_models[p].includes(v))return;_models[p].push(v);renderModels(p);inp.value=''}
-function removeModel(p,m){_models[p]=(_models[p]||[]).filter(x=>x!==m);renderModels(p)}
+function renderGrid(p){
+  const g=byId('grid-'+p); if(!g)return;
+  const all=_discovered[p]||[]; const selm=_models[p]||[];
+  const q=((byId('q-'+p)?.value)||'').trim().toLowerCase();
+  const cnt=byId('cnt-'+p); if(cnt)cnt.textContent=all.length?all.length:'';
+  const view=q?all.filter(m=>m.toLowerCase().includes(q)):all;
+  if(!all.length){g.innerHTML='<div class=model-empty>暂未获取到模型，可点右侧刷新或手动添加</div>';return;}
+  if(!view.length){g.innerHTML='<div class=model-empty>无匹配模型，可手动添加</div>';return;}
+  g.innerHTML=view.map(m=>`<label class="model-row${selm.includes(m)?' sel':''}"><input type=checkbox ${selm.includes(m)?'checked':''} onchange="toggleModel('${esc(p)}','${esc(m)}',this.checked)"><span class=nm title="${esc(m)}">${esc(m)}</span></label>`).join('');
+}
+function openPanel(p){
+  const pn=byId('panel-'+p), bar=byId('bar-'+p); if(!pn)return;
+  if(!pn.classList.contains('open')){pn.classList.add('open');if(bar)bar.classList.add('open');}
+  if(!(_discovered[p]||[]).length&&!_loading[p]) fetchModels(p);
+}
+function closePanel(p){const pn=byId('panel-'+p),bar=byId('bar-'+p);if(pn)pn.classList.remove('open');if(bar)bar.classList.remove('open')}
+function showManual(p){const r=byId('mrow-'+p);if(!r)return;r.classList.add('open');const a=byId('add-'+p);if(a)a.focus()}
+const _loaded={};const _loading={};
+async function fetchModels(p,manual){
+  if(_loading[p])return;_loading[p]=1;
+  const key=realKey('key-'+p); const base=(byId('url-'+p)?.value||'').trim();
+  const rf=byId('ref-'+p); if(rf)rf.classList.add('spin');
+  if(manual)showMsg(p,'ok','模型列表加载中...');
+  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_models',provider:p,api_key:key,base_url:base})});
+  if(rf)rf.classList.remove('spin');_loading[p]=0;
+  if(!r.ok){if(manual)showMsg(p,'err',r.err||'获取失败');return;}
+  if(!r.models.length){if(manual)showMsg(p,'err','未返回可用模型，请手动添加');return;}
+  _discovered[p]=r.models; _loaded[p]=1; renderGrid(p);
+  if(manual)showMsg(p,'ok','获取到 '+r.models.length+' 个模型，勾选后保存生效');
+}
+function toggleModel(p,m,on){
+  _models[p]=_models[p]||[];
+  if(on){if(!_models[p].includes(m))_models[p].push(m);}
+  else _models[p]=_models[p].filter(x=>x!==m);
+  renderModels(p);renderGrid(p);
+}
+function addModel(p){const inp=byId('add-'+p);const v=inp.value.trim();if(!v)return;_models[p]=_models[p]||[];if(_models[p].includes(v))return;_models[p].push(v);if(!(_discovered[p]||[]).includes(v)){_discovered[p]=_discovered[p]||[];_discovered[p].push(v);}renderModels(p);renderGrid(p);inp.value=''}
+function removeModel(p,m){_models[p]=(_models[p]||[]).filter(x=>x!==m);renderModels(p);renderGrid(p)}
 
+const _tstate={};
+const LOCKED_MODEL='qwen3.8-omni-flash';
+const _KIND={model:'模型不存在',not_activated:'未开通',quota:'额度不足',rate_limited:'限流',context:'上下文超限',blocked:'内容审核拦截',param:'参数不合法',network:'无法连接',endpoint:'端点异常',auth:'Key 无效',unknown:'未识别错误'};
+const _detail={};
+function renderDet(p){
+  const el=byId('det-'+p); if(!el)return;
+  const keys=Object.keys(_detail).filter(k=>k.startsWith(p+':'));
+  if(!keys.length){el.className='mdet';el.innerHTML='';return;}
+  el.className='mdet open';
+  el.innerHTML=keys.map(k=>{const d=_detail[k]||{};const nm=k.slice(p.length+1);
+    return `<div class=mdet-row><div class=mdet-nm>${esc(nm)}<span class=mdet-copy onclick="copyDet('${esc(k)}')">复制</span></div><div class=mdet-meta>${esc(d.meta||'')}</div><div class=mdet-raw>${esc(d.message||'')}</div></div>`;}).join('');
+}
+function copyDet(k){
+  const d=_detail[k]||{};const nm=k.slice(k.indexOf(':')+1);
+  const txt=[nm,d.meta&&('  '+d.meta),d.message&&('  '+d.message)].filter(Boolean).join('\n');
+  const done=()=>{const c=document.querySelector(`[onclick="copyDet('${k}')"]`);if(c){const o=c.textContent;c.textContent='已复制';setTimeout(()=>{c.textContent=o},1500)}};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done,()=>fallback());else fallback();
+  function fallback(){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){}document.body.removeChild(ta)}
+}
+async function testModel(p,m){
+  const key=realKey('key-'+p);
+  if(_tstate[p+':'+m]==='testing')return;
+  _tstate[p+':'+m]='testing';if(p===sel)renderModels(p);
+  setMsg(p,'ok','检测 '+m+' ...');
+  const r=await verifyKey({action:'test_key',provider:p,api_key:key,model:m});
+  _tstate[p+':'+m]=r.ok?'pass':'fail';
+  if(r.ok)delete _detail[p+':'+m]; else _detail[p+':'+m]=r.detail||{};
+  if(p===sel){renderModels(p);renderDet(p);}
+  if(r.ok)showMsg(p,'ok',m+' 可用');
+  else showMsg(p,'err',(r.err||_KIND[r.kind]||'检测失败')+'（详情见下）');
+}
+async function testAll(p){
+  const ms=(p==='dashscope'?[LOCKED_MODEL]:[]).concat((_models[p]||[]).filter(m=>m!==LOCKED_MODEL));
+  if(!ms.length){showMsg(p,'err','请先添加模型，或点 ↻ 获取模型');return;}
+  const key=realKey('key-'+p), btn=byId('testall-'+p); if(btn)btn.disabled=true;
+  let done=0, bad=[], authFail=false;
+  const queue=ms.slice();
+  setMsg(p,'ok','检测中 0/'+ms.length+' ...');
+  const run=async()=>{
+    while(queue.length){
+      const m=queue.shift();
+      _tstate[p+':'+m]='testing';if(p===sel)renderModels(p);
+      const r=await verifyKey({action:'test_key',provider:p,api_key:key,model:m});
+      _tstate[p+':'+m]=r.ok?'pass':'fail';
+      if(r.ok)delete _detail[p+':'+m]; else _detail[p+':'+m]=r.detail||{};
+      if(r.kind==='auth')authFail=true;
+      if(!r.ok)bad.push({m:m,kind:r.kind,err:r.err});
+      if(p===sel)renderDet(p);
+      done++;
+      if(p===sel){setMsg(p,'ok','检测中 '+done+'/'+ms.length+' ...');renderModels(p);}
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(3,queue.length)},run));
+  if(btn)btn.disabled=false;
+  if(authFail){showMsg(p,'err','Key 无效——请先修正 API Key（可用 ↻ 验证）');return;}
+  const okN=ms.length-bad.length;
+  const lockedBad=bad.some(b=>b.m===LOCKED_MODEL);
+  if(!bad.length)showMsg(p,'ok','全部可用（'+okN+'/'+ms.length+'）');
+  else if(lockedBad)showMsg(p,'err','必需模型 '+LOCKED_MODEL+' 不可用（'+(_KIND[bad.find(b=>b.m===LOCKED_MODEL).kind]||'失败')+'），剧本生成会失败');
+  else showMsg(p,'err',okN+'/'+ms.length+' 可用 · '+bad.map(b=>b.m+'（'+(_KIND[b.kind]||'失败')+'）').join('，'));
+}
 async function verifyKey(body){const c=new AbortController();const to=setTimeout(()=>c.abort(),10000);try{return await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:c.signal})}catch(e){return {ok:false,auth:false,err:'连接超时'}}finally{clearTimeout(to)}}
 async function saveProvider(p){
   const key=realKey('key-'+p); const base=(byId('url-'+p)?.value||'').trim(); const models=_models[p]||[];
-  let v=null;
-  if(key){showMsg(p,'ok','校验 Key 中...');v=await verifyKey({action:'test_key',provider:p,api_key:key});if(!v.ok&&v.auth){showMsg(p,'err',v.err||'Key 无效，未保存');return;}}
   const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_provider',provider:p,api_key:key,base_url:base,models:models})});
-  if(r.ok){try{if(key)sessionStorage.setItem('fnkey_'+p,key)}catch(e){}const d=await api('/api/settings');_cfg=d;renderList();const bd=document.querySelector('.badge');if(bd){bd.className='badge on';bd.innerHTML='&#9678; 已配置';}if(key&&v&&!v.ok)showMsg(p,'ok','已保存，但未能在线验证');else showMsg(p,'ok','已保存');}
+  if(r.ok){try{if(key)sessionStorage.setItem('fnkey_'+p,key)}catch(e){}const d=await api('/api/settings');_cfg=d;renderList();const bd=document.querySelector('.badge');if(bd){bd.className='badge on';bd.innerHTML='&#9678; 已配置';}showMsg(p,'ok','已保存');}
   else showMsg(p,'err',r.err||'保存失败');
 }
 async function saveTavily(){
@@ -240,9 +379,11 @@ async function saveTavily(){
   if(r.ok){try{sessionStorage.setItem('fnkey_tavily',key)}catch(e){}if(!v.ok)showMsg('tavily','ok','已保存，但未能在线验证');else showMsg('tavily','ok','已保存')}else showMsg('tavily','err',r.err||'保存失败');
 }
 async function testKey(p){
-  const key=realKey('key-'+p);
-  showMsg(p,'ok','测试中...');
-  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'test_key',provider:p,api_key:key})});
+  const key=realKey('key-'+p); const ms=_models[p]||[];
+  showMsg(p,'ok',ms.length?('测试中（'+ms[0]+'）...'):'测试中...');
+  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'test_key',provider:p,api_key:key,model:ms[0]||''})});
+  if(ms.length)_tstate[p+':'+ms[0]]=r.ok?'pass':'fail';
+  if(p===sel)renderModels(p);
   if(r.ok)showMsg(p,'ok','连接成功');else showMsg(p,'err',r.err||'连接失败');
 }
 async function saveTTS(){
@@ -280,7 +421,19 @@ async function saveTTS(){
   }
 }
 
-function showMsg(id,type,text){const el=byId('msg-'+id);if(!el)return;el.className='msg '+type;el.textContent=text;if(type==='ok')setTimeout(()=>{if(el)el.className='msg'},3000)}
+const _mtimer={};
+function _mset(id,type,text){const el=byId('msg-'+id);if(!el)return false;el.className='msg '+type;el.textContent=text;return true}
+function setMsg(id,type,text){if(_mtimer[id]){clearTimeout(_mtimer[id]);delete _mtimer[id];}_mset(id,type,text)}
+function showMsg(id,type,text){
+  if(_mtimer[id]){clearTimeout(_mtimer[id]);delete _mtimer[id];}
+  if(!_mset(id,type,text))return;
+  if(type!=='ok')return;                      /* 错误常驻，不自动消失 */
+  _mtimer[id]=setTimeout(()=>{
+    delete _mtimer[id];
+    const el=byId('msg-'+id);
+    if(el&&el.classList.contains('ok'))el.className='msg';   /* 仅清成功提示 */
+  },3000);
+}
 
 const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 5.1A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a13.2 13.2 0 0 1-2.2 3M6.6 6.6A13.3 13.3 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4.3-1"/><path d="m3 3 18 18"/></svg>';
@@ -291,6 +444,7 @@ function armEyes(){document.querySelectorAll('#mdetail input[type=password]').fo
   b.onclick=()=>{inp.type=inp.type==='password'?'text':'password';paint()};
   wrap.appendChild(b);inp.style.paddingRight='40px';paint();});}
 
+document.addEventListener('click',e=>{if(!e.target.closest('.model-pick'))closePanel(sel);});
 load();
 </script>
 </body></html>

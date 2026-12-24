@@ -75,6 +75,8 @@ input[type=file]{display:none}
 .genrow .finp{width:66px}
 /* 两个下拉等分整行：不再写死宽度，也不会把"思考"挤出卡片 */
 #genstyle{flex:1 1 0;min-width:0}
+.miss{outline:2px solid var(--err,#e05555);outline-offset:2px;border-radius:6px}
+.mpbad .mp-lbl{color:#e05555}
 #genmodel{flex:1.12 1 0;min-width:0}
 .genrow{gap:6px;margin-bottom:8px}
 .genrow .swt{font-size:11px;color:var(--dim)}
@@ -378,13 +380,21 @@ async function setParams(){const b={};GPRK.forEach(([k,id])=>b[k]=$(id).value.tr
 async function loadThinking(){try{const m=await(await fetch("/api/gen_thinking")).json();$("genthink").checked=(m.thinking!=="off");}catch(e){}}
 async function setThinking(){const v=$("genthink").checked?"on":"off";await api("/api/gen_thinking",{thinking:v});toast("思考："+(v==="on"?"开(更准更慢)":"关(快)"));}
 async function loadStyle(){const m=await(await fetch("/api/gen_style")).json();
- $("genstyle").innerHTML='<option value="" disabled selected hidden>选择文案类型</option>'+(m.options||[]).map(o=>'<option>'+o+'</option>').join("");refreshFp();}
+ const cur=m.style||"";const opts=(m.options||[]);
+ $("genstyle").innerHTML=(opts.includes(cur)?opts:[cur].concat(opts))
+   .map(o=>'<option'+(o===cur?' selected':'')+'>'+o+'</option>').join("");refreshFp();}
 async function setStyle(v){await api("/api/gen_style",{style:v});toast("解说风格："+v);refreshFp();}
+var NARR_OK=false;
 async function loadModel(){const m=await(await fetch("/api/gen_model")).json();
  const _opt=(m.options||[]).find(o=>o.id===m.model||o.model===m.model);
+ const _name=(_opt&&_opt.model)||m.model||'';
+ NARR_OK=!!m.configured&&!!_name;            // 后端说不可用，界面就不能显示成已选中
+ const _lbl=_name?(NARR_OK?((_opt&&_opt.label)||_name):_name+"（不可用）"):'';
+ const _box=document.getElementById('genmodel-picker');
+ if(_box)_box.classList.toggle('mpbad',!NARR_OK&&!!_name);
  ModelPicker.invalidate();
- ModelPicker.init(document.getElementById('genmodel-picker'),{
-   task:'narration',current:{model:m.model||'',label:_opt?_opt.label:(m.model||'')},onChange:function(v){setModel(v.model)}});
+ ModelPicker.init(_box,{
+   task:'narration',current:{model:_name,label:_lbl},onChange:function(v){NARR_OK=true;setModel(v.model)}});
  $("genthink").closest(".genrow").style.display=m.thinking===false?"none":"";}
 if(window.BroadcastChannel) new BroadcastChannel("studio-models").onmessage=()=>loadModel();
 async function setModel(v){const r=await api("/api/gen_model",{model:v});
@@ -399,8 +409,15 @@ async function checkNew(){if(!S||!S.drafts||!S.drafts.length)return;
  if(top.path!==S.draft){$("newtip").style.display="";$("newname").textContent=top.name;$("newname").onclick=()=>openNew(top.path);window.__newp=top.path;}
  else $("newtip").style.display="none";}
 function openNew(p){open(p||window.__newp);}
+function _miss(el,msg){toast(msg);if(!el)return;el.classList.add("miss");
+ el.scrollIntoView({block:"center",behavior:"smooth"});setTimeout(()=>el.classList.remove("miss"),2600);}
 async function doGen(){
  if(GENRUN){await api("/api/gen_stop",{});toast("已请求停止");return;}
+ const _st=$("genstyle"), _mp=document.getElementById("genmodel-picker");
+ const _lbl=_mp?_mp.querySelector(".mp-lbl"):null;
+ const _mdl=_lbl?_lbl.textContent.trim():"";
+ if(!_st.value)return _miss(_st,"请先选择文案类型");
+ if(!_mdl||_mdl==="选择模型"||!NARR_OK)return _miss(_mp,NARR_OK?"请先选择生成模型":"当前解说稿模型不可用，请重新选择");
  const _p=await(await fetch("/api/gen_params")).json().catch(()=>({}));
  const _ov=[_p.words?("字数≈"+_p.words):"",(_p.blocks===0||_p.blocks)?("原片块"+_p.blocks):""].filter(Boolean).join(" · ");
  const r=await api("/api/gen",{});

@@ -177,6 +177,8 @@ html{color-scheme:dark}                        /* 深色页：原生 select/滚�
 :focus-visible{outline:2px solid var(--acc,#4f8cff);outline-offset:2px;border-radius:4px}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc,#4f8cff);outline-offset:2px}
 @media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
+.miss{outline:2px solid #e05555;outline-offset:2px;border-radius:6px}
+.mpbad .mp-lbl{color:#e05555}
 </style><script>try{var _p=(new URLSearchParams(location.search).get('project')||'');if(localStorage.getItem('up_hasVideo'+(_p?'_'+_p:''))==='1')document.documentElement.classList.add('pre-video');}catch(e){}</script></head><body>
 <div class=top><a href="/projects" class=back title="返回项目">←</a>
 <div class=step><span class=on>材料上传</span><a href="/">① 内容理解</a><a href="/step2">② 解说稿</a><a href="/step3">③ 视频合成</a></div>
@@ -365,6 +367,10 @@ rf.onchange=async()=>{const f=rf.files[0];if(!f)return;
 function doUpload(){if(MODE=='script')return;(MODE=='cast'?cf:(MODE=='table'?rf:sf)).click()}
 function dlResult(){const k=MODE=='script'?'script':(MODE=='cast'?'cast':(MODE=='table'?'table':'sub'));const a=document.createElement('a');a.href='/api/result_download?kind='+k;document.body.appendChild(a);a.click();a.remove()}
 async function onRole(){if(RRUN){RSTOPP=true;refreshRoleBtn();await fetch('/api/role_stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});rpoll();return}
+ if(!window._castModel||!window._castOk){const _b=document.getElementById('cast-model-picker');
+   logPush('table','[错误] '+(window._castModel?'角色表模型不可用，请重新选择':'请先选择角色表模型'));
+   if(_b){_b.classList.add('miss');_b.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(()=>_b.classList.remove('miss'),2600)}
+   return}
  const r=await fetch('/api/role_start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json());
  if(r.err){logPush('table','[错误] '+r.err);return}
  RRUN=true;refreshRoleBtn();if(!rtm)rtm=setInterval(rpoll,2000);rpoll()}
@@ -668,5 +674,22 @@ function esc(t){return (t||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':
 window.addEventListener('resize',redraw);load();loadUp();setInterval(fjp,5000);setInterval(()=>{if(M.video&&document.visibilityState=='visible'&&!tm)load()},20000);
 </script>
 <script src="model_picker.js"></script>
-<script>ModelPicker.init(document.getElementById("cast-model-picker"),{task:"cast",current:{},onChange:function(v){window._castModel=v}});</script>
+<script>
+(async function(){
+ const box=document.getElementById("cast-model-picker"); if(!box)return;
+ let cur={};
+ try{cur=await (await fetch("/api/cast_model")).json()||{};}catch(e){}
+ window._castModel=cur.model||"";
+ window._castOk=!!cur.configured&&!!cur.model;   // 与后端 configured 同口径
+ box.classList.toggle("mpbad",!window._castOk&&!!cur.model);
+ ModelPicker.init(box,{task:"cast",current:{model:cur.model||"",
+   label:cur.model?(window._castOk?cur.model:cur.model+"（不可用）"):""},onChange:async function(v){
+   window._castModel=v.model;window._castOk=true;
+   const r=await fetch("/api/cast_model",{method:"POST",headers:{"Content-Type":"application/json"},
+                                            body:JSON.stringify({model:v.model})}).then(x=>x.json()).catch(()=>({err:"网络错误"}));
+   if(r&&r.ok===false){window._castModel=cur.model||"";logPush("table","[错误] "+(r.err||"切换失败"));return}
+   logPush("table","角色表模型："+v.model);
+ }});
+})();
+</script>
 </body></html>

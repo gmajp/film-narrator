@@ -712,6 +712,8 @@ load();loadVoices();eqBtns();
  const b=markRun(k[0],k[1]);if(b){btnProg((j.done||0)+'/'+(j.total||0));b.title=k[1]+' · 再点一次 = 停止';}
  if(j.kind==='render')rendering=true;poll();}catch(e){}})();</script><script src="/model_picker.js"></script>
 <script>(async function(){let cur={};try{cur=await(await fetch('/editor/api/match_model')).json()||{};}catch(e){}
-ModelPicker.init(document.getElementById("match-model-picker"),{task:"match",current:{model:cur.model||''},onChange:function(v){window._matchModel=v;
+window._matchOk=!!cur.configured&&!!cur.model;
+(function(){var _b=document.getElementById("match-model-picker");if(_b)_b.classList.toggle("mpbad",!window._matchOk&&!!cur.model);})();
+ModelPicker.init(document.getElementById("match-model-picker"),{task:"match",current:{model:cur.model||'',label:cur.model?(window._matchOk?cur.model:cur.model+"（不可用）"):""},onChange:function(v){window._matchModel=v;window._matchOk=true;
  fetch('/editor/api/set_match_model',{method:'POST',body:JSON.stringify({model:v.model})}).then(()=>toast('画面匹配模型：'+v.model));}});})();</script>
 </body></html>
