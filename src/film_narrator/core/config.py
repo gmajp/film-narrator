@@ -24,7 +24,9 @@
 
 from __future__ import annotations
 
+import os
 import pathlib
+import tempfile
 
 try:
     import tomllib as _toml  # Python 3.11+
@@ -32,6 +34,50 @@ except ModuleNotFoundError:                       # pragma: no cover - 3.9/3.10
     import tomli as _toml
 
 CONFIG_PATH = pathlib.Path.home() / ".film-narrator" / "config.toml"
+
+# ── 写入侧护栏 ──────────────────────────────────────────────────────────
+# 界面上的模型名、API Key、Base URL 都会被拼进 TOML 语句。引号/反斜杠/换行会
+# 提前闭合字符串并拼出新语句，让整份配置解析失败——所有密钥一起读不出来。
+_UNSAFE_CHARS = ('"', "\\", "\n", "\r")
+
+
+def safe_scalar(value, what="值"):
+    """写盘前的字符校验：拦住会破坏 TOML 结构的输入。"""
+    v = str(value or "")
+    if any(ch in v for ch in _UNSAFE_CHARS):
+        raise ValueError(
+            f"{what} 含有会破坏配置文件的字符（引号、反斜杠或换行），"
+            "请确认没有把首尾引号一起粘贴进来")
+    return v
+
+
+def save_text(text):
+    """config.toml 的唯一写入通道：先验证能解析，再原子替换。
+
+    解析不过就放弃写入并抛错——宁可拒绝这一次保存，也不能把用户已有的一整份
+    配置写成不可解析的半截文件。
+    """
+    try:
+        _toml.loads(text)
+    except Exception as exc:
+        raise ValueError(f"配置写入已中止：新内容不是合法 TOML（{str(exc)[:120]}）") from exc
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=str(CONFIG_PATH.parent), delete=False,
+                                        mode="w", encoding="utf-8", suffix=".tmp") as fh:
+            fh.write(text)
+            tmp = fh.name
+        os.chmod(tmp, 0o600)          # 里面有密钥，临时文件也不能是全局可读
+        os.replace(tmp, CONFIG_PATH)
+        tmp = None
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    _cache.update(sig=None, data={}, error="")
 
 DASHSCOPE_BASE = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 ARK_BASE = "ark.cn-beijing"                       # 前缀匹配，完整地址见 _BUILTIN

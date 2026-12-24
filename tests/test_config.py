@@ -221,3 +221,35 @@ def test_template_self_validates(tmp_path, monkeypatch):
     assert blocks["plot"]["active"] == "qwen3.8-omni-flash"
     assert config.providers()["dashscope"]["api_key"] == ""
     assert config.tts_engine() == "edge"
+
+
+# ── 写入侧护栏：界面上的引号不得把整份配置写坏 ──────────────────────────
+def test_safe_scalar_blocks_toml_breakers():
+    for bad in ('a"b', "a\\b", "a\nb", 'sk-x"; evil = "y'):
+        with pytest.raises(ValueError):
+            config.safe_scalar(bad, "API Key")
+    assert config.safe_scalar("qwen3.8-omni-flash") == "qwen3.8-omni-flash"
+    assert config.safe_scalar("deepseek-ai/DeepSeek-V3") == "deepseek-ai/DeepSeek-V3"
+
+
+def test_save_text_refuses_invalid_toml_and_keeps_file(cfg):
+    p = cfg('[providers.dashscope]\napi_key = "keepme"\n')
+    before = p.read_text(encoding="utf-8")
+    with pytest.raises(ValueError):
+        config.save_text('[providers.dashscope]\napi_key = "x"; evil = "y"\n')
+    assert p.read_text(encoding="utf-8") == before      # 原内容一字未动
+    assert config.providers()["dashscope"]["api_key"] == "keepme"
+
+
+def test_save_text_writes_valid_toml_and_clears_cache(cfg):
+    p = cfg("[providers.dashscope]\napi_key = \"old\"\n")
+    config.save_text('[providers.dashscope]\napi_key = "new"\n')
+    assert config.providers()["dashscope"]["api_key"] == "new"
+    assert not list(p.parent.glob("*.tmp"))             # 不留临时文件
+
+
+def test_save_text_is_private_when_secrets_written(cfg):
+    p = cfg("[providers.dashscope]\napi_key = \"x\"\n")
+    p.chmod(0o644)
+    config.save_text('[providers.dashscope]\napi_key = "secret"\n')
+    assert p.stat().st_mode & 0o077 == 0                # 含密钥，不能全局可读
