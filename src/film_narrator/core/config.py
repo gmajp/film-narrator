@@ -1,4 +1,4 @@
-"""单一配置文件 ~/.film-narrator/config.toml 的读取（NarratoAI 风格·能力块结构）。
+"""单一配置文件 ~/.film-narrator/config.toml 的读取（能力块结构）。
 
 结构按"能力"组织，每块自包含（provider 名引用服务商，密钥只注册一次）：
 

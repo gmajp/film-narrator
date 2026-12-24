@@ -181,7 +181,7 @@ def setup_ocr() -> int:
 def preflight():
     """启动前检查，返回 (blocking, warnings)：blocking 非空则拒绝启动；warnings 仅提示不阻断。
 
-    设计原则（对标 MoneyPrinterTurbo）：
+    设计原则：
       - 能自动修的（OCR 依赖）→ 启动时自动装，不拦用户
       - 必须用户做的（装 ffmpeg、装 Node.js）→ 硬拦
       - 可以后补的（API key）→ 降级为警告，页面能打开，用时再提醒

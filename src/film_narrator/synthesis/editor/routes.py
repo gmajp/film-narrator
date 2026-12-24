@@ -100,7 +100,7 @@ _EDGE_ZH={"Xiaoxiao":"晓晓","Xiaoyi":"晓伊","Yunxi":"云希","Yunjian":"云�
  "Yunxia":"云夏","Yunfeng":"云丰","Yunye":"云夜","Yunzhou":"云舟","Yunze":"云泽","Xiaobei":"晓北","Xiaoni":"晓妮",
  "Xiaoxuan":"晓萱","Xiaoqian":"晓倩","Xiaorui":"晓睿","Xiaoshuang":"晓双","Xiaowei":"晓伟","Xiaoxue":"晓雪",
  "Xiaochen":"晓辰","Xiaoqiu":"晓秋","Xiaomo":"晓墨","Xiaohan":"晓涵","HsiaoChen":"晓臻","HsiaoYu":"晓雨","YunJhe":"云哲"}
-# Edge 内置旁白音色目录（与 MoneyPrinterTurbo 一致：内置固定列表，无需"添加"）
+# Edge 内置旁白音色目录：固定列表，无需用户"添加"
 EDGE_VOICES=[("zh-CN-XiaoxiaoNeural","晓晓 · 温柔女声"),("zh-CN-XiaoyiNeural","晓伊 · 甜美女声"),
  ("zh-CN-YunxiNeural","云希 · 阳光男声"),("zh-CN-YunjianNeural","云健 · 磁性男声"),
  ("zh-CN-YunyangNeural","云扬 · 播报男声"),("zh-CN-YunhaoNeural","云浩 · 沉稳男声"),

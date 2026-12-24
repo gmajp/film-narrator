@@ -15,7 +15,7 @@
 ### Removed
 - 移除 `ocr-windows`（videocr/pytesseract）可选依赖与 Windows 的 Tesseract 安装路径。
 ### Added
-- `config.toml` 改为 NarratoAI 式能力块结构：`[providers.*]` 注册服务商（密钥填一次），`[plot]`/`[cast]`/`[narration]`/`[match]`/`[tavily]`/`[tts]` 各能力块自包含 provider、model 与可选参数；任意 OpenAI 兼容第三方厂商（智谱/DeepSeek/自建等）注册后能力块写 provider 名即可选用，密钥按 base_url 实时解析。除固定的 tavily 与剧情理解模型外，cast/narration/match 均可自定义。
+- `config.toml` 改为能力块结构：`[providers.*]` 注册服务商（密钥填一次），`[plot]`/`[cast]`/`[narration]`/`[match]`/`[tavily]`/`[tts]` 各能力块自包含 provider、model 与可选参数；任意 OpenAI 兼容第三方厂商（智谱/DeepSeek/自建等）注册后能力块写 provider 名即可选用，密钥按 base_url 实时解析。除固定的 tavily 与剧情理解模型外，cast/narration/match 均可自定义。
 - `config.toml` 增加未知段/键校验（`doctor` 列出拼错项与未引用的 provider）与 `[advanced]` 调优段（`baike_appid`，注入角色表子进程）；providers.md 写明优先级：环境变量 > config.toml > 内置默认。
 - 单一配置文件 `~/.film-narrator/config.toml`：密钥与各能力块模型收进一个文件，能力块支持 `alternatives` 比稿备选与行内 `base_url`/`api_key` 端点覆盖；`core/config.py` 负责读取与校验，`config.example.toml` 为模板，`doctor` 报告加载状态。
 - 新增 `core/runtime.py`：把流水线子进程的解释器解析、依赖探测、pid 文件登记与跨平台进程终止收敛到一处。创作台启动即探测分镜解释器是否真的具备 numpy/opencv/av/scenedetect，缺依赖当场告警并给出修复命令，不再让子进程在 import 阶段静默崩溃。
@@ -27,7 +27,7 @@
 - CI 新增端到端 `smoke` job：真实起服务、上传两镜头样片、跑完分镜抽帧并断言产物 json，覆盖此前从未被执行过的流水线子进程路径；按 ubuntu + windows 双平台矩阵跑（fail-fast 关闭），把分镜在 Windows 上的进程/进程树管理从「代码正确」变「实测通过」。
 
 ### Removed
-- 统一配置入口：移除 `.env.example`、`~/.codex/secrets.env` 与 `~/.film-narrator/secrets.env` 的文件读取，以及旧版 `[keys]`/`[models]`/`[models.using]`/`[models.bases]` 段。`~/.film-narrator/config.toml` 是唯一的密钥与模型配置文件（进程环境变量仍可临时覆盖）。`keysrc.py` 改为纯垫片，仅转发到 `core/secrets.py`，不再加载任何密钥文件。
+- 统一配置入口：移除 `.env.example` 与旧版本机密钥文件（`secrets.env`）的读取，以及旧版 `[keys]`/`[models]`/`[models.using]`/`[models.bases]` 段。`~/.film-narrator/config.toml` 是唯一的密钥与模型配置文件（进程环境变量仍可临时覆盖）。`keysrc.py` 改为纯垫片，仅转发到 `core/secrets.py`，不再加载任何密钥文件。
 
 ### Changed
 - 配置按功能分组，新增 `[tts]` 段：`engine`（edge/moss/baidu）成为剪辑台配音的默认引擎（UI 仍可覆盖）；`config.example.toml` 明确标注文本模型除剧情理解外均可换、以及 MOSS/百度音色克隆的填法。

@@ -338,10 +338,12 @@ _TS = re.compile(r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\
 # ────────────────────────── 对外：提交 / 状态 / 取结果 ──────────────────────────
 
 def _find_node():
-    """定位一个 >=22 的 node：PATH → nvm v24 → codex runtime。"""
+    """定位一个 >=22 的 node：PATH → nvm → 常见托管运行时目录。"""
     import shutil as _sh
     cand = [_sh.which("node")] if _sh.which("node") else []
     cand += [str(Path.home()/".nvm/versions/node/v24.21.0/bin/node"),
+             # 以下为已知托管运行时的实际安装位置，仅作候选探测路径，删掉会让这些
+             # 环境下只在该目录装了 node 的机器找不到运行时（OCR 起不来）
              str(Path.home()/".cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node")]
     for n in cand:
         if not n:

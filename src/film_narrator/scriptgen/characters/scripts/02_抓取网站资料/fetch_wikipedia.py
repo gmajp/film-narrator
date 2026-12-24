@@ -15,7 +15,7 @@ from wikitext_blocks import drop_bracket_blocks
 GATEWAY = "https://api.wikimedia.org/core/v1/wikipedia/{lang}/{path}"
 LEGACY_API = "https://{lang}.wikipedia.org/w/api.php"
 TAVILY_EXTRACT = "https://api.tavily.com/extract"
-UA = "codex-role-table/1.0 (film research pipeline)"
+UA = "film-narrator/1.0 (film research pipeline)"
 
 
 def http_json(url, timeout=20):
