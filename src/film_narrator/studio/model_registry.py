@@ -1,16 +1,23 @@
-"""模型登记层：工序页档案与 config.toml 之间的唯一写入通道。
+"""模型登记层：模型配置的唯一读取解析与唯一写入通道。
 
-真源是 ~/.film-narrator/<task>.json —— 生成时实际读取的模型档案，且能表达跨厂商
-列表；config.toml 的 [task] 块只能表达单一 provider（core.config._block_rows 整块
-共用一个 base），因此定位为「声明镜像」：供设置页展示、doctor 校验与手工编辑。
+职责边界
+    真源    ~/.film-narrator/<task>.json —— 生成时实际读取的档案，可表达跨厂商列表
+    镜像    config.toml 的 [task] 块 —— 声明，供设置页展示与 doctor 校验；
+            一个块只能表达一个端点（core.config._block_rows 整块共用 base），
+            所以它表达不了跨厂商列表，只回写它能表达的那部分
+    凭据    config.toml 的 [providers.*] —— 密钥唯一存放处，档案不复制一份
 
-两侧必须经本模块变更，任何调用方直接改写任一侧都会造成漂移：
-    select()  切换生效模型，档案里没有就按已登记厂商补建档
-    adopt()   config [task] -> 档案（设置页登记了新模型时用）
-    mirror()  档案 -> config [task]（工序页选了模型时用）
+读取只有一个解析器
+    target(task) -> (model, base, key)
+    active() 与 listing() 都是它的派生视图。界面与生成执行必须调同一个入口，
+    否则会出现"界面显示一个模型、实际调用另一个"。
 
-mirror 只回写 config 能表达的部分：provider、model，以及与该 provider 同端点的
-alternatives 子集。跨厂商档案仍留在档案文件里，由生成侧读取，不受影响。
+写入只有三个入口，且都在同一把锁内串行
+    select(task, model)      切换生效模型，必要时按已登记厂商建档
+    declare(provider, names) 设置页提交某厂商的模型列表（含删除）
+    adopt(task)              把 config 声明补进档案
+
+mirror() 只由上面三者内部调用：档案是事实，声明是投影，方向不能反。
 """
 
 import os
@@ -21,10 +28,6 @@ from film_narrator.core import config as _cfg
 from film_narrator.studio import model_settings as _ms
 
 TEXT_TASKS = _ms.TEXT_TASKS
-
-# 取密钥的口径由宿主注入（studio_server 传 _base_key），保证登记层与生成侧
-# 完全一致——否则同一份档案会得出不同的"是否可用"结论，界面与执行就会分叉。
-KEY_RESOLVER = None
 
 # 可重入锁：select() 内部会再调 mirror()，用 RLock 避免自锁。
 # 创作台是多线程 HTTP 服务，config 与档案都是「读-改-写」，不串行化会丢更新。
@@ -58,11 +61,11 @@ def _ensure(task):
 
 
 def _key_for_base(base):
-    if KEY_RESOLVER is not None:
-        try:
-            return KEY_RESOLVER(base) or ""
-        except Exception:
-            return ""
+    """按端点取密钥，统一走 core.secrets：先环境变量，再 config [providers]。
+
+    这里不再接受宿主注入的解析函数——那会让同一份档案在不同调用顺序下得出
+    不同的"是否可用"结论。
+    """
     try:
         from film_narrator.core import secrets as _sec
         return _sec.key_for_base(base)
@@ -87,9 +90,8 @@ def _cur(task):
 
 @_locked
 def active(task):
-    """该任务当前生效的模型名。"""
-    _ensure(task)
-    return str((_ms.read(task) or {}).get("model") or "")
+    """该任务当前生效的模型名（target 的派生视图）。"""
+    return target(task)[0]
 
 
 @_locked
@@ -193,7 +195,7 @@ def _declared(model):
             if str(row.get("model") or "").strip() == model:
                 base = (row.get("base") or "").rstrip("/")
                 if base:
-                    return base, (row.get("key") or _cfg.key_for_base_url(base))
+                    return base, (row.get("key") or _key_for_base(base))
     return "", ""
 
 
@@ -237,7 +239,7 @@ def select(task, model, provider=""):
         # 建档只在两种情况下允许：config 登记过该模型，或调用方显式指定了厂商
         if provider:
             base = _provider_base(provider)
-            key = _cfg.key_for_base_url(base) if base else ""
+            key = _key_for_base(base) if base else ""
         else:
             base, key = _declared(name)
         if not base or not key:
@@ -282,7 +284,7 @@ def adopt(task):
         base = (row.get("base") or "").rstrip("/")
         if not m or m in have or not base:
             continue
-        key = row.get("key") or _cfg.key_for_base_url(base)
+        key = row.get("key") or _key_for_base(base)
         if not key:
             continue
         try:
@@ -390,13 +392,17 @@ def declare(provider, names):
         _set_block_fields(task, {"model": picked[0], "alternatives": picked[1:]})
         out = adopt(task)
         added += out.get("added", 0) or 0
-        # 顺序很关键：必须先把 active 切进新列表，再裁剪。
-        # 反过来（先裁剪、跳过 active）会让被删的旧生效模型留在档案里，
-        # 随后的 mirror() 又把它写回 alternatives，表现为"删了没反应"。
-        try:
-            select(task, picked[0])
-        except ValueError:
-            pass
+        # 提交某厂商的模型列表改变的是「可选集合」，不该顺手重置各环节已选好的模型：
+        # 原生效项仍在新列表里就保留，只有它被删掉了才回落到列表首项。
+        cur = active(task)
+        want = cur if cur in keep else picked[0]
+        if want != cur:
+            # 顺序很关键：先把 active 切进新列表再裁剪；反过来会让被删的旧生效
+            # 模型留在档案里，随后 mirror() 又把它写回 alternatives。
+            try:
+                select(task, want)
+            except ValueError:
+                pass
         if base:
             for row in _rows(task):
                 mdl = row.get("model")

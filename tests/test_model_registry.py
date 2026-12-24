@@ -338,3 +338,47 @@ def test_declare_with_empty_list_clears_the_task(env):
     assert reg.active("match") == ""
     assert reg.listing("match") == []
     assert "model" in _block(env, "match")            # 声明被清空而非保留旧值
+
+
+def test_env_only_key_is_usable_everywhere(env, monkeypatch):
+    """密钥只放环境变量时，"能否选用"与"能否调用"必须给同一个答案。
+
+    曾经 select()/adopt() 只查 config，而 target() 先查环境变量，
+    于是同一个模型一边报"未登记"、一边被判定为可用。
+    """
+    from film_narrator.core import secrets as sec
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-from-env")
+    _write_cfg(env, "[providers.dashscope]\napi_key = \"\"\n")
+    _seed("cast", [{"model": "a", "base": DASH, "key": ""}])
+
+    assert sec.key_for_base(DASH) == "sk-from-env"
+    out = reg.select("cast", "a")                 # 不再报"未登记"
+    assert out["ok"] is True
+    model, base, key = reg.target("cast")
+    assert (model, key) == ("a", "sk-from-env")   # 两处口径一致
+
+
+def test_declare_keeps_a_selection_that_is_still_available(env):
+    """设置页改某厂商的模型列表，不该重置环节已经选好的模型。"""
+    _write_cfg(env, '[providers.dashscope]\napi_key = "sk-dummy"\n\n[cast]\n'
+                    '    provider = "dashscope"\nmodel = "b"\n'
+                    'alternatives = ["a", "b", "c"]\n')
+    _seed("cast", [{"model": "a", "base": DASH, "key": "sk-dummy"},
+                   {"model": "b", "base": DASH, "key": "sk-dummy"},
+                   {"model": "c", "base": DASH, "key": "sk-dummy"}])
+    reg.select("cast", "b")                       # 用户已选 b
+    assert reg.active("cast") == "b"
+    reg.declare("dashscope", ["a", "b"])          # 删掉 c，b 仍在
+    assert reg.active("cast") == "b"              # 保留用户的选择
+    assert "c" not in reg.listing("cast")
+
+
+def test_declare_falls_back_only_when_active_removed(env):
+    _write_cfg(env, '[providers.dashscope]\napi_key = "sk-dummy"\n\n[cast]\n'
+                    '    provider = "dashscope"\nmodel = "a"\n'
+                    'alternatives = ["a", "b"]\n')
+    _seed("cast", [{"model": "a", "base": DASH, "key": "sk-dummy"},
+                   {"model": "b", "base": DASH, "key": "sk-dummy"}])
+    reg.declare("dashscope", ["b"])               # 生效项被删，才回落
+    assert reg.active("cast") == "b"
+    assert "a" not in reg.listing("cast")

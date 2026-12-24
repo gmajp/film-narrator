@@ -846,20 +846,12 @@ def _base_provider(base):
     return model_check.provider(base)
 
 
-def _base_key(base):
-    who = _base_provider(base)
-    if who == "ark":
-        return ark_key()          # 方舟还兼容旧的 state/ark_key.json 落盘位置
-    return key_for_base(base)
-
-
 def _text_profile(task):
     """文本任务当前生效的模型档案 (model, base, key)。
 
     直接复用登记层的 target()：界面显示与生成执行走同一个解析器，
     不存在"两条路径各自兜底"导致所见非所跑的可能。
     """
-    registry.KEY_RESOLVER = _base_key
     model, base, key = registry.target(task)
     if not model:
         return {}
@@ -2906,8 +2898,6 @@ def _shell(active):
     except Exception:
         return None
 
-def ark_key():
-    return os.getenv("ARK_API_KEY") or _sec("ARK_API_KEY") or loadj(BASE/"state/ark_key.json",{}).get("key","")
 def _proj_names():
     """当前项目可用于文件名匹配的名字集合；无项目(老模式)返回 None=不过滤。"""
     cid=_cur_id()
