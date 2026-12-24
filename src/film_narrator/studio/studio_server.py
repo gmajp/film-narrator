@@ -1950,7 +1950,7 @@ def _moss_synth(text, voice_id):
 def _moss_register(ref_path, name):
     key=_moss_key()
     if not key: return (False,"未配置 MOSS_API_KEY（请在 state/tts_config.json 填 MOSS_API_KEY）")
-    boundary="----codex%d"%int(time.time())
+    boundary="----fnbound%d"%int(time.time())
     def fld(k,v): return ("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n"%(boundary,k,v)).encode()
     body=fld("name",name)
     with open(ref_path,"rb") as f: data=f.read()
@@ -4713,7 +4713,9 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             savej(GENTHINK_FP,{"thinking":v}); self._j({"ok":True,"thinking":v})
         elif u=="/api/voice_clone":
             from film_narrator.capabilities import voice as _V
-            provider=(b.get("provider") or "moss").strip()
+            provider=(b.get("provider") or "").strip()
+            # 不替用户猜厂商：界面显示未选时这里必须拒绝，否则会拿默认厂商去克隆
+            if not provider: self._j({"ok":False,"err":"请先选择克隆厂商"}); return
             if provider not in _V.PROVIDERS: self._j({"ok":False,"err":"未知克隆厂商"}); return
             key=_clone_key(provider)
             if not key: self._j({"ok":False,"err":"请先在「配音服务」配置 %s 的 API Key"%_V.PROVIDERS[provider]["name"]}); return
@@ -4735,7 +4737,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 if not ref: self._j({"ok":False,"err":"截取该时间段音频失败"}); return
             try:
                 model=(b.get("model") or "").strip() or None
-                vid=_V.clone(provider, key, ref, (b.get("name") or "codex_clone"), model=model)
+                vid=_V.clone(provider, key, ref, (b.get("name") or "未命名克隆"), model=model)
                 self._j({"ok":True,"voice_id":vid,"provider":provider,"model":model or ""})
             except Exception as e:
                 self._j({"ok":False,"err":str(e)[:160]})

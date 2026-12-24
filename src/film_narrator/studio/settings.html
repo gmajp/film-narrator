@@ -155,7 +155,7 @@ const TTS=[
  {id:'siliconflow',name:'硅基流动',fields:['API Key'],reg:'https://cloud.siliconflow.cn',regText:'cloud.siliconflow.cn',
   help:['获取 API Key：<a href="https://cloud.siliconflow.cn/account/ak" target=_blank>cloud.siliconflow.cn</a>','与「大模型设置」共用同一把硅基流动 Key','提供 CosyVoice2 等开源 TTS 模型']},
  {id:'azure',name:'Azure 语音',fields:['API Key','Region'],reg:'https://portal.azure.com',regText:'portal.azure.com',
-  help:['获取 Key / Region：<a href="https://portal.azure.com" target=_blank>portal.azure.com</a>（创建"语音服务"资源）','需分别填写 API Key 与区域 Region（如 eastasia）','音色：zh-CN-XiaoxiaoNeural 等神经网络音色']},
+  help:['获取 Key / Region：<a href="https://portal.azure.com" target=_blank>portal.azure.com</a>（创建"语音服务"资源）','需填写 API Key；Region 留空则使用默认区域 eastasia，资源在其它区域时请显式填写','音色：zh-CN-XiaoxiaoNeural 等神经网络音色']},
  {id:'gtts',name:'Google gTTS',tag:'免费',fields:[],noKey:true,reg:'https://translate.google.com',regText:'translate.google.com',
   help:['免费、无需 API Key','基于 Google 翻译语音，音色较少、偏机械','适合快速试音']},
  {id:'doubao',name:'火山方舟（豆包语音）',fields:['App ID','Access Token'],reg:'https://console.volcengine.com/speech',regText:'console.volcengine.com/speech',

@@ -340,7 +340,10 @@ function vrange(){return {start:$("vst").value.trim(),end:$("ven").value.trim()}
 async function loadCloneModels(){try{const d=await(await fetch("/api/clone_models")).json();const ps=(d.providers||[]).filter(p=>(p.models||[]).length);const box=$("vmodel-picker");if(!box)return;if(!ps.length){box.innerHTML='<span class=vflabel>请先在「配音服务」配置克隆厂商 API Key</span>';return;}const cur={provider:ps[0].provider,model:(ps[0].models[0].id||ps[0].models[0])};CLONE_PROVIDER=cur.provider;CLONE_MODEL=cur.model;if(typeof ModelPicker!=='undefined')await ModelPicker.init(box,{task:'clone',current:cur,endpoint:'/api/clone_models',onChange:function(v){CLONE_PROVIDER=v.provider;CLONE_MODEL=v.model;}});}catch(e){}}
 function setVSrc(src){VSRCS=src;document.querySelectorAll("#voiceCard .vsrc").forEach(x=>x.classList.toggle("on",x.dataset.src===src));$("vrowRange").style.display=src==="range"?"flex":"none";$("vrowUpload").style.display=src==="upload"?"flex":"none";}
 function onVFile(inp){const f=inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{CLONE_AUDIO=r.result;$("vfilelabel").textContent=f.name;};r.readAsDataURL(f);}
-async function cloneVoice(){const provider=CLONE_PROVIDER||"moss";const body={provider,model:CLONE_MODEL,name:($("voname")?.value||"").trim()||"codex_clone"};
+async function cloneVoice(){
+ if(!CLONE_PROVIDER){toast("请先选择克隆厂商与模型");return}
+ if(!CLONE_MODEL){toast("请先选择克隆使用的模型");return}
+ const provider=CLONE_PROVIDER;const body={provider,model:CLONE_MODEL,name:($("voname")?.value||"").trim()||"未命名克隆"};
  if(VSRCS==="upload"){if(!CLONE_AUDIO){toast("请先选择音频文件");return}body.source="upload";body.audio=CLONE_AUDIO;body.filename=($("vfile").files[0]||{}).name||"a.wav";}
  else{const r0=vrange();if(!r0.start||!r0.end){toast("请填起/止时间");return}body.source="range";body.start=r0.start;body.end=r0.end;}
  const b=$("vclbtn");b.disabled=true;b.textContent="克隆中…";
