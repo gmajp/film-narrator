@@ -264,3 +264,31 @@ def test_unusable_key_makes_configured_false(env):
     model, base, key = reg.target("match")
     assert not key
     assert not (model and key)
+
+
+def test_declare_prunes_removed_models(env):
+    """删掉模型再保存必须真的生效：档案不裁剪的话，mirror 会把删掉的又写回 config。"""
+    _write_cfg(env, '[providers.dashscope]\napi_key = "sk-dummy"\n\n[cast]\n'
+                    '    provider = "dashscope"\nmodel = "a"\n'
+                    'alternatives = ["a", "b", "c"]\n')
+    _seed("cast", [{"model": "a", "base": DASH, "key": "sk-dummy"},
+                   {"model": "b", "base": DASH, "key": "sk-dummy"},
+                   {"model": "c", "base": DASH, "key": "sk-dummy"}])
+    out = reg.declare("dashscope", ["a", "b"])
+    assert out["ok"] and out["removed"] >= 1
+    assert "c" not in reg.listing("cast")                 # 档案里没了
+    assert '"c"' not in _block(env, "cast")               # config 里也没被写回来
+
+
+def test_declare_keeps_other_vendors_profiles(env):
+    """裁剪只针对该厂商端点，别家已配置的模型不能被连带删掉。"""
+    _write_cfg(env, '[providers.dashscope]\napi_key = "sk-dummy"\n'
+                    '[providers.ark]\napi_key = "ark-x"\n\n[narration]\n'
+                    '    provider = "dashscope"\nmodel = "kimi"\n'
+                    'alternatives = ["kimi", "deepseek"]\n')
+    _seed("narration", [{"model": "kimi", "base": DASH, "key": "sk-dummy"},
+                        {"model": "deepseek", "base": DASH, "key": "sk-dummy"},
+                        {"model": "doubao-seed-2.1-pro", "base": ARK, "key": "ark-x"}])
+    reg.declare("dashscope", ["kimi"])
+    assert "deepseek" not in reg.listing("narration")
+    assert "doubao-seed-2.1-pro" in reg.listing("narration")   # 方舟的保留

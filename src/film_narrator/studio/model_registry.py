@@ -370,10 +370,29 @@ def declare(provider, names):
     picked = [str(x).strip() for x in (names or []) if str(x).strip()]
     if not picked:
         return {"ok": True, "tasks": [], "added": 0}
-    touched, added = [], 0
+    base = (_provider_base(provider) or "").rstrip("/")
+    keep = set(picked)
+    touched, added, removed = [], 0, 0
     for task in TEXT_TASKS:
         if _block_provider(task) != provider:
             continue
+        # 先按新列表裁剪档案：只裁该厂商端点下的，别家（如方舟）的档案不受影响。
+        # 少了这一步，被删的模型会留在档案里，随后 mirror() 又把它写回 config，
+        # 表现就是"删了保存，出去再进来还是原样"。
+        if base:
+            for row in _rows(task):
+                mdl = row.get("model")
+                if not mdl or mdl in keep:
+                    continue
+                if (row.get("base") or "").rstrip("/") != base:
+                    continue
+                if mdl == active(task):
+                    continue                 # 正在用的先留着，下面 select 会切走
+                try:
+                    _ms.save({"task": task, "action": "remove", "id": row["id"]})
+                    removed += 1
+                except Exception:
+                    continue
         _set_block_fields(task, {"model": picked[0], "alternatives": picked[1:]})
         out = adopt(task)
         added += out.get("added", 0) or 0
@@ -382,7 +401,7 @@ def declare(provider, names):
         except ValueError:
             pass
         touched.append(task)
-    return {"ok": True, "tasks": touched, "added": added}
+    return {"ok": True, "tasks": touched, "added": added, "removed": removed}
 
 
 def sync_all():
