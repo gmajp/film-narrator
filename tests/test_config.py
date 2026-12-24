@@ -1,4 +1,5 @@
 """core.config 的单测：能力块 schema（providers 注册表 + plot/cast/narration/match/tavily/tts）。"""
+import os
 import pathlib
 
 import pytest
@@ -252,4 +253,7 @@ def test_save_text_is_private_when_secrets_written(cfg):
     p = cfg("[providers.dashscope]\napi_key = \"x\"\n")
     p.chmod(0o644)
     config.save_text('[providers.dashscope]\napi_key = "secret"\n')
-    assert p.stat().st_mode & 0o077 == 0                # 含密钥，不能全局可读
+    # Windows 不实现 POSIX 权限位（恒为 0o666），与仓库其它用例同样跳过该断言
+    if os.name != "nt":
+        assert p.stat().st_mode & 0o077 == 0        # 含密钥，不能全局可读
+    assert not list(p.parent.glob("*.tmp"))
