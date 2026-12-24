@@ -154,3 +154,43 @@ class BatchMatchTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class VoiceEffectiveTest(unittest.TestCase):
+    """音色：界面显示的必须就是实际用来合成的那一个。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self._old = (R.voice_sel, R.VOICE)
+        R.VOICE = "zh-CN-YunxiNeural"
+
+    def tearDown(self):
+        R.voice_sel, R.VOICE = self._old
+        self.tmp.cleanup()
+
+    def test_edge_without_choice_resolves_to_real_voice(self):
+        """edge 且未指定音色时，要报出实际回退到的音色，而不是空值让界面显示"未选择"。"""
+        R.voice_sel = lambda: {"mode": "edge", "voice_id": "", "label": "旁白(默认)"}
+        got = R._voice_effective()
+        self.assertEqual(got["mode"], "edge")
+        self.assertEqual(got["voice_id"], "zh-CN-YunxiNeural")
+        self.assertTrue(got["label"])
+
+    def test_edge_explicit_choice_is_kept(self):
+        R.voice_sel = lambda: {"mode": "edge", "voice_id": "zh-CN-XiaoxiaoNeural", "label": ""}
+        self.assertEqual(R._voice_effective()["voice_id"], "zh-CN-XiaoxiaoNeural")
+
+    def test_clone_without_voice_stays_unselected(self):
+        """克隆引擎没注册音色时保持空值：这是真的未选，不能伪装成已选、也不能改用 edge。"""
+        R.voice_sel = lambda: {"mode": "moss", "voice_id": "", "label": ""}
+        got = R._voice_effective()
+        self.assertEqual(got["mode"], "moss")
+        self.assertEqual(got["voice_id"], "")
+        self.assertEqual(got["label"], "")
+
+    def test_baidu_zero_voice_id_not_treated_as_empty(self):
+        self._old = (R.voice_sel, R.VOICE)
+        R.voice_sel = lambda: {"mode": "baidu", "voice_id": 0, "label": "度小美 · 标准女声"}
+        got = R._voice_effective()
+        self.assertEqual(str(got["voice_id"]), "0")
+        self.assertTrue(got["label"])

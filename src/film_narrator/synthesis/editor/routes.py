@@ -117,6 +117,24 @@ def _edge_voice_label(vid=None):
     v=vid or VOICE or "zh-CN-YunxiNeural"
     short=re.sub(r"Neural$","",v.split("-")[-1]) or v
     return _EDGE_ZH.get(short,short)
+def _voice_effective(v=None):
+    """把音色选择解析成"实际会用来合成的那一个"，供界面如实显示。
+
+    edge 的空 voice_id 会回退到项目默认音色，若把空值原样丢给前端，选择器只能
+    显示占位词，看起来像"没选却能出片"。克隆模式没注册音色时保持空值——那是
+    真的未选，应当拦住，不能伪装成已选。
+    """
+    v = v or voice_sel()
+    mode = v.get("mode") or "edge"
+    vid = str(v.get("voice_id") if v.get("voice_id") is not None else "")
+    if mode in ("moss", "minimax", "elevenlabs"):
+        return {"mode": mode, "voice_id": vid, "label": (v.get("label") or "") if vid else ""}
+    if mode == "edge" and not vid:
+        rid = _edge_voice_id()
+        return {"mode": "edge", "voice_id": rid, "label": _edge_voice_label(rid)}
+    return {"mode": mode, "voice_id": vid, "label": v.get("label") or ""}
+
+
 def _voice_tag():
     v=voice_sel(); m=v.get("mode","edge")
     if m in ("moss","minimax","elevenlabs"):  return m+":"+str(v.get("voice_id",""))
@@ -147,6 +165,7 @@ def _clone_synth(provider, text, voice_id):
     return _V.synth(provider, key, voice_id, text)
 
 # ── 配音合成引擎（TTS）：openai/siliconflow/azure/gtts/doubao ──
+_CLONE_LABEL={"moss":"阿里云百炼","minimax":"MiniMax","elevenlabs":"ElevenLabs"}
 _TTS_MODES=("openai","siliconflow","azure","gtts","doubao")
 def _tts_key_r(provider):
     c=_vj(TTS_CFG,{})
@@ -522,6 +541,11 @@ def tts_trim(text):
                     if _fatal_tts_err(e): break
                 mp3.unlink(missing_ok=True); import time; time.sleep(2)
             if err or not _mp3_ok(mp3): raise RuntimeError("配音失败:"+str(err or "空文件")[:80]+"|"+text[:10])
+        elif v.get("mode") in ("moss","minimax","elevenlabs"):
+            # 选了克隆引擎却还没有可用音色：以前会掉进最后的 edge 分支，
+            # 用户以为在用克隆的声音，实际拿到的是微软默认男声，且全程无提示。
+            raise RuntimeError("未选择克隆音色：「%s」还没有已注册的音色，请先在②解说稿页完成克隆"
+                               % _CLONE_LABEL.get(v.get("mode"), v.get("mode")))
         elif v.get("mode") in _TTS_MODES:
             _pm=v.get("mode")
             for a in range(3):
@@ -1644,7 +1668,7 @@ class EditorRoutes:
         elif u=="/api/version": self._j({"v":html_hash()})
         elif u=="/api/match_model": self._j({"model":_match_model(),"configured":bool(_match_model())})
         elif u=="/api/voices":
-            _,_,_,vs=_moss_cfg(); v=voice_sel()
+            _,_,_,vs=_moss_cfg(); v=_voice_effective()
             bk,bs,bvoices=_baidu_cfg()
             # 二级结构：引擎(厂商) → 该引擎下的音色列表。edge=内置固定列表，moss=克隆(可添加)，baidu=已配置
             groups=[{"engine":"edge","label":"Microsoft Edge TTS","voices":[{"label":lab,"voice_id":vid} for vid,lab in EDGE_VOICES]}]
@@ -1832,6 +1856,11 @@ class EditorRoutes:
             idx=body.get("idx")
             ids=None if idx=="all" else (set(int(x) for x in idx) if isinstance(idx,list) else {int(idx)})
             todo=[r for r in L if (ids is None or r["idx"] in ids) and not _is_orig(r)]
+            # 整批开始前先校验音色：逐行失败会刷出一屏同样的错误，且已经浪费掉重试
+            _vv=_voice_effective()
+            if _vv.get("mode") in ("moss","minimax","elevenlabs") and not _vv.get("voice_id"):
+                self._j({"ok":False,"err":"未选择克隆音色：「%s」还没有已注册的音色，请先在②解说稿页完成克隆"
+                                % _CLONE_LABEL.get(_vv.get("mode"), _vv.get("mode"))}); return
             def fn():
                 import concurrent.futures as cf
                 job["total"]=len(todo)

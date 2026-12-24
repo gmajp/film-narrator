@@ -243,11 +243,11 @@ let _vmenu=null;
 function _vOut(e){const vdd=document.getElementById("vdd");if(_vmenu&&!_vmenu.contains(e.target)&&!(vdd&&vdd.contains(e.target)))closeV();}
 function _vEsc(e){if(e.key==="Escape")closeV();}
 function closeV(){if(_vmenu){_vmenu.remove();_vmenu=null;}document.removeEventListener("click",_vOut);document.removeEventListener("keydown",_vEsc);}
-function voiceLabel(c){for(const g of V_GROUPS)if(g.engine===c.mode)for(const o of (g.voices||[]))if((o.voice_id||"")===(c.vid||""))return o.label;return "\u97f3\u8272";}
+function voiceLabel(c){for(const g of V_GROUPS)if(g.engine===c.mode)for(const o of (g.voices||[]))if((o.voice_id||"")===(c.vid||""))return o.label;return c.label||"\u97f3\u8272";}
 async function loadVoices(){try{
  const d=await(await fetch("/editor/api/voices")).json();V_GROUPS=d.groups||[];if(d.rate)PSPEED=d.rate;
  if(typeof d.bg_def==="number")BGDEF=d.bg_def;
- const cur=d.current||{};V_CUR={mode:cur.mode||"edge",vid:cur.voice_id||""};
+ const cur=d.current||{};V_CUR={mode:cur.mode||"edge",vid:cur.voice_id||"",label:cur.label||""};
  const p=document.getElementById("vpanel");if(!p)return;
  let h='<div class=vdd id=vdd><div class=vdd-btn onclick="vddToggle(event)" title="\u9009\u62e9\u914d\u97f3\u97f3\u8272"><span id=vddCur>'+esc(voiceLabel(V_CUR))+'</span><i class=vdd-caret>\u25be</i></div></div>';
  h+='<div class=vspd title="\u4ee5\u539f\u901f\u4e3a\u57fa\u51c6\uff1a100%\uff1d\u539f\u901f\uff0c118%\uff1d\u5feb 18%\uff08\u53ef\u8f93 10\u2013300\uff09">\u8bed\u901f<input id=vspd value="'+spdNum()+'" onchange="chgSpd(this.value)" onkeydown="if(event.key===\'Enter\'){this.blur()}"><span class=pct>%</span></div>';
