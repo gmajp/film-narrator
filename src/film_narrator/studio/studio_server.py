@@ -2452,8 +2452,9 @@ def _settings_post(data):
         models = data.get("models") or []
         if base_url:
             _cfg_set_provider_base(provider, base_url)
-        if models:
-            # 模型列表的唯一写入通道：写声明 -> 采纳进档案 -> 镜像回 config
+        # set_models 显式标记"这次带上了模型列表"，与"只存密钥"区分开；
+        # 空列表是有效输入（用户把模型全删了），不能当成"没改"。
+        if data.get("set_models") or models:
             registry.declare(provider, models)
         return {"ok": True}
     if action == "save_key":

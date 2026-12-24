@@ -292,3 +292,49 @@ def test_declare_keeps_other_vendors_profiles(env):
     reg.declare("dashscope", ["kimi"])
     assert "deepseek" not in reg.listing("narration")
     assert "doubao-seed-2.1-pro" in reg.listing("narration")   # 方舟的保留
+
+
+def test_declare_can_remove_the_currently_active_model(env):
+    """删掉正在用的那个模型也必须生效——以前会跳过裁剪，mirror 又把它写回来。"""
+    _write_cfg(env, '[providers.dashscope]\napi_key = "sk-dummy"\n\n[cast]\n'
+                    '    provider = "dashscope"\nmodel = "kimi"\n'
+                    'alternatives = ["kimi", "qwen"]\n')
+    _seed("cast", [{"model": "kimi", "base": DASH, "key": "sk-dummy"},
+                   {"model": "qwen", "base": DASH, "key": "sk-dummy"}])
+    assert reg.active("cast") == "kimi"
+
+    out = reg.declare("dashscope", ["qwen"])          # 把当前生效的 kimi 删掉
+    assert out["ok"]
+    assert reg.active("cast") == "qwen"
+    assert "kimi" not in reg.listing("cast")          # 档案里没了
+    blk = _block(env, "cast")
+    assert 'model = "qwen"' in blk
+    assert "kimi" not in blk                          # 也没被 mirror 写回备选
+
+
+def test_declare_repeated_save_is_stable(env):
+    """同样的列表连存两次，结果不应变化（幂等）。"""
+    _write_cfg(env, '[providers.dashscope]\napi_key = "sk-dummy"\n\n[match]\n'
+                    '    provider = "dashscope"\nmodel = "a"\n'
+                    'alternatives = ["a", "b", "c"]\n')
+    _seed("match", [{"model": "a", "base": DASH, "key": "sk-dummy"},
+                    {"model": "b", "base": DASH, "key": "sk-dummy"},
+                    {"model": "c", "base": DASH, "key": "sk-dummy"}])
+    reg.declare("dashscope", ["b", "c"])
+    first = sorted(reg.listing("match"))
+    reg.declare("dashscope", ["b", "c"])
+    assert sorted(reg.listing("match")) == first == ["b", "c"]
+
+
+def test_declare_with_empty_list_clears_the_task(env):
+    """全删是有效输入：任务应回到"未选择"，而不是被当成"没改"忽略掉。"""
+    _write_cfg(env, '[providers.dashscope]\napi_key = "sk-dummy"\n\n[match]\n'
+                    '    provider = "dashscope"\nmodel = "a"\n'
+                    'alternatives = ["a", "b"]\n')
+    _seed("match", [{"model": "a", "base": DASH, "key": "sk-dummy"},
+                    {"model": "b", "base": DASH, "key": "sk-dummy"}])
+    out = reg.declare("dashscope", [])
+    assert out["ok"] and out["removed"] >= 1
+    assert reg.active("match") == ""
+    assert reg.listing("match") == []
+    assert "model" in _block(env, "match")            # 声明被清空而非保留旧值

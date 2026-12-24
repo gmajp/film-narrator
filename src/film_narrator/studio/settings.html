@@ -366,7 +366,7 @@ async function testAll(p){
 async function verifyKey(body){const c=new AbortController();const to=setTimeout(()=>c.abort(),10000);try{return await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:c.signal})}catch(e){return {ok:false,auth:false,err:'连接超时'}}finally{clearTimeout(to)}}
 async function saveProvider(p){
   const key=realKey('key-'+p); const base=(byId('url-'+p)?.value||'').trim(); const models=_models[p]||[];
-  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_provider',provider:p,api_key:key,base_url:base,models:models})});
+  const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_provider',provider:p,api_key:key,base_url:base,models:models,set_models:true})});
   if(r.ok){try{if(key)sessionStorage.setItem('fnkey_'+p,key)}catch(e){}const d=await api('/api/settings');_cfg=d;renderList();const bd=document.querySelector('.badge');if(bd){bd.className='badge on';bd.innerHTML='&#9678; 已配置';}showMsg(p,'ok','已保存');}
   else showMsg(p,'err',r.err||'保存失败');
 }
@@ -391,7 +391,7 @@ async function saveTTS(){
   if(sel==='moss'){
     const key=realKey('key-tts-moss-0');
     if(!key){showMsg('tts','err','请输入 API Key');return;}
-    const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_provider',provider:'dashscope',api_key:key,base_url:'',models:[]})});
+    const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_provider',provider:'dashscope',api_key:key,base_url:''})});
     if(r.ok){try{sessionStorage.setItem('fnkey_dashscope',key)}catch(e){}setBadge();showMsg('tts','ok','已保存');}else showMsg('tts','err',r.err||'保存失败');
   } else if(sel==='baidu'){
     const ak=realKey('key-tts-baidu-0'), sk=realKey('key-tts-baidu-1');
@@ -406,7 +406,7 @@ async function saveTTS(){
   } else if(sel==='openai'||sel==='siliconflow'){
     const key=realKey('key-tts-'+sel+'-0');
     if(!key){showMsg('tts','err','请输入 API Key');return;}
-    const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_provider',provider:sel,api_key:key,base_url:'',models:[]})});
+    const r=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_provider',provider:sel,api_key:key,base_url:''})});
     if(r.ok){try{sessionStorage.setItem('fnkey_'+sel,key)}catch(e){}setBadge();showMsg('tts','ok','已保存');}else showMsg('tts','err',r.err||'保存失败');
   } else if(sel==='azure'){
     const key=realKey('key-tts-azure-0'), region=realKey('key-tts-azure-1');

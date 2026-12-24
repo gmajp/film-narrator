@@ -368,17 +368,35 @@ def declare(provider, names):
     """
     # 厂商名的合法性由调用方（设置页接口）校验，这里不重复维护一份名单
     picked = [str(x).strip() for x in (names or []) if str(x).strip()]
-    if not picked:
-        return {"ok": True, "tasks": [], "added": 0}
     base = (_provider_base(provider) or "").rstrip("/")
     keep = set(picked)
     touched, added, removed = [], 0, 0
     for task in TEXT_TASKS:
         if _block_provider(task) != provider:
             continue
-        # 先按新列表裁剪档案：只裁该厂商端点下的，别家（如方舟）的档案不受影响。
-        # 少了这一步，被删的模型会留在档案里，随后 mirror() 又把它写回 config，
-        # 表现就是"删了保存，出去再进来还是原样"。
+        if not picked:
+            # 全删：清掉该厂商端点下的档案与声明，任务回到"未选择"，
+            # 生成入口随即被拦住——这才符合"界面显示什么就是什么"。
+            for row in _rows(task):
+                if (row.get("base") or "").rstrip("/") == base:
+                    try:
+                        _ms.save({"task": task, "action": "remove", "id": row["id"]})
+                        removed += 1
+                    except Exception:
+                        continue
+            _set_block_fields(task, {"model": "", "alternatives": []})
+            touched.append(task)
+            continue
+        _set_block_fields(task, {"model": picked[0], "alternatives": picked[1:]})
+        out = adopt(task)
+        added += out.get("added", 0) or 0
+        # 顺序很关键：必须先把 active 切进新列表，再裁剪。
+        # 反过来（先裁剪、跳过 active）会让被删的旧生效模型留在档案里，
+        # 随后的 mirror() 又把它写回 alternatives，表现为"删了没反应"。
+        try:
+            select(task, picked[0])
+        except ValueError:
+            pass
         if base:
             for row in _rows(task):
                 mdl = row.get("model")
@@ -387,19 +405,13 @@ def declare(provider, names):
                 if (row.get("base") or "").rstrip("/") != base:
                     continue
                 if mdl == active(task):
-                    continue                 # 正在用的先留着，下面 select 会切走
+                    continue                 # 切换失败的兜底，避免把任务清空
                 try:
                     _ms.save({"task": task, "action": "remove", "id": row["id"]})
                     removed += 1
                 except Exception:
                     continue
-        _set_block_fields(task, {"model": picked[0], "alternatives": picked[1:]})
-        out = adopt(task)
-        added += out.get("added", 0) or 0
-        try:
-            select(task, picked[0])          # 让档案 active 与声明一致
-        except ValueError:
-            pass
+            mirror(task)                     # 裁剪后重新回写声明
         touched.append(task)
     return {"ok": True, "tasks": touched, "added": added, "removed": removed}
 
