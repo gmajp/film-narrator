@@ -194,9 +194,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 :root{--chev:url('data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22/%3E%3C/svg%3E')}
 @media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
 </style></head><body>
-<div class=top><a href="/projects" class=back title="返回项目">←</a>
+<div class=top><a href="/projects" class=back>←</a>
 <div class=step><a href="/upload" title="上传视频/字幕，做时间轴体检">材料上传</a><span class=on id=st1>① 内容理解</span><span class=lk2 onclick=goStep2() title="进入②解说稿工作台">② 解说稿</span><span class=lk2 onclick=goStep3() title="进入③视频合成">③ 视频合成</span></div>
-<span class=spacer></span><span class=gchip id=gchip></span><span class=gchip id=pmodel title="生成剧本使用的多模态模型"></span><span class=split>
+<span class=spacer></span><a href="/settings" title="设置" style="color:#b9c4d4;text-decoration:none;font-size:13px;white-space:nowrap;margin-right:8px;transition:color .2s" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='#b9c4d4'">设置</a><span class=gchip id=gchip></span><span class=gchip id=pmodel title="生成剧本使用的多模态模型"></span><span class=split>
  <button class=gbtn id=gbtn onclick=onGen() title="字幕/角色表/分镜就绪后可生成"><svg class=ic aria-hidden=true><use href="#i-play"></use></svg> 生成剧本</button><button class=gcaret id=gcaret onclick=gtmenu(event) aria-label="生成菜单（续跑／全新重跑）" title="生成菜单"><svg class=ic aria-hidden=true><use href="#i-chevron"></use></svg></button>
  <div class=gmenu id=gmenu style=display:none>
   <div onclick="gtmenu();onGen(false)">▶ 续跑</div>

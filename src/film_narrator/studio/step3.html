@@ -45,9 +45,9 @@ html{color-scheme:dark}                        /* 深色页：原生 select/滚�
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc,#4f8cff);outline-offset:2px}
 @media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
 </style></head><body>
-<div class=top><a href="/projects" class=back title="返回项目">←</a>
+<div class=top><a href="/projects" class=back>←</a>
 <div class=step><a href="/upload" title="上传视频/字幕，做时间轴体检">材料上传</a><a href="/" title="返回内容理解">① 内容理解<span id=b1></span></a><a href="/step2" title="解说稿">② 解说稿<span id=b2></span></a><span class=on>③ 视频合成</span></div>
-<span class=spacer></span><span id=pst></span><button id=lbtn onclick=loadRows() title="把②当前解说稿逐行填进工作台解说词列（秒级，不调LLM）">⬇ 载入解说词</button></div>
+<span class=spacer></span><a href="/settings" title="设置" style="color:#b9c4d4;text-decoration:none;font-size:13px;white-space:nowrap;margin-right:8px;transition:color .2s" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='#b9c4d4'">设置</a><span id=pst></span><button id=lbtn onclick=loadRows() title="把②当前解说稿逐行填进工作台解说词列（秒级，不调LLM）">⬇ 载入解说词</button></div>
 
 <iframe id=wb src="about:blank" data-wb="1" allow="fullscreen; autoplay; clipboard-read; clipboard-write"></iframe>
 <div id=toast role=status aria-live=polite></div>
