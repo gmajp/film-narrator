@@ -3690,7 +3690,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                     r=subprocess.run(["ffmpeg","-y","-v","error","-ss",t,"-i",sv,"-frames:v","1","-vf","scale=640:-2",str(out)],capture_output=True)
                     if r.returncode==0 and out.exists() and out.stat().st_size>0: ok=True; break
                 if not ok: self.send_error(404); return
-            self._file(str(out),"image/jpeg")
+            self._file(str(out),"image/jpeg",[("Cache-Control","no-store")])
         else: self._j({"err":"404"},404)
     def _arg(self, key, default=""):
         q=urllib.parse.parse_qs(self.path.split("?",1)[1] if "?" in self.path else "")
