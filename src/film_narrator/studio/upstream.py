@@ -470,6 +470,24 @@ def status(job_id):
             "err": j.get("error") or "", "engine": j.get("engine") or ""}
 
 
+def status_soft(job_id):
+    """status() 的容错版：网络抖动/超时返回 {"transient": True}，任务不存在返回 {"gone": True}。
+
+    上游服务忙或瞬时不可达时，调用方应继续等待而不是把任务判死——
+    否则本地状态回滚、用户重点开始，会在上游排队出一堆重复任务。
+    """
+    try:
+        return status(job_id)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return {"gone": True, "raw_status": "missing", "running": False, "pct": 0,
+                    "state": "", "phase": "", "message": "",
+                    "err": "上游任务不存在（404）", "engine": ""}
+        return {"transient": True, "err": str(e)[:120]}
+    except Exception as e:
+        return {"transient": True, "err": str(e)[:120]}
+
+
 def rows(job_id, limit=300):
     """上游的 OCR 样本日志：timestamp/text/empty/reused/reviewed/diff"""
     d = _get("/api/jobs/%s/ocr-log?limit=%d" % (job_id, min(max(1, limit), 300)))

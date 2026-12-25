@@ -97,7 +97,7 @@ AUTO_WORKERS=max(1,N_CPU-CPU_RESERVE)
 def cpu_used():
     """本程序正在跑的 OCR 任务已占用的核数（由 ocr_region.py 回传的 workers 记账）。"""
     n=0
-    for st in (OCR,CASTOCR):
+    for st in list(_OCR_ST.values()):
         try:
             if st.get("running"): n+=int(st.get("workers") or 0)
         except Exception: pass
@@ -118,28 +118,46 @@ try:
     from app.subtitles import merge_ocr_results as _MERGE
 except Exception:
     _MERGE=None
-JOBS={"sub":None,"cast":None}         # slot -> upstream.submit() 返回的句柄
-_LASTOPT={"sub":None,"cast":None}     # 上游实际采用的 options（autotune 的结果），给界面如实显示
+JOBS={}         # (slot,项目) -> upstream.submit() 返回的句柄
+_OCR_LOCK=threading.Lock()   # ocr_start 的查重+置忙必须原子，防双击/多标签页在上游堆出排队任务
+_LASTOPT={}     # (slot,项目) -> 上游实际采用的 options（autotune 的结果），给界面如实显示
 def _proc_set(slot,pr): PROC[slot]=pr
 def _proc_get(slot): return PROC[slot]
-OCR={"running":False,"pct":0,"cues":0,"err":"","out":"","log":[],"engine":"rapid","started":0,"done":0,
-     "roi":"","sample":None if tasks.WINDOWS else tasks.SAMPLE_SECONDS,"elapsed":0,"video":"","workers":0,"proj":""}
-CASTOCR=dict(OCR)
+_OCR_ST={}   # (slot,项目id) -> 任务状态：不同项目可各自跑一个识别任务，状态互不覆盖
+def _st_fresh(cid=""):
+    return {"running":False,"pct":0,"cues":0,"err":"","out":"","log":[],"engine":"rapid","started":0,"done":0,
+            "roi":"","sample":None if tasks.WINDOWS else tasks.SAMPLE_SECONDS,"elapsed":0,"video":"","workers":0,"proj":cid,"state":"未开始"}
+def _ocr_st(slot,cid=None,create=False):
+    """取 (槽位,项目) 的任务状态；缺省用当前项目；查不到返回临时空态（读安全），create=True 时登记。"""
+    c=cid if cid is not None else (_cur_id() or "")
+    k=(slot,c)
+    st=_OCR_ST.get(k)
+    if st is None:
+        st=_st_fresh(c)
+        if create: _OCR_ST[k]=st
+    return st
 _VIEW_CACHE={}
 # 上游 /api/jobs/{id}/ocr-log 的 limit 被硬顶在 300，只给【最后 300 行】。
 # 直接拿它做合并，整片跑到后半程时"识别结果"会只剩尾巴、条数也是错的。
 # 所以这里自己按时间戳累积全量样本，合并和计数都用累积后的完整序列。
-_ACC={"sub":{},"cast":{}}
-def _ocrjob_fp(): return _pstate("ocr_job.json")   # 任务号落盘（按项目隔离）：重启后仍能看到那次的样本日志（否则内存态一丢，日志页签就空）
-def _up_view(slot,limit=4000):
+_ACC={}   # (slot,项目) -> 样本累积表
+def _ocrjob_fp_for(cid=None):
+    c=cid or _cur_id()
+    if c and (PROJECTS/c).is_dir():
+        sd=PROJECTS/c/"state"; sd.mkdir(parents=True,exist_ok=True)
+        return sd/"ocr_job.json"
+    return BASE/"state"/"ocr_job.json"
+def _ocrjob_fp(): return _ocrjob_fp_for()   # 任务号落盘（按项目隔离）：重启后仍能看到那次的样本日志（否则内存态一丢，日志页签就空）
+def _up_view(slot,cid=None,limit=4000):
     """上游的 /ocr-log 是【逐帧样本审计日志】：每个采样帧记一行，复用的帧也记（带 reused/diff）。
        所以同句连续重复十几行是它的正常形态，不是识别出错。之前把它直接当"识别结果"
        显示，才让人看到一堆重复。现在分两路给前端：
          items ← 用上游自己的 merge_ocr_results 合并出的字幕条目（真实起止时间，无假 +0.5）
          log   ← 原始样本行，供"日志"页签审计跳帧判断
        按 (任务, 行数) 缓存，避免每次轮询都重算合并。"""
+    c=cid if cid is not None else (_cur_id() or "")
     if LOCAL_OCR:
-        state=CASTOCR if slot=="cast" else OCR
+        state=_ocr_st(slot,c)
         items=[]
         fp=PR.get("cast_srt" if slot=="cast" else "ocr_srt")
         if fp and Path(fp).is_file():
@@ -147,16 +165,16 @@ def _up_view(slot,limit=4000):
                 a,b=lines[i].split("-->",1)
                 items.append(dict(i=len(items),start=_srtsec(a),end=_srtsec(b),text=" ".join(lines[i+1:])))
         return {"items":items,"samples":state.get("samples",0),"log":[]}
-    jb=(JOBS or {}).get(slot)
+    jb=(JOBS or {}).get((slot,c))
     if not jb or not jb.get("job_id"):
-        jb=loadj(_ocrjob_fp(),{}).get(slot) or {}
-        if jb.get("job_id"): JOBS[slot]=jb          # 重启后从 state/ocr_job.json 找回任务号
+        jb=loadj(_ocrjob_fp_for(c),{}).get(slot) or {}
+        if jb.get("job_id"): JOBS[(slot,c)]=jb      # 重启后从 state/ocr_job.json 找回任务号
     if not jb or not jb.get("job_id"): return {"items":[],"log":[],"samples":0}
     try:
         rows=upstream.rows(jb["job_id"],limit=limit)
     except Exception:
         rows=[]
-    acc=_ACC.setdefault(slot,{})
+    acc=_ACC.setdefault((slot,c),{})
     for r in rows:                                  # 每次轮询把新样本并进累积表
         try: acc[float(r.get("timestamp") or 0.0)]=r
         except Exception: pass
@@ -847,7 +865,7 @@ def _base_provider(base):
 
 
 def _text_profile(task):
-    """文本任务当前生效的模型档案 (model, base, key)。
+    """文本任务当前生效的模型档案 {model, base, key, id}。
 
     直接复用登记层的 target()：界面显示与生成执行走同一个解析器，
     不存在"两条路径各自兜底"导致所见非所跑的可能。
@@ -855,7 +873,8 @@ def _text_profile(task):
     model, base, key = registry.target(task)
     if not model:
         return {}
-    return {"model": model, "base": base, "key": key, "label": model}
+    return {"model": model, "base": base, "key": key, "label": model,
+            "id": registry.current_id(task)}
 
 
 def _plot_profile():
@@ -2281,17 +2300,10 @@ _PROVIDER_TEST_MODEL = {
 }
 
 def _provider_test_model(provider):
-    """优先取该 provider 在能力块里已配的模型，否则用默认。"""
-    from film_narrator.core import config as _cfg
-    for task in ("cast", "narration", "match"):
-        blk = _cfg.block(task)
-        if isinstance(blk, dict) and (blk.get("provider") or "") == provider:
-            m = (blk.get("model") or "").strip()
-            if m:
-                return m
-            alts = blk.get("alternatives") or []
-            if alts:
-                return str(alts[0]).strip()
+    """优先取清单里该厂商已登记的模型，其次用内置默认名。"""
+    for row in registry.pool():
+        if row.get("provider") == provider and row.get("model"):
+            return row["model"]
     return _PROVIDER_TEST_MODEL.get(provider, "gpt-4o-mini")
 
 def _mask_key(k):
@@ -2340,41 +2352,29 @@ def _provider_models(base, api_key):
     return {"ok": True, "models": sorted(ids, key=str.lower)}
 
 def _available_models():
-    """返回已配 key 的厂商及其可用模型，供工序页二级下拉使用。"""
-    from film_narrator.core import config as _cfg
-    provs = _cfg.providers()
-    result = []
-    for pname, pcfg in provs.items():
-        if not pcfg.get("api_key"):
-            continue
-        # 从能力块收集该厂商已配的模型
-        model_set = set()
-        for task in ("cast", "narration", "match"):
-            blk = _cfg.block(task)
-            if isinstance(blk, dict) and (blk.get("provider") or "") == pname:
-                m = (blk.get("model") or "").strip()
-                if m:
-                    model_set.add(m)
-                for alt in (blk.get("alternatives") or []):
-                    alt = str(alt).strip()
-                    if alt:
-                        model_set.add(alt)
-        # 该厂商在文本任务档案里真实用到的模型也算"可用"，
-        # 否则界面显示着 kimi-k3.1-pro、下拉里却只有 qwen-plus，两边对不上。
-        for _task in ("cast", "narration", "match"):
-            try:
-                _act, _rows = models.options(_task)
-            except Exception:
-                continue
-            _b = (pcfg.get("base_url") or "").rstrip("/")
-            for r in _rows:
-                if not _b or (r.get("base") or "").rstrip("/") != _b:
-                    continue
-                nm = str(r.get("model") or "").strip()
-                if nm:
-                    model_set.add(nm)
-        mlist = sorted(model_set) if model_set else []
-        result.append({"provider": pname, "display": _PROVIDER_NAMES.get(pname, pname), "base_url": pcfg.get("base_url", ""), "models": mlist})
+    """已配密钥的厂商 + 该厂商在清单里的模型，供工序页二级下拉使用。
+
+    下拉与「设置 · 大模型设置」同源：配了什么厂商的 key、加了什么模型，这里就有什么，
+    没配 key 的厂商不出现。清单是全局的，三个环节共用，不再各自维护一份。
+    """
+    rows = registry.pool()
+    grouped, order = {}, []
+    for r in rows:
+        if not r.get("key"):
+            continue                       # 没密钥的模型不进取用列表
+        pname = r.get("provider") or registry.provider_of_base(r.get("base") or "")
+        if not pname:
+            pname = "custom"
+        if pname not in grouped:
+            grouped[pname] = []
+            order.append(pname)
+        if r["model"] not in grouped[pname]:
+            grouped[pname].append(r["model"])
+    provs = _cfgmod.providers()
+    result = [{"provider": pname,
+               "display": _PROVIDER_NAMES.get(pname, pname),
+               "base_url": (provs.get(pname) or {}).get("base_url", ""),
+               "models": sorted(grouped[pname], key=str.lower)} for pname in order]
     return {"providers": result}
 
 
@@ -2387,20 +2387,12 @@ def _settings_get():
     for p in _SETTINGS_PROVIDERS:
         key = provs.get(p, {}).get("api_key", "")
         base = provs.get(p, {}).get("base_url", "")
-        # 从能力块收集该 provider 下所有已配的模型
-        model_set = set()
-        for task in ("cast", "narration", "match"):
-            blk = _cfg.block(task)
-            if isinstance(blk, dict) and (blk.get("provider") or "") == p:
-                m = (blk.get("model") or "").strip()
-                if m:
-                    model_set.add(m)
-                for alt in (blk.get("alternatives") or []):
-                    alt = str(alt).strip()
-                    if alt:
-                        model_set.add(alt)
+        # 清单里该厂商已登记的模型（设置页据此显示已添加的模型）
         out[p] = {"configured": bool(key), "masked": _mask_key(key),
-                  "base_url": base, "models": sorted(model_set)}
+                  "base_url": base,
+                  "models": sorted({r["model"] for r in registry.pool()
+                                    if r.get("provider") == p}, key=str.lower),
+                  "using": {t: registry.active(t) for t in ("cast", "narration", "match")}}
     # tavily
     tv = _cfg.block("tavily")
     tv_key = (tv.get("api_key") or "").strip() if isinstance(tv, dict) else ""
@@ -2944,6 +2936,30 @@ def _projects_load():
     except Exception: return []
 def _cur_id():
     return _pf.active_id()
+def _proj_disp(cid):
+    """项目 id → 展示名（片名优先，回落项目名/id）。"""
+    try: d=json.loads((PROJECTS/cid/"profile.json").read_text(encoding="utf-8"))
+    except Exception: d={}
+    return str(d.get("film") or d.get("name") or cid or "")
+def _proj_of_path(vp):
+    """projects/<id>/... 路径 → 项目 id；取不到返回空。"""
+    parts=Path(vp or "").parts
+    if "projects" in parts:
+        i=parts.index("projects")
+        if i+1<len(parts): return parts[i+1]
+    return ""
+def _other_busy(cur,skip=()):
+    """其他项目仍在进行的本机重任务（字幕/名单识别、分镜抽帧），供跨项目资源挤占提示。"""
+    out=[]
+    for (slot,bp),st in list(_OCR_ST.items()):
+        if st.get("running") and bp and bp!=cur:
+            out.append("《%s》的%s"%(_proj_disp(bp),"字幕识别" if slot=="sub" else "名单识别"))
+    if "fj" not in skip:
+        _ov=FENJING.get("video") or ""
+        _op=_proj_of_path(_ov)
+        if FENJING.get("running") and _ov and _op and _op!=cur:
+            out.append("《%s》的分镜抽帧"%_proj_disp(_op))
+    return out
 def _editor_switch():
     if PINNED:
         return True
@@ -3246,7 +3262,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
         if u=="/healthz":       # 探针豁免接口：容器健康检查用，不携带口令
             return self._j({"ok":True})
         if u=="/api/model_settings":
-            self._j(dict(models.public(), ready={"plot":[models.PLOT_MODEL] if _script_key() else []})); return
+            self._j(dict(registry.public(), ready={"plot":[models.PLOT_MODEL] if _script_key() else []})); return
         if u=="/api/settings":
             self._j(_settings_get()); return
         if u=="/api/clone_models":
@@ -3262,7 +3278,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             # 与 role_start 用同一个解析器，configured 口径也一致（模型且密钥齐备）
             _cp=_text_profile("cast")
             _m=_cp.get("model") or ""
-            self._j({"model":_m,"options":registry.listing("cast"),
+            self._j({"model":_m,"options":registry.options("cast"),
                      "configured":bool(_m and _cp.get("key"))}); return
         if u in _ROUTE:
             # ③ 视频合成：帧内直接给剪辑台（单层 iframe），不再走 step3→#wb 双层嵌套
@@ -3299,41 +3315,41 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.end_headers()
             self.wfile.write(_page("fenjing.html","分镜墙"))
         elif u=="/api/cast_ocr_status":
-            d=_job_view(CASTOCR,"log"); d["log"]=CASTOCR.get("log",[])[-400:] if d.get("proj")==_cur_id() else []
+            _cs=_ocr_st("cast"); d=_job_view(_cs,"log"); d["log"]=_cs.get("log",[])[-400:]
             if d.get("stopped"): d["state"]="已停止"
             elif d.get("running"): d["state"]="识别中"
             elif d.get("err"): d["state"]="失败"
             elif d.get("done"): d["state"]="已完成"
             else: d["state"]="未开始"
-            if CASTOCR.get("running") and CASTOCR.get("started"): d["elapsed"]=round(time.monotonic()-CASTOCR["started"],1)
+            if _cs.get("running") and _cs.get("started"): d["elapsed"]=round(time.monotonic()-_cs["started"],1)
             self._j(d)
         elif u=="/api/cast_ocr_preview":
             v=_up_view("cast")
-            self._j({"running":CASTOCR["running"],"items":v["items"],"log":v["log"],
-                     "samples":v["samples"],"out":CASTOCR.get("out") or ""})
+            self._j({"running":_cs["running"],"items":v["items"],"log":v["log"],
+                     "samples":v["samples"],"out":_cs.get("out") or ""})
         elif u=="/api/cpu_info":
             if LOCAL_OCR:
                 _up={"engine":"lightocr","idle":True}
-            elif not (OCR["running"] or CASTOCR["running"] or upstream.setup_running() or any(JOBS.values())):
+            elif not (any(s.get("running") for s in _OCR_ST.values()) or upstream.setup_running() or any(JOBS.values())):
                 _up={"engine":upstream.UP_ENGINE,"idle":True}
             else:
                 _up={"ready":upstream.healthy(),"engine":upstream.UP_ENGINE,"mode":upstream.UP_MODE,
                      "port":upstream.PORT,"err":upstream.spawn_error(),"venv":upstream.VENV_PY.exists(),
                      "min_score":upstream.MIN_SCORE,"auto_setup":upstream.AUTO_SETUP,
-                     "last_options":_LASTOPT.get("sub") or _LASTOPT.get("cast"),
+                     "last_options":_LASTOPT.get(("sub",_cur_id())) or _LASTOPT.get(("cast",_cur_id())),
                      "setup":upstream.setup_status()}
                 _h=upstream.health(); _up["health"]=_h
                 _up["engines"]=upstream.engines() if _up["ready"] else []
             self._j({"cpu":N_CPU,"auto":AUTO_WORKERS,"max":MAX_WORKERS,"reserve":CPU_RESERVE,
                      "used":cpu_used(),"free":cpu_free(),"load":cpu_load(),"upstream":_up})
         elif u=="/api/ocr_status":
-            d={k:v for k,v in OCR.items() if k!="log"}; d["log"]=OCR.get("log",[])[-400:]
+            _ss=_ocr_st("sub"); d={k:v for k,v in _ss.items() if k!="log"}; d["log"]=_ss.get("log",[])[-400:]
             if d.get("stopped"): d["state"]="已停止"
             elif d.get("running"): d["state"]="识别中"
             elif d.get("err"): d["state"]="失败"
             elif d.get("done"): d["state"]="已完成"
             else: d["state"]="未开始"
-            if OCR.get("running") and OCR.get("started"): d["elapsed"]=round(time.monotonic()-OCR["started"],1)
+            if _ss.get("running") and _ss.get("started"): d["elapsed"]=round(time.monotonic()-_ss["started"],1)
             self._j(d)
         elif u=="/api/fenjing_status":
             v=_fenjing_view()
@@ -3413,8 +3429,9 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             self._j({"text":raw,"name":os.path.basename(fp) if fp else "","running":bool(SCRIPT.get("running"))})
         elif u=="/api/cast_preview":
             cf=PR.get("cast_file") or ""; cs=PR.get("cast_srt") or ""; lines=[]; raw=""
-            if CASTOCR.get("running") and CASTOCR.get("proj")==_cur_id() and CASTOCR.get("out") and Path(CASTOCR["out"]+".live.jsonl").exists():
-                all_ln=Path(CASTOCR["out"]+".live.jsonl").read_text(encoding="utf-8",errors="replace").splitlines()
+            _cp=_ocr_st("cast")
+            if _cp.get("running") and _cp.get("out") and Path(_cp["out"]+".live.jsonl").exists():
+                all_ln=Path(_cp["out"]+".live.jsonl").read_text(encoding="utf-8",errors="replace").splitlines()
                 for n in range(max(0,len(all_ln)-60),len(all_ln)):
                     try: lines.append({"i":n,"t":json.loads(all_ln[n])["text"]})
                     except Exception: pass
@@ -3425,7 +3442,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 lines=[{"i":n,"t":t} for n,t in enumerate(keep[:300])]   # 直接显示原始OCR行
             elif cs and Path(cs).exists():
                 lines=[{"i":n,"t":" ".join(ls[ti+1:])} for n,(ls,ti) in enumerate(list(_srt_iter(Path(cs).read_text(encoding="utf-8",errors="replace")))[:400])]
-            self._j({"lines":lines,"running":CASTOCR.get("running"),"text":raw})
+            self._j({"lines":lines,"running":_cp.get("running"),"text":raw})
         elif u=="/api/role_preview":
             rp=PR.get("role_table") or ""
             lines=[]; raw=""
@@ -3434,14 +3451,14 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 lines=[l for l in raw.splitlines() if l.strip().startswith('|')][:36]
             self._j({"lines":lines,"name":os.path.basename(rp) if rp else "","text":raw})
         elif u=="/api/ocr_preview":
-            _own=OCR.get("proj")==_cur_id()
+            _os=_ocr_st("sub"); _own=_os.get("proj")==_cur_id()
             out=PR.get("ocr_srt") or ""
-            if not out and not (_own and OCR.get("running")):
+            if not out and not (_own and _os.get("running")):
                 self._j({"running":False,"items":[],"log":[],"samples":0,"out":"","text":""}); return
-            if (_own and OCR.get("running")) or not (out and Path(out).exists()):
+            if (_own and _os.get("running")) or not (out and Path(out).exists()):
                 v=_up_view("sub") if _own else {"items":[],"log":[],"samples":0}
-                self._j({"running":bool(_own and OCR.get("running")),"items":v["items"],"log":v["log"],
-                         "samples":v["samples"],"out":(OCR.get("out") if _own else "") or "","text":""}); return
+                self._j({"running":bool(_own and _os.get("running")),"items":v["items"],"log":v["log"],
+                         "samples":v["samples"],"out":(_os.get("out") if _own else "") or "","text":""}); return
             items=[]; _lg=[]; _sm=0; raw_txt=""
             try:                                    # 跑完之后日志更要能回看：审计"哪些帧被复用、哪些真去了 OCR"
                 _v=_up_view("sub"); _lg=_v["log"]; _sm=_v["samples"]
@@ -3564,18 +3581,14 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             try: self._j(dict(editor.job))
             except Exception: self._j({"busy":False,"done":0,"total":0,"down":True})
         elif u=="/api/gen_model":
-            # 下拉完全来自 ~/.film-narrator/narration.json，代码里不保留任何模型名
-            _text_profile("narration")
-            active, rows = models.options("narration")
-            ids = [r["id"] for r in rows]
-            cur = active if active in ids else (ids[0] if ids else "")
-            if cur and cur != active:
-                models.save({"task": "narration", "action": "select", "id": cur})
-            chosen = next((r for r in rows if r["id"] == cur), rows[0] if rows else {})
-            _tp=_text_profile("narration")
-            self._j({"model": cur, "options": rows,
+            # 模型只来自 config 的 [[models]] 清单，代码里不保留任何模型名；
+            # 显示与生成走同一个解析器，界面上是哪个、跑起来就是哪个
+            _tp = _text_profile("narration")
+            rows = [r for r in registry.options() if r["ready"]]
+            self._j({"model": _tp.get("id") or _tp.get("model") or "",
+                     "options": rows,
                      "configured": bool(_tp.get("model") and _tp.get("key")),
-                     "thinking": bool(_base_provider(chosen.get("base", "")))})
+                     "thinking": bool(_base_provider(_tp.get("base", "")))})
         elif u=="/api/gen_style": self._j({"style":gen_style(),"options":list(GEN_STYLES)})
         elif u=="/api/gen_thinking": self._j({"thinking":gen_thinking()})
         elif u=="/api/gen_params": self._j({**gen_params_active(),"words_default":list(GEN_WORDS_DEFAULT),
@@ -3762,11 +3775,11 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 data=json.loads(self.rfile.read(n))
                 _t=data.get("task")
                 if _t in models.TEXT_TASKS:
-                    # 密钥不进浏览器：文本任务在本页只能切换已配置的模型；
-                    # 切换经登记层，顺带回写 config，避免档案与声明漂移
+                    # 模型清单与密钥只在本机 config.toml 里维护，网页不接受写入；
+                    # 本页能做的只有"切换已配置的模型"，且经登记层统一落盘
                     if data.get("action")=="select" and data.get("model"):
                         self._j(registry.select(_t, str(data["model"]))); return
-                    raise ValueError("文本模型请在 ~/.film-narrator 的配置文件里维护，网页只能切换已配置的模型")
+                    raise ValueError("模型请在「设置 · 大模型设置」或 ~/.film-narrator/config.toml 里维护，本页只能切换已配置的模型")
                 if data.get("task")=="plot" and not data.get("reset"):
                     m=str(data.get("model") or "")
                     if m==models.PLOT_MODEL and not _script_key():
@@ -3836,12 +3849,12 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                 except Exception as e: self._j({"err":"归档失败:"+str(e)[:120]}); return
             self._j({"ok":True,"none":True}); return
         if u=="/api/ocr_clear":
-            out=OCR.get("out") or ""
+            _oc=_ocr_st("sub"); out=_oc.get("out") or ""
             for q in (Path(out+".live.jsonl") if out else None,):
                 try:
                     if q and q.exists(): q.unlink()
                 except Exception: pass
-            OCR.update(running=False,pct=0,cues=0,err="",out="",log=[],done=0,stopped=False,elapsed=0)
+            _oc.update(running=False,pct=0,cues=0,err="",out="",log=[],done=0,stopped=False,elapsed=0)
             self._j({"ok":True}); return
         if u=="/api/upload_video": return self._raw_upload(src_write("视频"),(".mp4",".mov",".mkv",".m4v",".webm"),"video",gate=lambda p:_source_check(p,True),replace=False)
         if u=="/api/upload_srt":   return self._raw_upload(src_write("字幕"),(".srt",".txt"),"srt")
@@ -4016,6 +4029,11 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
         if u=="/api/fenjing_start":
             vp=PR.get("src_video","")
             if not vp or not Path(vp).exists(): self._j({"ok":False,"err":"当前项目无视频"}); return
+            if not b.get("force"):
+                _ob=_other_busy(_cur_id(),skip=("fj",))
+                if _ob:
+                    self._j({"ok":False,"need_confirm":True,
+                        "warn":"%s仍在进行，同时跑会互相挤占、进度都会变慢，建议先完成一个再开始另一个。"%("、".join(_ob))}); return
             start_fenjing(vp)
             self._j({"ok":True,"running":bool(FENJING.get("running")),"done":bool(FENJING.get("done"))}); return
         if u=="/api/fenjing_stop":
@@ -4052,10 +4070,9 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             self._j({"ok":True,"n":sum(1 for _ in _srt_iter(txt))}); return
         if u in ("/api/material_delete","/api/cast_delete"):
             kind="cast" if u=="/api/cast_delete" else b.get("kind")
-            options={"srt":(OCR,"sub",["srt"]), "cast":(CASTOCR,"cast",["cast","cast_srt"]),
-                     "role":(ROLE,None,["role"])}
+            options={"srt":("sub",["srt"]), "cast":("cast",["cast","cast_srt"]), "role":(None,["role"])}
             if kind not in options: self._j({"err":"未知类型"},400); return
-            state,slot,keys=options[kind]
+            slot,keys=options[kind]; state=_ocr_st(slot) if slot else ROLE
             if any(j.get("running") and j.get("proj")==_cur_id() for j in (state,ROLE,SCRIPT)):
                 self._j({"err":"请先等待识别或生成任务结束"},409); return
             m=loadj(MAT,{})
@@ -4068,7 +4085,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             if state.get("proj")==_cur_id():
                 state.update(out="",done=0,err="",log=[],pct=0,cues=0,samples=0,stopped=False,state="未开始")
             if slot:
-                JOBS[slot]=None
+                JOBS[(slot,_cur_id())]=None
                 jobs=loadj(_ocrjob_fp(),{})
                 if slot in jobs:
                     jobs.pop(slot)
@@ -4126,11 +4143,11 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             self._j({"err":"名单不存在"},400); return
         if u=="/api/ocr_stop" or u=="/api/cast_ocr_stop":
             slot="cast" if u=="/api/cast_ocr_stop" else "sub"
-            st=CASTOCR if slot=="cast" else OCR
+            st=_ocr_st(slot)
             try:
                 if st.get("running"): st["stopped"]=True
                 if LOCAL_OCR and st.get("ocr_pid"): tasks.stop_tree(st["ocr_pid"])
-                jb=JOBS.get(slot)
+                jb=JOBS.get((slot,_cur_id()))
                 if jb and jb.get("job_id"):
                     upstream.cancel(jb["job_id"])
                     st["stopped"]=True
@@ -4138,18 +4155,25 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
             self._j({"ok":True}); return
         if u=="/api/ocr_start":
             slot="cast" if (b.get("purpose")=="cast") else "sub"
-            st=CASTOCR if slot=="cast" else OCR
+            st=_ocr_st(slot,create=True)
             vp=PR.get("src_video","")
             if not vp or not Path(vp).exists(): self._j({"err":"未选择视频"},400); return
             roi=(b.get("roi") or "").strip()
             if not re.match(r"^[\d.]+,[\d.]+,[\d.]+,[\d.]+$",roi): self._j({"err":"请先在画面上框选字幕区域"},400); return
-            if st["running"]: self._j({"err":"OCR 正在运行"},409); return
             stem=os.path.splitext(os.path.basename(vp))[0]
             outp=str(src_write("字幕")/(stem+("_片尾OCR.srt" if slot=="cast" else "_OCR.srt")))
             sample=None if tasks.WINDOWS else tasks.SAMPLE_SECONDS; start=float(b.get("start") or 0); end=float(b.get("end") or 0)
             if start<0 or (end and end<=start):
                 self._j({"err":"请检查识别起止时间"},400); return
-            st.update(running=True,pct=0,samples=0,cues=0,err="",out=outp,log=[],done=0,stopped=False,
+            with _OCR_LOCK:
+              if st["running"]:
+                  self._j({"err":"OCR 正在运行","busy":"same"},409); return
+              if not b.get("force"):
+                  _ob=_other_busy(_cur_id())
+                  if _ob:
+                      self._j({"ok":False,"need_confirm":True,
+                          "warn":"%s仍在进行，同时跑会互相挤占、进度都会变慢，建议先完成一个再开始另一个。"%("、".join(_ob))}); return
+              st.update(running=True,pct=0,samples=0,cues=0,err="",out=outp,log=[],done=0,stopped=False,
                       engine=("lightocr" if LOCAL_OCR else "上游/"+upstream.UP_ENGINE),roi=roi,sample=sample,video=vp,
                       started=int(time.monotonic()),job="",workers=0,state="提交中",proj=_cur_id())
             def pump():
@@ -4179,16 +4203,16 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                                            mode=(b.get("mode") or None),engine="lightocr",
                                            zone_mode=(b.get("zone_mode") or "auto"),
                                            restart=bool(b.get("restart")))
-                        JOBS[slot]=jb; _ACC[slot]={}
+                        _pk=(slot,st["proj"]); JOBS[_pk]=jb; _ACC[_pk]={}
                         try:
-                            _mj=loadj(_ocrjob_fp(),{}); _mj[slot]={"job_id":jb["job_id"],"fps":jb.get("fps"),
+                            _fpj=_ocrjob_fp_for(st["proj"]); _mj=loadj(_fpj,{}); _mj[slot]={"job_id":jb["job_id"],"fps":jb.get("fps"),
                                                              "similarity":jb.get("similarity"),"out":outp}
-                            savej(_ocrjob_fp(),_mj)
+                            savej(_fpj,_mj)
                         except Exception: pass
                         try:
                             _ji=upstream.job_info(jb["job_id"])
                             if _ji.get("options"):
-                                _LASTOPT[slot]=_ji["options"]
+                                _LASTOPT[(slot,st["proj"])] = _ji["options"]
                                 # 用上游【实际采用】的 fps/相似度来复现它的合并（选自动档位时
                                 # 我们传的 fps 会被 autotune 覆盖，不取回真实值条数就会对不上）
                                 jb["fps"]=_ji["options"].get("fps") or jb.get("fps")
@@ -4199,15 +4223,24 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                         st["log"].append("[upstream] job=%s engine=%s 时间戳=%s 范围=%.1f~%.1fs"
                                                        %(jb["job_id"][:8],jb.get("engine"),
                                                          jb.get("ts","?"),jb.get("start",0),jb.get("end",0)))
-                        sinfo={}
+                        sinfo={}; _tn=0
                         while True:
-                            sinfo=upstream.status(jb["job_id"])
+                            sinfo=upstream.status_soft(jb["job_id"])
+                            if sinfo.get("transient"):
+                                # 上游瞬时不可达（重启/繁忙）：继续等待，不把任务判死，
+                                # 否则按钮回滚、用户重点 → 上游排队堆积重复任务
+                                _tn+=1
+                                if _tn>=20: raise RuntimeError("上游服务持续不可达（重试%d次）：%s"%(_tn,sinfo.get("err","")))
+                                st["state"]="上游网络波动，等待恢复"
+                                time.sleep(3); continue
+                            _tn=0
+                            if sinfo.get("gone"): raise RuntimeError(sinfo.get("err") or "上游任务不存在")
                             st["pct"]=sinfo["pct"]; st["err"]=sinfo["err"]; st["state"]=sinfo["state"]
                             line="[upstream] %s %s %s%%"%(sinfo["phase"],sinfo["message"],sinfo["pct"])
                             if not st["log"] or st["log"][-1]!=line:
                                 st["log"].append(line); st["log"]=st["log"][-400:]
                             try:
-                                v=_up_view(slot)
+                                v=_up_view(slot,st["proj"])
                                 st["cues"]=len(v["items"])                  # 合并后的字幕条数（原来是样本行数，虚高数倍）
                                 st["samples"]=v["samples"]
                                 st["reused"]=sum(1 for r in v["log"] if r["reused"])
@@ -4867,8 +4900,7 @@ if __name__=="__main__":
         print("  当前解析：%s（%s）" % (_EXTRACT_PY, PIPELINE_PY_SRC or "当前进程解释器"))
         print("  修复：在仓库 .venv 里执行 pip install -e '.[pipeline]'，"
               "或用 FILM_NARRATOR_PYTHON 指定带 numpy/opencv-python/av/scenedetect 的解释器。")
-    # 启动即对齐「档案 ↔ config」两侧：设置页声明的模型补进档案，
-    # 档案里生效的模型回写 config，避免两边长期各说各话。
+    # 启动即把旧档案/旧写法收进 config 的模型清单，此后只有一份存储。
     try:
         _st = registry.sync_all()
         _bad = {k: v["err"] for k, v in _st.items() if v.get("err")}
