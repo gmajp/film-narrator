@@ -2194,6 +2194,39 @@ def _theme_css():
         return _TH_CACHE["v"]
     except Exception: return ""
 
+def _material_out():
+    """当前项目的材料清单：/api/material 与 upload 页服务端直出共用同一份，杜绝首帧空窗。"""
+    m=loadj(MAT,{})
+    _mv=(m.get("video") or "").strip(); vp=_mv if (_mv and Path(_mv).exists()) else PR.get("src_video","")
+    sp=PR.get("ocr_srt") or m.get("srt","")
+    out={"video":vp,"video_name":os.path.basename(vp) if vp else "","video_info":media_info(vp) if vp and Path(vp).exists() else None,
+         "srt":sp,"srt_name":os.path.basename(sp) if sp else "",
+         "srt_info":({"size_kb":round(Path(sp).stat().st_size/1024,1),"mtime":int(Path(sp).stat().st_mtime)} if sp and Path(sp).exists() else None),
+         "from_upload":bool(m.get("video") or m.get("srt")),"uploads":[str(x) for x in _video_pool()[:20]]}
+    cf=PR.get("cast_file") or ""; cs=PR.get("cast_srt") or ""
+    out["cast"]=cf; out["cast_name"]=os.path.basename(cf) if cf else ""
+    out["cast_rows"]=(len([l for l in Path(cf).read_text(encoding="utf-8",errors="replace").splitlines() if l.strip()]) if cf and Path(cf).exists() else 0)
+    out["cast_srt_name"]=os.path.basename(cs) if cs else ""
+    rp=PR.get("role_table") or m.get("role","")
+    out["role"]=rp; out["role_name"]=os.path.basename(rp) if rp else ""
+    if rp and Path(rp).exists():
+        info={"rows":_role_rows(Path(rp).read_text(encoding="utf-8",errors="replace"))}
+        if ROLE.get("out")==rp and ROLE.get("cov"): info["cov"]=ROLE["cov"]
+        out["role_info"]=info
+    if sp and Path(sp).exists():
+        txt=Path(sp).read_text(encoding="utf-8",errors="replace")
+        ts=re.findall(r'(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})',txt)
+        def sec(g,i): return int(g[i])*3600+int(g[i+1])*60+int(g[i+2])+int(g[i+3].ljust(3,'0'))/1000
+        _le=round(max([sec(t,4) for t in ts]),2) if ts else 0
+        _dur=(out.get("video_info") or {}).get("duration_s") or 0
+        _cov=round(_le/_dur*100,1) if _dur else None
+        out["srt_info"].update({"cues":len(ts),"last_end":_le,
+                                "film_end":round(_dur,1) if _dur else None,"cover_pct":_cov})
+    scp=SCRIPT.get("out") or loadj(CFG_FP,{}).get("script_marked") or ""
+    out["script"]=scp; out["script_name"]=os.path.basename(scp) if scp else ""
+    out["script_ready"]=bool(SCRIPT.get("done") or (scp and Path(scp).is_file()))
+    return out
+
 def _page(name,tab):
     """读页面并把 <title> 里的片名换成当前项目名：标签页不再全是 localhost:8800
     （规范 Accurate page titles）。_pin() 已把上下文钉到本页项目，PR 直接可用。"""
@@ -2240,6 +2273,12 @@ def _page(name,tab):
                 s=re.sub(r'(<video[^>]*?)preload=("?)metadata\2', r'\1preload=\2none\2', s, count=1)
                 dur=(media_info(PR.get("src_video","")) or {}).get("duration_s") if PR.get("src_video") else None
                 if dur: s=_ins_head(s,"<script>window.__VDUR=%s;</script>"%dur)
+            if name=="upload.html":
+                # 首帧直出（学成熟网页的 SSR 内嵌数据）：材料清单随 HTML 一起到，
+                # 刷新不再出现"片名/时长/文件条"空窗；页面脚本消费一次后照常走接口。
+                try:
+                    s=_ins_head(s,'<script id=matjs>window.__MAT='+json.dumps(_material_out()).replace("</","<\\/")+'</script>')
+                except Exception: pass
         return s.encode("utf-8")
     except Exception:
         return (BASE/name).read_bytes()
@@ -3478,37 +3517,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                     items.append({"i":n,"start":sec(a),"end":sec(z),"text":" ".join(ls[ti+1:])}); n+=1
                     if n>=3000: break
             self._j({"running":False,"items":items,"log":_lg,"samples":_sm,"out":out,"text":raw_txt})
-        elif u=="/api/material":
-            m=loadj(MAT,{})
-            _mv=(m.get("video") or "").strip(); vp=_mv if (_mv and Path(_mv).exists()) else PR.get("src_video","")
-            sp=PR.get("ocr_srt") or m.get("srt","")
-            out={"video":vp,"video_name":os.path.basename(vp) if vp else "","video_info":media_info(vp) if vp and Path(vp).exists() else None,
-                 "srt":sp,"srt_name":os.path.basename(sp) if sp else "",
-                 "srt_info":({"size_kb":round(Path(sp).stat().st_size/1024,1),"mtime":int(Path(sp).stat().st_mtime)} if sp and Path(sp).exists() else None),
-                 "from_upload":bool(m.get("video") or m.get("srt")),"uploads":[str(x) for x in _video_pool()[:20]]}
-            cf=PR.get("cast_file") or ""; cs=PR.get("cast_srt") or ""
-            out["cast"]=cf; out["cast_name"]=os.path.basename(cf) if cf else ""
-            out["cast_rows"]=(len([l for l in Path(cf).read_text(encoding="utf-8",errors="replace").splitlines() if l.strip()]) if cf and Path(cf).exists() else 0)
-            out["cast_srt_name"]=os.path.basename(cs) if cs else ""
-            rp=PR.get("role_table") or m.get("role","")
-            out["role"]=rp; out["role_name"]=os.path.basename(rp) if rp else ""
-            if rp and Path(rp).exists():
-                info={"rows":_role_rows(Path(rp).read_text(encoding="utf-8",errors="replace"))}
-                if ROLE.get("out")==rp and ROLE.get("cov"): info["cov"]=ROLE["cov"]
-                out["role_info"]=info
-            if sp and Path(sp).exists():
-                txt=Path(sp).read_text(encoding="utf-8",errors="replace")
-                ts=re.findall(r'(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})',txt)
-                def sec(g,i): return int(g[i])*3600+int(g[i+1])*60+int(g[i+2])+int(g[i+3].ljust(3,'0'))/1000
-                _le=round(max([sec(t,4) for t in ts]),2) if ts else 0
-                _dur=(out.get("video_info") or {}).get("duration_s") or 0
-                _cov=round(_le/_dur*100,1) if _dur else None
-                out["srt_info"].update({"cues":len(ts),"last_end":_le,
-                                        "film_end":round(_dur,1) if _dur else None,"cover_pct":_cov})
-            scp=SCRIPT.get("out") or loadj(CFG_FP,{}).get("script_marked") or ""
-            out["script"]=scp; out["script_name"]=os.path.basename(scp) if scp else ""
-            out["script_ready"]=bool(SCRIPT.get("done") or (scp and Path(scp).is_file()))
-            self._j(out)
+        elif u=="/api/material": self._j(_material_out())
         elif u=="/api/pick_folder":
             # 弹本机原生"选择文件夹"对话框，返回绝对路径（服务器跑在用户 GUI 会话里）。
             # 浏览器拿不到文件夹绝对路径(安全限制)，故由服务端起原生选择器。

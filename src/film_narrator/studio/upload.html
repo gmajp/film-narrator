@@ -229,7 +229,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
       </div>
     </div>
     <div id=ctlTable style=display:none;flex-direction:column;gap:10px>
-     <div class=prow><div id=cast-model-picker class=model-picker style="display:flex;gap:6px"></div>
+     <div class=prow><div id=cast-model-picker class=model-picker style="display:flex;gap:6px"><span class=mp-btn><span class=mp-lbl>模型</span><span class=mp-chev>▾</span></span></div>
       <button class=pri id=rmbtn onclick=onRole()>生成角色表</button></div>
      <div class=rchip id=rstat></div>
     </div>
@@ -485,14 +485,16 @@ function fjRun(_force){var b=document.getElementById('fjbtn'),st=document.getEle
   setTimeout(function(){fjp();if(b)b.disabled=false;},400);
  }).catch(function(){});
 }
-async function load(){M=await (await fetch('/api/material')).json();
+async function load(){M=window.__MAT||await (await fetch('/api/material')).json();window.__MAT=null;
  var _sb=document.getElementById('sbtn');if(_sb)_sb.style.display=M.video?'':'none';
  try{localStorage.setItem(_lsk('up_hasVideo'),M.video?'1':'0');}catch(e){}
  document.documentElement.classList.toggle('pre-video',!!M.video);
  work.style.display='grid';
  if(!window.__modeInit){window.__modeInit=1;mod(_pst.get('mode','sub'))}   // 回到上次停着的 tab
  if(M.video&&LAST!==M.video){LAST=M.video;restoreRects();roi.classList.remove('vis');tipr.classList.remove('vis');refreshBtn();
-  mv.src='/media/movie?v='+encodeURIComponent(M.video_name)+(PID?'&project='+encodeURIComponent(PID):'');mv.load()}
+  mv.src='/media/movie?v='+encodeURIComponent(M.video_name)+(PID?'&project='+encodeURIComponent(PID):'');mv.load();
+  vh.textContent=M.video_name||'视频源';var _vd=M.video_info&&M.video_info.duration_s;
+  if(_vd)vtt.textContent=fmtt(0)+' / '+fmtt(_vd)}
  subline();
  updateResultHeader();
  cprev();
