@@ -291,14 +291,24 @@ async function chgBgdef(v){const inp=document.getElementById("bgdefv");const sho
  BGLAST=n;toast("\u5df2\u628a\u52fe\u9009\u7684 "+tg.length+" \u884c\u539f\u7247\u97f3\u91cf\u8bbe\u4e3a "+n+"%");load();}
 let _vpvA=null,_vpvBtn=null;
 function stopVpv(){if(_vpvA){try{_vpvA.pause();_vpvA.src="";}catch(e){}_vpvA=null;}if(_vpvBtn){_vpvBtn.textContent="\u25b6";_vpvBtn=null;}}
-function vpv(mode,vid,label,btn){
+function _pvHint(e){e=String(e||"").replace(/ssl:<ssl\.SSLContext object at 0x[0-9a-f]+>/gi,"").replace(/\s+([\[\(])/g," $1").replace(/\s{2,}/g," ").trim();
+ if(/bing\.com|googleapis|translate|Connection reset|timed out|Cannot connect|Failed to connect/i.test(e))
+   return e+"\uff08\u5883\u5916\u670d\u52a1\u5668\u56fd\u5185\u7f51\u7edc\u53d7\u9650\uff0c\u5efa\u8bae\u6539\u7528\u767e\u5ea6\u6216\u514b\u9686\u97f3\u8272\uff09";
+ return e;}
+async function vpv(mode,vid,label,btn){
  if(_vpvBtn===btn&&_vpvA){stopVpv();return;}
  stopVpv();if(typeof P!=="undefined"&&P){try{P.pause();}catch(e){}}
- const a=new Audio();a.src="/editor/api/preview_fixed?mode="+encodeURIComponent(mode)+"&voice_id="+encodeURIComponent(vid||"")+"&spd="+encodeURIComponent(PSPEED);
- a.onerror=()=>{stopVpv();toast("\u8bd5\u542c\u5931\u8d25");};a.onended=()=>{stopVpv();};
- _vpvA=a;_vpvBtn=btn;if(btn)btn.textContent="\u23f8";
- a.play().catch(()=>{stopVpv();toast("\u8bd5\u542c\u5931\u8d25");});
- toast("\u8bd5\u542c\uff1a"+label);}
+ _vpvBtn=btn;if(btn)btn.textContent="\u23f8";   // 先置为加载态；试听音频按 音色+语速 缓存，命中即秒回
+ const url="/editor/api/preview_fixed?mode="+encodeURIComponent(mode)+"&voice_id="+encodeURIComponent(vid||"")+"&spd="+encodeURIComponent(PSPEED);
+ try{
+   const r=await fetch(url);const ct=(r.headers.get("Content-Type")||"");
+   if(!r.ok||ct.indexOf("json")>=0){let j={};try{j=await r.json();}catch(e){}
+     stopVpv();toast("\u8bd5\u542c\u5931\u8d25\uff1a"+_pvHint(j.err||("HTTP "+r.status)));return;}
+   const blob=await r.blob();const u=URL.createObjectURL(blob);const a=new Audio(u);
+   a.onended=()=>{stopVpv();URL.revokeObjectURL(u);};
+   _vpvA=a;await a.play();toast("\u8bd5\u542c\uff1a"+label);
+ }catch(e){stopVpv();toast("\u8bd5\u542c\u5931\u8d25\uff1a\u7f51\u7edc\u9519\u8bef");}
+}
 function vpick(mode,vid,label){V_CUR={mode:mode,vid:vid};
  const c=document.getElementById("vddCur");if(c)c.textContent=label;closeV();
  fetch("/editor/api/set_voice",{method:"POST",body:JSON.stringify({mode:mode,voice_id:vid,label:label})}).then(()=>toast("\u5df2\u9009\u914d\u97f3\u97f3\u8272\uff1a"+label+"\uff08\u70b9\u300e\u97f3\u9891\u751f\u6210\u300f\u751f\u6548\uff09"));}
