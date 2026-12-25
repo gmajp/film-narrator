@@ -4283,7 +4283,7 @@ class H(editor.EditorRoutes, BaseHTTPRequestHandler):
                     st["running"]=False
             _spawn(st["proj"],pump)
             self._j({"ok":True,"out":outp,"via":st["engine"]})
-        elif u=="/api/ocr_status": self._j(_job_view(OCR,"log"))
+        elif u=="/api/ocr_status": self._j(_job_view(_ocr_st("sub"),"log"))
         elif u=="/api/cpu_info": self._j({"cpu":N_CPU,"auto":AUTO_WORKERS,"max":MAX_WORKERS,
                                           "reserve":CPU_RESERVE,"used":cpu_used(),"free":cpu_free(),
                                           "load":cpu_load()})
