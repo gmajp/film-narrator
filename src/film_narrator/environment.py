@@ -231,6 +231,7 @@ def preflight():
                         "在 ~/.film-narrator/config.toml 的 [providers.dashscope] 填 api_key，"
                         "或在创作台设置页填写")
     if not key("TAVILY_API_KEY"):
-        warnings.append("未配置 Tavily 密钥：联网搜索将跳过（不影响主流程）")
+        warnings.append("未配置 Tavily 密钥：角色表生成不可用（联网核验必需）。"
+                        "在 config.toml 的 [tavily] 填 api_key，或在创作台设置页填写")
 
     return problems, warnings
