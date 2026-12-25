@@ -254,11 +254,8 @@ def _apply_rate(r):
     global RATE
     if re.match(r"^[+-]\d{1,6}%$",r or ""): RATE=r; return True
     return False
-def _preview_fixed_fp(mode,voice_id,spd):
-    """固定台词试听：按 音色+语速 缓存，只合成一次，之后直接复用。"""
-    tag=("edge:"+(voice_id or _edge_voice_id())) if (mode=="edge" or not mode) else (mode+":"+(voice_id or ""))
-    fp=_pf.audio_dir()/("试听_%s.mp3"%h(tag+"|"+(spd or "")))     # 试听缓存归 合成/音频/
-    if fp.exists() and fp.stat().st_size>500: return fp
+def _preview_synth(mode,voice_id,spd,fp):
+    """按引擎合成一次固定试听文本到 fp（不缓存，供重试反复调用）。"""
     if mode=="baidu" and voice_id:
         fp.write_bytes(_baidu_synth(PREVIEW_TXT,voice_id,spd))
     elif mode in ("moss","minimax","elevenlabs") and voice_id:
@@ -268,8 +265,29 @@ def _preview_fixed_fp(mode,voice_id,spd):
     else:
         if edge_tts is None: raise RuntimeError("edge_tts 未安装")
         asyncio.run(edge_tts.Communicate(PREVIEW_TXT,(voice_id or _edge_voice_id()),rate=(spd or RATE)).save(str(fp)))
-    if not fp.exists() or fp.stat().st_size<500: raise RuntimeError("试听合成失败")
-    return fp
+
+def _preview_fixed_fp(mode,voice_id,spd):
+    """固定台词试听：按 音色+语速 缓存，只合成一次，之后直接复用。
+
+    edge 等免费端点会偶发连接重置/限流（同一音色时好时坏），故失败时自动重试几次——
+    等价于用户"再点一次"。快速失败可多试；慢超时不空等（总时长封顶）。"""
+    import time as _t
+    tag=("edge:"+(voice_id or _edge_voice_id())) if (mode=="edge" or not mode) else (mode+":"+(voice_id or ""))
+    fp=_pf.audio_dir()/("试听_%s.mp3"%h(tag+"|"+(spd or "")))     # 试听缓存归 合成/音频/
+    if fp.exists() and fp.stat().st_size>500: return fp
+    t0=_t.time(); last=None
+    for _try in range(9):
+        if _try and _t.time()-t0>15: break            # 首试必跑；之后总时长封顶 15s，避免慢超时反复空等
+        try:
+            if fp.exists(): fp.unlink()               # 清掉上次残留的半截文件
+            _preview_synth(mode,voice_id,spd,fp)
+            if fp.exists() and fp.stat().st_size>500: return fp
+            last=RuntimeError("试听合成返回空结果")
+        except Exception as e:
+            last=e
+        _t.sleep(0.4)
+    if last: raise last
+    raise RuntimeError("试听合成失败")
 FONT="/Applications/Microsoft Word.app/Contents/Resources/DFonts/msyh.ttc"
 if not __import__("os").path.isfile(FONT): FONT="/System/Library/Fonts/Hiragino Sans GB.ttc"
 CAPBAND=150   # 字幕带高度：贴在画面下方、额外加高，不计入画面比例

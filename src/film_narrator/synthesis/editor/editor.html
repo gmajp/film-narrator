@@ -293,7 +293,7 @@ let _vpvA=null,_vpvBtn=null;
 function stopVpv(){if(_vpvA){try{_vpvA.pause();_vpvA.src="";}catch(e){}_vpvA=null;}if(_vpvBtn){_vpvBtn.textContent="\u25b6";_vpvBtn=null;}}
 function _pvHint(e){e=String(e||"").replace(/ssl:<ssl\.SSLContext object at 0x[0-9a-f]+>/gi,"").replace(/\s+([\[\(])/g," $1").replace(/\s{2,}/g," ").trim();
  if(/bing\.com|googleapis|translate|Connection reset|timed out|Cannot connect|Failed to connect/i.test(e))
-   return e+"\uff08\u5883\u5916\u670d\u52a1\u5668\u56fd\u5185\u7f51\u7edc\u53d7\u9650\uff0c\u5efa\u8bae\u6539\u7528\u767e\u5ea6\u6216\u514b\u9686\u97f3\u8272\uff09";
+   return e+"\uff08\u8be5\u5f15\u64ce\u8fde\u63a5\u4e0d\u7a33\u5b9a\uff0c\u5df2\u81ea\u52a8\u91cd\u8bd5\u4ecd\u672a\u6210\u529f\uff1b\u7a0d\u540e\u518d\u8bd5\uff0c\u6216\u6539\u7528\u767e\u5ea6/\u514b\u9686\u97f3\u8272\uff09";
  return e;}
 async function vpv(mode,vid,label,btn){
  if(_vpvBtn===btn&&_vpvA){stopVpv();return;}
