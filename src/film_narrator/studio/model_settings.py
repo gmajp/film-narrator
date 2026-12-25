@@ -1,4 +1,8 @@
-"""Local, per-task Chat Completions overrides shared by studio workers."""
+"""剧情理解（plot）的生成参数档案，以及旧版文本任务档案的只读入口。
+
+文本任务（cast/narration/match）的模型清单已经收进 ~/.film-narrator/config.toml，
+读写都走 studio/model_registry.py——同一件事存两处迟早对不上。这里只保留：
+plot 的生成参数（frames/units/thinking…），以及一次性迁移用的旧档案读取。"""
 
 import hashlib
 import json
@@ -9,22 +13,8 @@ from film_narrator.core import model_check
 
 HOME = Path.home() / ".film-narrator"
 TASKS = ("plot", "cast", "narration", "match")
-TEXT_TASKS = ("cast", "narration", "match")
-MAX_PROFILES = 20
+TEXT_TASKS = ("cast", "narration", "match")   # 旧档案迁移用；清单本身见 model_registry
 PLOT_MODEL = "qwen3.8-omni-flash"
-# 配置是模型的唯一来源：首次启动按这张表生成 ~/.film-narrator/<task>.json，
-# 之后界面只读文件，不再内置任何模型名。key 留空表示用 config.toml 里该服务商的密钥。
-DASHSCOPE_BASE = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-ARK_BASE = "https://ark.cn-beijing.volces.com/api/v3"
-DEFAULT_MODELS = {
-    "cast": [("qwen-plus", DASHSCOPE_BASE), ("qwen3.7-flash", DASHSCOPE_BASE)],
-    "narration": [("kimi-k3.1-pro", DASHSCOPE_BASE), ("deepseek-v4.1-flash", DASHSCOPE_BASE),
-                  ("qwen3.8-max", DASHSCOPE_BASE), ("qwen3.8-flash", DASHSCOPE_BASE),
-                  ("qwen4-max", DASHSCOPE_BASE), ("doubao-seed-evolving", ARK_BASE),
-                  ("doubao-seed-2.1-lite", ARK_BASE), ("doubao-seed-2.1-pro", ARK_BASE),
-                  ("doubao-seed-2.1-turbo", ARK_BASE)],
-    "match": [("qwen-plus", DASHSCOPE_BASE)],          # 实测性价比最优；想用其他模型的用户可自行在 config [match] 或项目 profile 配置
-}
 
 DEFAULT = dict(frames=170, units=100, output=32000, concurrency=6, thinking="budget", budget=8192)
 LIMITS = {
@@ -94,8 +84,29 @@ def _norm(task, raw):
     return {"active": active, "profiles": out}
 
 
+def _load(task):
+    return _norm(task, _raw(task))
+
+
+def legacy_rows(task):
+    """旧版 <task>.json 的档案行，仅供登记层一次性迁移进 config.toml。"""
+    if task not in TEXT_TASKS:
+        return []
+    return [dict(r) for r in _load(task)["profiles"]]
+
+
+def legacy_active(task):
+    """旧 <task>.json 里 active 指向的模型名——迁移进 config 时保留用户的选择。"""
+    if task not in TEXT_TASKS:
+        return ""
+    item = _load(task)
+    hit = next((r for r in item["profiles"] if r["id"] == item["active"]
+                or r["label"] == item["active"]), None)
+    return str((hit or {}).get("model") or "")
+
+
 def corrupt(task):
-    """文件存在但解析不了。读接口会静默当成没配置，诊断时要能说清是哪种情况。"""
+    """旧档案存在但解析不了——迁移前坏了要说得清，不能静默当成没配置。"""
     try:
         json.loads(path(task).read_text(encoding="utf-8"))
         return False
@@ -103,10 +114,6 @@ def corrupt(task):
         return False
     except (json.JSONDecodeError, UnicodeError, OSError):
         return True
-
-
-def _load(task):
-    return _norm(task, _raw(task))
 
 
 def read(task):
@@ -118,35 +125,6 @@ def read(task):
         if row["id"] == item["active"]:
             return dict(row)
     return {}
-
-
-def entries(task):
-    """含密钥的完整档案列表，仅供本机 CLI 探测使用，绝不经过 HTTP。"""
-    return [dict(r) for r in _load(task)["profiles"]], _load(task)["active"]
-
-
-def resolve(task, pid):
-    """按档案 id 取完整配置；id 为空返回当前生效档案。"""
-    item = _load(task)
-    if task not in TEXT_TASKS:
-        return read(task)
-    for row in item["profiles"]:
-        if row["id"] == (pid or item["active"]):
-            return dict(row)
-    return {}
-
-
-def seed(task, key_ok=None):
-    """首次落盘用的 [(model, base, key)] 列表。有 config.toml 且能力块声明了该任务
-    就用它声明的（尊重显式配置，行内 api_key 一并带上，不按密钥过滤）；
-    否则回落到内置默认表，并按 key_ok(base) 去掉没密钥的服务商。"""
-    from film_narrator.core import config
-    if config.exists():
-        profs = (config.capability_blocks().get(task) or {}).get("profiles") or []
-        if profs:
-            return [(x["model"], x["base"], x.get("key") or "") for x in profs]
-    pairs = DEFAULT_MODELS.get(task, [])
-    return [(m, b, "") for m, b in pairs if (key_ok(b) if key_ok else True)]
 
 
 def plot_defaults():
@@ -183,76 +161,9 @@ def ensure(task, pairs, extra=None):
         pass
 
 
-def has(task, pid):
-    """pid 是否属于该任务的档案（用于区分「选自配模型」与「选内置模型」）。"""
-    if task not in TEXT_TASKS or not pid:
-        return False
-    return any(r["id"] == pid for r in _load(task)["profiles"])
-
-
-def options(task):
-    """给界面用的档案列表（不含密钥）。"""
-    item = _load(task)
-    return item["active"], [
-        {k: row[k] for k in ("id", "label", "model", "base")} for row in item["profiles"]
-    ]
-
-
-def public():
-    result = {}
-    for task in TASKS:
-        if task in TEXT_TASKS:
-            active, rows = options(task)
-            result[task] = {"active": active, "profiles": rows}
-        else:
-            result[task] = {k: v for k, v in read(task).items() if k != "key"}
-    return result
-
-
 # Base URL 与模型 ID 的规则与 CLI 预检共用一份实现，见 core/model_check.py
 _check_base = model_check.validate_base
 _check_model = model_check.validate_model
-
-
-def _save_text(task, data):
-    target = path(task)
-    if data.get("reset") is True:
-        target.unlink(missing_ok=True)
-        return
-    item = _load(task)
-    rows, active = item["profiles"], item["active"]
-    action = str(data.get("action") or "add")
-    if action == "remove":
-        pid = str(data.get("id") or "")
-        rows = [r for r in rows if r["id"] != pid]
-        if active not in {r["id"] for r in rows}:
-            active = rows[0]["id"] if rows else ""
-    elif action == "select":
-        pid = str(data.get("id") or "")
-        if pid and pid not in {r["id"] for r in rows}:
-            raise ValueError("模型档案不存在")
-        active = pid
-    elif action == "add":
-        base = _check_base(str(data.get("base") or ""))
-        model = _check_model(str(data.get("model") or ""))
-        key = str(data.get("key") or "")
-        label = str(data.get("label") or "").strip()[:40] or model
-        pid = _pid(model, base)
-        old = next((r for r in rows if r["id"] == pid), None)
-        if not key:
-            key = (old or {}).get("key", "")
-        if not key or not key.isascii() or not key.isprintable() or key.strip() != key:
-            raise ValueError("请填写 API Key")
-        row = {"id": pid, "label": label, "model": model, "base": base, "key": key}
-        rows = [row if r["id"] == pid else r for r in rows]
-        if old is None:
-            if len(rows) >= MAX_PROFILES:
-                raise ValueError(f"每个任务最多 {MAX_PROFILES} 个模型档案")
-            rows.append(row)
-        active = pid
-    else:
-        raise ValueError("未知操作")
-    _write(target, {"v": 1, "active": active, "profiles": rows})
 
 
 def save(data):
@@ -262,8 +173,7 @@ def save(data):
     if task not in TASKS:
         raise ValueError("未知任务")
     if task in TEXT_TASKS:
-        _save_text(task, data)
-        return
+        raise ValueError("文本任务的模型清单已统一在 config.toml 里维护，请在设置页编辑")
     target = path(task)
     if data.get("reset") is True:
         target.unlink(missing_ok=True)

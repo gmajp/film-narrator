@@ -16,39 +16,39 @@ TASK_LABELS = {"cast": "角色表", "narration": "解说稿", "match": "画面�
 
 def check_models() -> bool:
     """逐个探测本机已配置的文本模型，只打印结论，不输出密钥。"""
+    from film_narrator.core import config as _cfg
     from film_narrator.core import model_check
     from film_narrator.core.secrets import key_for_base
     from film_narrator.narration.generate import resolve_model
-    from film_narrator.studio import model_settings as profiles
+    from film_narrator.studio import model_registry as profiles
 
     ok = True
-    print("文本模型档案")
-    for task in profiles.TEXT_TASKS:
-        profiles.ensure(task, profiles.seed(task, key_for_base))
-        rows, active = profiles.entries(task)
-        label = TASK_LABELS.get(task, task)
-        if profiles.corrupt(task):
-            print(f"  {label}  ✗ 配置文件无法解析：{profiles.path(task)}")
+    print("文本模型清单（config.toml 的 [[models]]）")
+    if _cfg.error():
+        print(f"  ✗ 配置文件无法解析：{_cfg.CONFIG_PATH}")
+        return False
+    rows = profiles.pool()
+    if not rows:
+        print("  未配置模型：在网页「设置 · 大模型设置」添加，或直接编辑 config.toml")
+        return True
+    used = {profiles.active(t) for t in profiles.TEXT_TASKS}
+    for row in rows:
+        who = "、".join(TASK_LABELS[t] for t in profiles.TEXT_TASKS
+                        if profiles.active(t) == row["model"])
+        tag = f"（{who} 正在使用）" if row["model"] in used else ""
+        try:
+            base = model_check.validate_base(row["base"])
+            model = model_check.validate_model(row["model"])
+        except ValueError as exc:
+            print(f"  {row['model']}{tag}  ✗ {exc}")
             ok = False
             continue
-        if not rows:
-            print(f"  {label}  未配置模型档案")
-            continue
-        for row in rows:
-            tag = "（当前生效）" if row["id"] == active else ""
-            try:
-                base = model_check.validate_base(row["base"])
-                model = model_check.validate_model(row["model"])
-            except ValueError as exc:
-                print(f"  {label}  {row['model']}{tag}  ✗ {exc}")
-                ok = False
-                continue
-            # 方舟的模型名是别名，真实 id 带日期；管线里会映射，探测也必须先映射
-            if model_check.provider(base) == "ark":
-                model = resolve_model(model)
-            good, msg = model_check.probe(model, base, row.get("key") or key_for_base(base))
-            print(f"  {label}  {model}{tag}  {'✓' if good else '✗'} {msg}")
-            ok = ok and good
+        # 方舟的模型名是别名，真实 id 带日期；管线里会映射，探测也必须先映射
+        if model_check.provider(base) == "ark":
+            model = resolve_model(model)
+        good, msg = model_check.probe(model, base, row.get("key") or key_for_base(base))
+        print(f"  {model}{tag}  {'✓' if good else '✗'} {msg}")
+        ok = ok and good
     return ok
 
 
@@ -61,7 +61,7 @@ def doctor(models: bool = False) -> int:
         for _w in _cfg.warnings():
             print("  ⚠ " + _w)
     else:
-        print("配置文件 config.toml 未找到：模型档案回落到 <task>.json，密钥仅认环境变量")
+        print("配置文件 config.toml 未找到：模型与密钥均视为未配置")
     root = Path(__file__).resolve()
     while not (root / "pyproject.toml").is_file() and root != root.parent:
         root = root.parent

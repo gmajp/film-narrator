@@ -39,60 +39,80 @@ class ParseTableTest(unittest.TestCase):
 
 
 class MatchCfgTest(unittest.TestCase):
+    """画面匹配的配置链：项目 matching_model.json → config.toml → 空（由调用方报错）。
+
+    config 指到临时目录：否则会读到开发者机器的真实配置，本机有密钥就通过、
+    CI 干净环境就失败，测试结果随环境漂移。
+    """
+
+    DASH = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.fp = pathlib.Path(self.tmp.name) / "matching_model.json"
-        self._old_fp, self._old_block = R.MATCH_MODEL_FP, R._cfg.block
+        self._old_fp = R.MATCH_MODEL_FP
         R.MATCH_MODEL_FP = self.fp
-        # 模型档案也要指到临时目录：否则读到开发者机器的真实配置，
-        # 本机有密钥就通过、CI 干净环境就失败，测试结果随环境漂移。
+        from film_narrator.core import config as C
         from film_narrator.studio import model_settings as MS
-        self._MS = MS
-        self._old_home = MS.HOME
-        MS.HOME = pathlib.Path(self.tmp.name) / "profile-home"
-        MS.HOME.mkdir(parents=True, exist_ok=True)
-        self._profiles("qwen-plus")
+        self._C, self._MS = C, MS
+        self._old_path, self._old_home = C.CONFIG_PATH, MS.HOME
+        home = pathlib.Path(self.tmp.name) / "home"
+        home.mkdir()
+        C.CONFIG_PATH = home / "config.toml"
+        MS.HOME = home
+        C._cache.update(sig=None, data={}, error="")
+        self._cfg("qwen-plus")
 
     def tearDown(self):
         R.MATCH_MODEL_FP = self._old_fp
-        R._cfg.block = self._old_block
+        self._C.CONFIG_PATH = self._old_path
         self._MS.HOME = self._old_home
+        self._C._cache.update(sig=None, data={}, error="")
         self.tmp.cleanup()
 
-    def _profiles(self, *models, active=""):
-        rows = [{"id": m, "label": m, "model": m,
-                 "base": "https://dashscope.aliyuncs.com/compatible-mode/v1", "key": ""}
-                for m in models]
-        (self._MS.HOME / "match.json").write_text(json.dumps(
-            {"v": 1, "active": active or (rows[0]["id"] if rows else ""),
-             "profiles": rows}), encoding="utf-8")
+    def _cfg(self, *models, active="qwen-plus", extra=""):
+        lines = ["[providers.dashscope]", 'api_key = "sk-test"',
+                 f'base_url = "{self.DASH}"', ""]
+        for m in models:
+            lines += ["[[models]]", 'provider = "dashscope"', f'model = "{m}"', ""]
+        lines += ["[match]", f'model = "{active}"', extra, ""]
+        self._C.CONFIG_PATH.write_text("\n".join(lines), encoding="utf-8")
+        self._C._cache.update(sig=None, data={}, error="")
 
-    def test_profile_wins_and_extras(self):
+    def test_project_override_wins_and_extras(self):
         self.fp.write_text(json.dumps({"model": "qwen-plus", "label": "x", "batch_cap": 80,
                                        "max_tokens_per_row": 90, "enable_thinking": False}),
-                        encoding="utf-8")
+                           encoding="utf-8")
         self.assertEqual(R._match_model(), "qwen-plus")
         self.assertEqual(R._match_opt("batch_cap", 120), 80)
-        self.assertEqual(R._match_opt("tok_per_row", 120), 120)   # profile 里没写短名 → 回退默认
         self.assertEqual(R._match_extra(), {"enable_thinking": False})  # 控制键不外注入 body
 
     def test_config_chain_and_alias(self):
-        R._cfg.block = lambda t: {"model": None, "max_tokens_per_row": 90} if t == "match" else {}
-        self.assertEqual(R._match_model(), "qwen-plus")            # 项目文件无 model → 取档案生效项
-        self.assertEqual(R._match_opt("tok_per_row", 120), 90)     # 长名 max_tokens_per_row 互认
-        R._cfg.block = lambda t: {}
-        self.assertEqual(R._match_model(), "qwen-plus")            # 档案优先于 config
-        self.assertEqual(R._match_opt("batch_cap", 120), 120)
+        self.fp.write_text(json.dumps({"batch_cap": 80}), encoding="utf-8")
+        self._cfg("qwen-plus", active="")                       # 项目没选 → config 的 model
+        self.assertEqual(R._match_model(), "")
+        self.assertEqual(R._match_opt("tok_per_row", 120), 120)  # 项目没写 → 默认
+        self._cfg("qwen-max", active="qwen-max", extra="max_tokens_per_row = 90")
+        self.assertEqual(R._match_model(), "qwen-max")           # 生效项来自 config
+        self.assertEqual(R._match_opt("tok_per_row", 120), 90)   # 长名 max_tokens_per_row 互认
 
-    def test_broken_profile_falls_back(self):
+    def test_broken_project_file_falls_back_to_config(self):
         self.fp.write_text("{坏json", encoding="utf-8")
-        self.assertEqual(R._match_model(), "qwen-plus")            # 坏文件 → 退回档案
+        self.assertEqual(R._match_model(), "qwen-plus")
         self.assertEqual(R._match_extra(), {})
 
-    def test_no_profile_yields_empty_not_a_hardcoded_default(self):
-        """没有可用档案时返回空，由调用方报错——静默兜底会让界面显示与实际不一致。"""
-        self._profiles()
+    def test_no_selection_yields_empty_not_a_hardcoded_default(self):
+        """没选模型时返回空，由调用方报错——静默兜底会让界面显示与实际不一致。"""
+        self._cfg(active="")
         self.assertEqual(R._match_model(), "")
+
+    def test_snapshot_freezes_the_model_for_the_whole_batch(self):
+        """开工后改配置，正在跑的那一批仍用开工瞬间的模型。"""
+        R.job.pop("mdl", None)
+        self.assertEqual(R._match_snapshot()[0], "qwen-plus")
+        self._cfg("qwen-max", active="qwen-max")
+        self.assertEqual(R._match_model(), "qwen-max")      # 界面/下一次点开始是新模型
+        self.assertEqual(R.job["mdl"], "qwen-plus")          # 本批仍用锁定值
 
 
 class AutobakTest(unittest.TestCase):

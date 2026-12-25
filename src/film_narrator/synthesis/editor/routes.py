@@ -95,7 +95,17 @@ def _tts_secret(name):
 
 def _moss_cfg():
     c=_vj(TTS_CFG,{}); return c.get("MOSS_API_KEY","") or _tts_secret("MOSS_API_KEY"), c.get("MOSS_TTS_MODEL","moss-tts-2.0-flash-preview"), c.get("MOSS_BASE","https://api.mosi.cn/v1"), (c.get("voices") or {})
-def voice_sel(): return _vj(VOICE_SEL,{"mode":_cfg.tts_engine()})   # 默认引擎取 config [tts].engine，无则 edge
+VOICE_SNAP={}   # 配音任务开工瞬间锁定的音色；剪辑台同时只跑一个任务（runjob 的 busy 闸门），
+                # 合成跑在线程池里，threading.local 传不进去，故用模块级单任务快照
+def voice_sel():
+    """音色选择。
+
+    配音任务读开工瞬间锁定的快照（VOICE_SNAP）：一批几十上百行，中途改了音色
+    会让前半批和后半批用两种声音，成片里听起来就是"声音跳了"。
+    界面请求没有快照，永远现读，显示的即当前选择。
+    """
+    if VOICE_SNAP: return dict(VOICE_SNAP)
+    return _vj(VOICE_SEL,{"mode":_cfg.tts_engine()})   # 默认引擎取 config [tts].engine，无则 edge
 _EDGE_ZH={"Xiaoxiao":"晓晓","Xiaoyi":"晓伊","Yunxi":"云希","Yunjian":"云健","Yunyang":"云扬","Yunhao":"云浩",
  "Yunxia":"云夏","Yunfeng":"云丰","Yunye":"云夜","Yunzhou":"云舟","Yunze":"云泽","Xiaobei":"晓北","Xiaoni":"晓妮",
  "Xiaoxuan":"晓萱","Xiaoqian":"晓倩","Xiaorui":"晓睿","Xiaoshuang":"晓双","Xiaowei":"晓伟","Xiaoxue":"晓雪",
@@ -305,7 +315,8 @@ def vf_for(r):
     X,Y,CW,CH=box_px(r); ph=pic_h(r)
     # 画面铺满(不缩、不letterbox) + 下方额外一条字幕带
     return "crop=%d:%d:%d:%d,scale=1920:%d,pad=1920:%d:0:0,setsar=1,fps=30"%(CW,CH,X,Y,ph,ph+CAPBAND)
-job={"busy":False,"done":0,"total":0,"msg":"","phase":"","stop":False,"stopped":False,"kind":""}
+# mdl/base/key：本次任务开工瞬间锁定的模型配置，整批复用（见 _match_snapshot）
+job={"busy":False,"done":0,"total":0,"msg":"","phase":"","stop":False,"stopped":False,"kind":"", "mdl":"","base":"","key":""}
 STOP={"v":False}
 L=[]  # rows: dict idx,text,start,end,note
 lock=threading.RLock()
@@ -1179,6 +1190,23 @@ def _match_target():
 
 def _match_model():
     return _match_target()[0]
+
+def _match_snapshot():
+    """整批匹配开工瞬间锁定 (model, base, key)，此后所有调用都用它。
+
+    中途改设置只影响下一次点【开始】。一次匹配要发几十个请求、跑几分钟，
+    不设快照就会前半批用一个模型、后半批用另一个，结果混在一起；
+    期间把模型删掉更会让跑到一半的任务断在中途。
+    """
+    mdl, base, key = _match_target()
+    if not mdl:
+        raise RuntimeError("未选择画面匹配模型：请在剪辑台上方选择，或在「设置 · 大模型设置」为对应厂商填写 API Key")
+    if not base:
+        raise RuntimeError("画面匹配模型 %s 没有可用端点：请在「设置 · 大模型设置」登记其厂商" % mdl)
+    if not key:
+        raise RuntimeError("画面匹配模型 %s 没有可用密钥：请在「设置 · 大模型设置」为对应厂商填写 API Key" % mdl)
+    job.update(mdl=mdl, base=base, key=key)
+    return mdl, base, key
 SESS={"res":{},"texts":{},"usage":{"calls":0,"prompt":0,"cached":0,"compl":0},"ssig":""}
 def script_sig():
     import hashlib
@@ -1203,14 +1231,10 @@ def rows_sig(rows):
     return hashlib.md5("\n".join("%d|%s"%(r["idx"],r["text"]) for r in rows).encode()).hexdigest()[:12]
 def call_msgs(messages,maxtok=6000,prog=None):
     import urllib.request,time as _t
-    # 动态读 matching_model.json，改模型免重启；端点/密钥随模型走
-    mdl, base, key = _match_target()
-    if not mdl:
-        raise RuntimeError("未选择画面匹配模型：请在剪辑台上方选择，或在「设置 · 大模型设置」为对应厂商填写 API Key")
-    if not base:
-        raise RuntimeError("画面匹配模型 %s 没有可用端点：请在「设置 · 大模型设置」登记其厂商" % mdl)
-    if not key:
-        raise RuntimeError("画面匹配模型 %s 没有可用密钥：请在「设置 · 大模型设置」为对应厂商填写 API Key" % mdl)
+    # 读开工瞬间锁定的配置：端点/密钥随模型走，整批不中途换模型（见 _match_snapshot）
+    mdl, base, key = job.get("mdl") or "", job.get("base") or "", job.get("key") or ""
+    if not (mdl and base and key):
+        mdl, base, key = _match_snapshot()
     ep = base + "/chat/completions"
     b={"model":mdl,"messages":messages,"max_tokens":maxtok,"temperature":0.2,"stream":True,"stream_options":{"include_usage":True}}
     b.update(_match_extra())
@@ -1315,7 +1339,7 @@ def one_call(msg2,maxtok=16000,prog=None,raw_name=""):
     if raw_name:
         try:   # 留档模型原始输出（旧场级脚本有raw_dump，批量路径没有——崩盘时无法复盘格式）
             rd=SESS_FP.parent/"match_raw"; rd.mkdir(exist_ok=True)
-            (rd/(raw_name+".txt")).write_text("# model=%s maxtok=%d\n"%(_match_model(),maxtok)+out,encoding="utf-8")
+            (rd/(raw_name+".txt")).write_text("# model=%s maxtok=%d\n"%(job.get("mdl") or _match_model(),maxtok)+out,encoding="utf-8")
         except Exception as _e: print("[one_call] raw留档失败:",_e,flush=True)
     return parse_table(out)
 def batch_match(grp,base=0):
@@ -1453,6 +1477,7 @@ def _autobak(sess,fp):
 def run_rematch(todo,progress,force_new=False):
     _maybe_reload_script()   # 先同步 ① 的最新剧本(含编辑覆盖层)
     if not SCRIPT_TXT: raise RuntimeError("剧本未加载")
+    _match_snapshot()        # 配置在开工瞬间锁定，整批用同一个模型
     if SESS.get("ssig")!=script_sig() or not SESS.get("res"):
         try:
             _bk=_autobak(SESS,SESS_FP)
@@ -1509,7 +1534,11 @@ def run_rematch(todo,progress,force_new=False):
 
 def runjob(fn,kind=""):
     if job["busy"]: return False
-    job.update(busy=True,done=0,total=0,msg="",phase="",stop=False,stopped=False,kind=kind)
+    # 新任务从"无快照"起步：run_rematch 与音频生成在各自开工瞬间锁定配置，
+    # 免得上一轮的模型或音色被这一轮悄悄复用
+    job.update(busy=True,done=0,total=0,msg="",phase="",stop=False,stopped=False,kind=kind,
+               mdl="",base="",key="")
+    VOICE_SNAP.clear()   # 配置快照随任务重新锁定，不沿用上一轮
     def w():
         try:
             _TLS.u=kind or "job"; _TLS.b=None; _TLS.snap=_time_map()   # 后台任务线程同样打审计标记
@@ -1863,6 +1892,7 @@ class EditorRoutes:
                                 % _CLONE_LABEL.get(_vv.get("mode"), _vv.get("mode"))}); return
             def fn():
                 import concurrent.futures as cf
+                VOICE_SNAP.update(_vv)   # 开工锁定：整批同一音色，缓存文件名里的音色 hash 才前后一致
                 job["total"]=len(todo)
                 lock=threading.Lock(); cnt=[0]; chg=[]; fails=[]; fatal=[None]
                 def one(r):

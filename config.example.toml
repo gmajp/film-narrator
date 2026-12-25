@@ -23,25 +23,35 @@
     # thinking_budget = 8192           # thinking=budget 时的思考 token 预算
     # concurrency     = 6              # 并行窗数（1-32）
 
+# ===== 可选模型清单：一处添加，下面三个环节都能选到 =====
+# provider 引用上方注册过的服务商；端点没注册的才在这里写 base_url + api_key。
+# 首次启动若没配过，程序会按有密钥的厂商自动生成这份清单，这里给个手写示例。
+
+# [[models]]
+#     provider = "dashscope"
+#     model    = "qwen-plus"
+# [[models]]
+#     provider = "dashscope"
+#     model    = "deepseek-v4-pro"
+# [[models]]
+#     provider = "zhipu"                 # 需先在上方注册 [providers.zhipu]
+#     model    = "glm-4-plus"
+#     label    = "智谱"                   # 可省略，默认与 model 相同
+
+# ===== 三个文本环节 · 各自选一个清单里的模型当生效项 =====
+# 留空＝未选择，生成入口会拦住；写了清单里没有的名字，doctor 会提示、界面按未选择处理。
+
 [cast]
-    # ===== 角色表 · 非流式文本，按格式输出表格 =====
-    provider = "dashscope"
-    model    = "qwen-plus"
-    # 百炼上常用：qwen-plus / qwen3.7-flash / qwen3.8-max
-    # alternatives = ["qwen3.7-flash"]         # 比稿备选，出现在界面下拉
+    # 角色表 · 非流式文本，按格式输出表格
+    model = "qwen-plus"
 
 [narration]
-    # ===== 解说稿 · 流式文本，需长上下文与长篇输出 =====
-    provider = "dashscope"
-    model    = "kimi-k3.1-pro"
-    # 百炼上常用：kimi-k3.1-pro / deepseek-v4-pro / qwen4-max
-    # 豆包（在上方注册 [providers.ark] 后）：provider="ark", model="doubao-seed-2.1-pro"
-    # alternatives = ["deepseek-v4.1-flash", "qwen4-max"]
+    # 解说稿 · 流式文本，需长上下文与长篇输出
+    model = "kimi-k3.1-pro"
 
 [match]
-    # ===== 画面匹配 · 流式文本，返回镜头编号和匹配表 =====
-    provider = "dashscope"
-    model    = "qwen-plus"             # 画面匹配默认模型(实测性价比最优)；换其他模型后啰嗦档位请同步降 batch_cap
+    # 画面匹配 · 流式文本，返回镜头编号和匹配表
+    model    = "qwen-plus"             # 实测性价比最优；换啰嗦档位请同步降 batch_cap
     # batch_cap = 120                  # 每批待匹配行上限(均匀分批)
     # max_tokens_per_row = 120         # 每行 max_tokens 预算
 

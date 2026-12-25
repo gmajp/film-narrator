@@ -79,7 +79,7 @@ film-narrator studio
 
 ### 3. 配置 API Key
 
-打开创作台后，点击顶栏「⚙️ 设置」，填入百炼 API Key 即可使用全部功能。
+打开创作台后，点击项目库或工序页顶栏的「设置」，填入百炼 API Key 即可使用全部功能。
 
 也可以直接编辑 `~/.film-narrator/config.toml`：
 

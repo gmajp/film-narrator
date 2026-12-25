@@ -63,12 +63,33 @@ def _request(port, path, body=None, headers=None):
             return {"http": e.code}
 
 
-def _write_profiles(home: Path, task: str, rows, active):
+def _cfg_text(rows, using=""):
+    """config.toml 文本：[[models]] 清单 + 各环节的生效模型（新写法的唯一存储）。"""
+    lines = []
+    for row in rows:
+        lines.append("[[models]]")
+        if row.get("provider"):
+            lines.append(f'provider = "{row["provider"]}"')
+        lines.append(f'model = "{row["model"]}"')
+        if row.get("base"):
+            lines.append(f'base_url = "{row["base"]}"')
+        if row.get("key"):
+            lines.append(f'api_key = "{row["key"]}"')
+        if row.get("label"):
+            lines.append(f'label = "{row["label"]}"')
+        lines.append("")
+    for task in ("cast", "narration", "match"):
+        lines.append(f"[{task}]")
+        name = using.get(task, "") if isinstance(using, dict) else ""
+        lines.append(f'model = "{name}"')
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _write_cfg(home: Path, text):
     folder = home / ".film-narrator"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{task}.json").write_text(
-        json.dumps({"v": 1, "active": active, "profiles": rows}), encoding="utf-8"
-    )
+    (folder / "config.toml").write_text(text, encoding="utf-8")
 
 
 def test_dropdown_lists_local_profiles(tmp_path):
@@ -97,48 +118,55 @@ def test_dropdown_lists_local_profiles(tmp_path):
 
         cfg = tmp_path / ".film-narrator"
         cfg.mkdir(parents=True, exist_ok=True)
-        (cfg / "config.toml").write_text(
-            '[providers.dashscope]\napi_key = "dummy"\n', encoding="utf-8")
-        narration = cfg / "narration.json"
+        config_toml = cfg / "config.toml"
+        config_toml.write_text('[providers.dashscope]\napi_key = "dummy"\n', encoding="utf-8")
 
-        # 首次读取：按默认表落盘，且只落密钥可用的服务商（这台机器没有方舟 key）
+        # 首次读取：按内置种子把清单写进 config.toml，只写拿得到密钥的厂商
         first = _request(port, "/api/gen_model")
         assert first["configured"] is True and first["thinking"] is True
-        assert [o["model"] for o in first["options"]] == [
-            "kimi-k3.1-pro", "deepseek-v4.1-flash", "qwen3.8-max", "qwen3.8-flash", "qwen4-max"]
+        got = [o["model"] for o in first["options"]]
+        assert got[:1] == ["qwen-plus"]                   # 生效项排在最前
+        assert {"qwen3.7-flash", "kimi-k3.1-pro"} <= set(got[1:])
         assert not any(o["model"].startswith("doubao") for o in first["options"])
-        assert narration.is_file()
+        assert "[[models]]" in config_toml.read_text(encoding="utf-8")
+        assert not (cfg / "narration.json").exists()      # 不再另存档案文件
 
-        # 配置是唯一来源：换成自己的两个端点后，内置那批不再出现
+        # 配置是唯一来源：换成自己的清单后，内置那批不再出现
         rows = [{"model": "deepseek-v4-pro", "base": base, "key": "sk-keepme"},
                 {"model": "glm-4-plus", "base": base, "key": "sk-other", "label": "智谱"}]
-        _write_profiles(tmp_path, "narration", rows, "")
+        config_toml.write_text(
+            ('[providers.dashscope]\napi_key = "dummy"\n'
+             + _cfg_text(rows, {"narration": "glm-4-plus"})),
+            encoding="utf-8")
         listed = _request(port, "/api/gen_model")
         assert [o["label"] for o in listed["options"]] == ["deepseek-v4-pro", "智谱"]
         # 第三方端点不清楚思考字段语义，界面不再提供推理开关
         assert listed["thinking"] is False
         assert "sk-keepme" not in json.dumps(listed)
+        assert listed["model"] == listed["options"][1]["id"]      # 界面显示的就是要调用的
 
-        # 选择只改写 active，不动密钥；未知 id 一律拒绝
-        pid = listed["options"][1]["id"]
+        # 选择只改写生效项，不动密钥；未知 id 一律拒绝
+        pid = listed["options"][0]["id"]
         assert _request(port, "/api/gen_model", {"model": pid}, HDRS)["ok"] is True
-        assert json.loads(narration.read_text(encoding="utf-8"))["active"] == pid
+        assert 'model = "deepseek-v4-pro"' in config_toml.read_text(encoding="utf-8")
         assert _request(port, "/api/gen_model", {"model": "nope"}, HDRS)["ok"] is False
 
-        # 文件清空 → 界面给出未配置提示，不再偷偷回落到内置名单
-        _write_profiles(tmp_path, "narration", [], "")
+        # 清单清空 → 界面给出未配置提示，不偷偷回落到内置名单
+        config_toml.write_text(
+            '[providers.dashscope]\napi_key = "dummy"\n' + _cfg_text([], {"narration": ""}),
+            encoding="utf-8")
         empty = _request(port, "/api/gen_model")
         assert empty["options"] == [] and empty["configured"] is False and empty["model"] == ""
         assert _request(port, "/api/gen", {})["err"].startswith("未配置可用的解说稿模型")
         if os.name != "nt":
-            assert narration.stat().st_mode & 0o777 == 0o600
+            assert config_toml.stat().st_mode & 0o777 == 0o600
 
-        # 网页不接收密钥：文本任务的增删改一律拒绝
+        # 网页不接受模型清单的增删改：只有设置页那条路能写
         rejected = _request(port, "/api/model_settings",
                             {"task": "narration", "action": "add", "model": "x",
                              "base": base, "key": "sk-injected"}, HDRS)
-        assert "配置文件" in rejected["err"]
-        assert "sk-injected" not in narration.read_text(encoding="utf-8")
+        assert "config.toml" in rejected["err"]
+        assert "sk-injected" not in config_toml.read_text(encoding="utf-8")
         # 缺自定义头时连剧情理解也写不进去
         blocked = _request(port, "/api/model_settings",
                            {"task": "plot", "model": "qwen3.8-omni-flash"})
@@ -150,20 +178,21 @@ def test_dropdown_lists_local_profiles(tmp_path):
 
 
 def test_cli_probe_never_prints_keys(tmp_path, monkeypatch, capsys):
-    from film_narrator.studio import model_settings as profiles
+    """doctor --models 逐个探测清单里的模型，任何输出都不带密钥。"""
+    from film_narrator.core import config as cfgmod
 
-    monkeypatch.setattr(profiles, "HOME", tmp_path / ".film-narrator")
+    monkeypatch.setattr(cfgmod, "CONFIG_PATH", tmp_path / "config.toml")
     stub = ThreadingHTTPServer(("127.0.0.1", 0), _Stub)
     good = f"http://127.0.0.1:{stub.server_address[1]}/v1"
     threading.Thread(target=stub.serve_forever, daemon=True).start()
     try:
-        _write_profiles(tmp_path, "narration",
-                        [{"model": "ok-model", "base": good, "key": "sk-secret-1"},
-                         {"model": "no-model", "base": good, "key": "sk-secret-2"}], "")
-        _write_profiles(tmp_path, "match",
-                        [{"model": "x", "base": "https://nope.invalid/v1",
-                          "key": "sk-secret-3"}], "")
-        monkeypatch.setattr(profiles, "HOME", tmp_path / ".film-narrator")
+        (tmp_path / "config.toml").write_text(
+            _cfg_text([
+                {"model": "ok-model", "base": good, "key": "sk-secret-1"},
+                {"model": "no-model", "base": good, "key": "sk-secret-2"},
+                {"model": "x", "base": "https://nope.invalid/v1", "key": "sk-secret-3"},
+            ], {"cast": "ok-model", "narration": "no-model", "match": "x"}),
+            encoding="utf-8")
         from film_narrator import environment
 
         assert environment.check_models() is False

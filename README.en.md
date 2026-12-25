@@ -88,7 +88,7 @@ if (!(Test-Path "$HOME/.film-narrator/config.toml")) {
 notepad "$HOME/.film-narrator/config.toml"
 ```
 
-Filling the DashScope key under `[providers.dashscope]` and the Tavily key under `[tavily]` is enough for the default flow. Each capability block (`[cast]`, `[narration]`, `[match]`) already sets a default model; add more under `alternatives` to compare them from the studio step 2 dropdown (scene analysis is fixed to `qwen3.8-omni-flash`). See the [configuration guide](docs/providers.md) for where to get keys and full setup.
+Filling the DashScope key under `[providers.dashscope]` and the Tavily key under `[tavily]` is enough for the default flow. On first run the app writes a ready-to-use model list into `[[models]]` in the same file, so you can switch models from any studio step's dropdown and compare drafts; add or remove entries there (or in Settings) to change the choices. Each step's active model is set by its own `[cast]` / `[narration]` / `[match]` block. Scene analysis is fixed to `qwen3.8-omni-flash`. See the [configuration guide](docs/providers.md) for where to get keys and full setup.
 
 By default, the app sends keyframes, audio clips and text to online services. Usage charges may apply.
 

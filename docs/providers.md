@@ -35,54 +35,46 @@ api_key = ""          # 联网搜索
 
 生成角色表前会检查 `TAVILY_API_KEY` 是否已填写。资料收集优先复用缓存或直接抓取网页，维基百科直连失败时可通过 Tavily Extract 提取正文。已有缓存时可能不会产生 Tavily 调用。
 
-**模型的唯一来源是本机配置文件，代码里不保留可选模型列表。** 创作台第一次读取某个任务时，会按上表生成对应的配置文件，只写入密钥可用的服务商；此后界面与管线都只读这个文件。改模型就改文件，改完重开创作台生效。
+**模型与密钥的唯一来源都是 `config.toml`，代码里不保留可选模型列表，也不再另存 `<task>.json` 档案。** 可选模型是一份全局清单 `[[models]]`：一处添加，角色表／解说稿／画面匹配的下拉都能选到同一个模型；每个能力块只留一个 `model` 表示本环节当前用哪个。创作台第一次读取时，会按上表把密钥可用的服务商写进这份清单；此后界面显示与生成执行都只读它。改模型可以在网页「设置 · 大模型设置」做，也可以直接编辑文件，保存即生效、无需重启。
 
-② 解说稿的模型下拉列出 `narration.json` 里的全部档案，可以来回切换对比稿子效果。角色表与画面匹配没有下拉，直接采用各自文件里的生效档案。剧情理解受全模态能力限制，只支持 `qwen3.8-omni-flash`，在 **① 内容理解 → 模型设置** 里调整生成参数。
+```toml
+# 可选模型清单（一处添加，三个环节都能选）
+[[models]]
+provider = "dashscope"          # 引用 [providers.dashscope] 的端点与密钥
+model    = "deepseek-v4-pro"
 
-`cast.json`、`narration.json`、`match.json` 共用同一格式：
+[[models]]
+provider = "zhipu"
+model    = "glm-4-plus"
+label    = "智谱"                # 可省略，默认与 model 相同，用于下拉里区分
 
-```json
-{
-  "v": 1,
-  "active": "1a2b3c4d",
-  "profiles": [
-    {
-      "id": "1a2b3c4d",
-      "model": "deepseek-v4-pro",
-      "base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-      "key": ""
-    },
-    {
-      "id": "5e6f7a8b",
-      "model": "glm-4-plus",
-      "base": "https://open.bigmodel.cn/api/paas/v4",
-      "key": "你的智谱密钥",
-      "label": "智谱"
-    }
-  ]
-}
+# 各环节当前使用的模型（必须是上面清单里的名字；留空＝未选择）
+[narration]
+model = "deepseek-v4-pro"
 ```
 
-- `key` 留空表示复用该服务商在 `config.toml` 的 `[providers.*]` 里注册的密钥（百炼、方舟内置识别）；第三方端点的密钥推荐在 `config.toml` 的 `[providers]` 注册（见下），也可直接写在该档案的 `key` 里。密钥只留在本机，权限 `0600`，不回传页面、不写入仓库。
-- `active` 填档案 `id`；留空或指向不存在的 id 时使用第一个档案。`id` 是模型名与地址拼接后的 8 位散列，自动生成的文件里已经写好。
-- `label` 可省略，默认与 `model` 相同，用于在下拉里区分同名模型。
-- 档案全部删掉后下拉不再回落到任何默认值，界面会提示未配置。
+- `provider` 指向 `[providers.*]` 里注册过的服务商，端点和密钥都取自那里，清单行里不再重复写密钥。第三方端点若没在 `[providers]` 注册，可在 `[[models]]` 行里直接写 `base_url` + `api_key`。密钥只留在本机，权限 `0600`，不回传页面、也不经网页写入。
+- 能力块的 `model` 填了清单里没有的名字，`film-narrator doctor` 会提示，界面按未选择处理——不会悄悄换成别的模型，做到"界面显示哪个、就跑哪个"。
+- 工序页的下拉只列已配密钥、真能跑的模型；把某环节选用的模型从清单里删掉，该环节回到未选择并拦住生成。剧情理解受全模态能力限制，只支持 `qwen3.8-omni-flash`，在 **① 内容理解 → 模型设置** 里调整生成参数。
 
 ## 接入第三方厂商
 
-除内置的百炼、火山方舟外，任意 OpenAI 兼容端点都可在 `config.toml` 里注册后直接选用，无需再改 JSON：
+除内置的百炼、火山方舟外，任意 OpenAI 兼容端点都可在 `config.toml` 里注册后直接选用：
 
 ```toml
 [providers.zhipu]
 base_url = "https://open.bigmodel.cn/api/paas/v4"
 api_key  = "你的智谱key"
 
-[narration]
-provider = "zhipu"      # 让解说稿走智谱
+[[models]]
+provider = "zhipu"      # 把智谱的模型加进可选清单
 model    = "glm-4.7"
+
+[narration]
+model    = "glm-4.7"    # 让解说稿用它
 ```
 
-能力块里写 `provider = "名字"` 即走对应端点与密钥；不写则默认百炼，模型名 `doubao*` 自动走方舟。也可以不注册 provider，直接在块里写行内 `base_url` + `api_key`。程序按 `base_url` 实时命中密钥，改完重开创作台生效。`provider` 指向未注册的名字、或 `providers` 填了 `api_key` 却缺 `base_url`（非内置商），`film-narrator doctor` 会提示。
+清单条目写 `provider = "名字"` 即走对应端点与密钥；模型名 `doubao*` 未写 provider 时自动归到方舟。也可以不注册 provider，直接在 `[[models]]` 行里写 `base_url` + `api_key`。程序按 `base_url` 实时命中密钥，改完即生效。`provider` 指向未注册的名字、或 `providers` 填了 `api_key` 却缺 `base_url`（非内置商），`film-narrator doctor` 都会提示。
 
 配置完成后校验：
 

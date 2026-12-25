@@ -103,6 +103,8 @@ _BUILTIN: dict = {
 BUILTIN_BASE = {k: v["base_url"] for k, v in _BUILTIN.items()}
 
 CAPABILITIES = ("plot", "cast", "narration", "match")
+TEXT_TASKS = ("cast", "narration", "match")   # 从 [[models]] 清单里挑生效模型的环节
+POOL_HEADER = "[[models]]"                    # 可选模型清单的表头
 PLOT_MODEL = "qwen3.8-omni-flash"
 THINKING_MODES = ("default", "off", "budget", "low", "medium", "high")
 
@@ -201,9 +203,17 @@ def _block_rows(task: str) -> list:
 
 
 def capability_blocks() -> dict:
-    """{task: {"active": 模型名, "profiles": [{model, base, key}, ...]}}，四个能力。"""
+    """{task: {"active": 模型名, "profiles": [{model, base, key, label}, ...]}}。
+
+    文本环节的清单来自 [[models]]（一处添加，三个环节都能选）；plot 的模型是固定的，
+    仍读它自己的块。
+    """
     out = {}
     for task in CAPABILITIES:
+        if task in TEXT_TASKS:
+            stated = task_models(task)
+            out[task] = {"active": stated["active"], "profiles": stated["models"]}
+            continue
         rows = _block_rows(task)
         active = rows[0]["model"] if rows else ""
         out[task] = {"active": active, "profiles": rows}
@@ -220,13 +230,16 @@ def models() -> dict:
 
 
 def key_for_base_url(base: str) -> str:
-    """按接口地址命中已登记的密钥（[providers] 与能力块行内 key 都算）。"""
+    """按接口地址命中已登记的密钥（[providers]、清单行内 key、能力块行内 key 都算）。"""
     b = (base or "").strip().rstrip("/")
     if not b:
         return ""
     for prov in providers().values():
         if prov["base_url"] == b and prov["api_key"]:
             return prov["api_key"]
+    for row in model_pool():
+        if row["base"] == b and row["key"]:
+            return row["key"]
     for task in CAPABILITIES:
         for row in _block_rows(task):
             if row["base"] == b and row["key"]:
@@ -292,13 +305,14 @@ def plot_params() -> dict:
 
 
 # 已知结构白名单：出现未知段/键即告警，避免拼错静默失效
-KNOWN_BLOCKS = {"providers", "plot", "cast", "narration", "match", "tavily", "tts", "advanced"}
+KNOWN_BLOCKS = {"models", "providers", "plot", "cast", "narration", "match",
+                "tavily", "tts", "advanced"}
 KNOWN_BLOCK_FIELDS = {
     "plot": {"provider", "model", "api_key", "base_url", "frames", "units",
              "max_output_tokens", "thinking", "thinking_budget", "concurrency"},
-    "cast": {"provider", "model", "api_key", "base_url", "alternatives"},
-    "narration": {"provider", "model", "api_key", "base_url", "alternatives"},
-    "match": {"provider", "model", "api_key", "base_url", "alternatives",
+    "cast": {"provider", "model", "api_key", "base_url", "alternatives", "label"},
+    "narration": {"provider", "model", "api_key", "base_url", "alternatives", "label"},
+    "match": {"provider", "model", "api_key", "base_url", "alternatives", "label",
               "batch_cap", "max_tokens_per_row"},
     "tavily": {"api_key", "depth"},
     "tts": {"engine", "api_key", "baidu_api_key", "baidu_secret_key"},
@@ -323,6 +337,11 @@ def warnings() -> list:
         for k in b:
             if k not in KNOWN_BLOCK_FIELDS[task]:
                 out.append(f"未知配置项 {task}.{k}")
+        pool_names = {r["model"] for r in model_pool()}
+        _dm = _s(b.get("model"))
+        if task in TEXT_TASKS and _dm and pool_names and _dm not in pool_names:
+            out.append(f"{task}.model 写了 {_dm}，但它不在 [[models]] 清单里，"
+                       f"该环节视为未选择")
         if task == "plot" and _s(b.get("model")) and _s(b["model"]) != PLOT_MODEL:
             out.append(f"plot.model 固定为 {PLOT_MODEL}，配置被忽略")
         if task == "plot" and _s(b.get("provider")) not in ("", "dashscope", "qwen", "llm"):
@@ -411,24 +430,43 @@ base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 # ═══════════════════════════════════════════════════════
 
 [plot]
-# 剧本生成（固定 qwen3.9-omni-flash，只能走百炼）
+# 剧本生成（模型固定，只能走百炼）
 provider = "dashscope"
-model = "qwen3.9-omni-flash"
+model = "qwen3.8-omni-flash"
+
+# ═══════════════════════════════════════════════════════
+# 可选模型清单：一处添加，角色表／解说稿／画面匹配都能选
+# 网页「设置 · 大模型设置」保存的就是这里，手工编辑同样生效
+# provider 引用上面注册过的服务商；端点没注册的才需要写 base_url + api_key
+# ═══════════════════════════════════════════════════════
+
+# [[models]]
+# provider = "dashscope"
+# model = "qwen-plus"
+
+# [[models]]
+# provider = "deepseek"
+# model = "deepseek-chat"
+
+# [providers.deepseek]            # 要用上面这条，先把这家注册好
+# api_key = ""
+# base_url = "https://api.deepseek.com"
+
+# ═══════════════════════════════════════════════════════
+# 各环节当前使用的模型（必须是上面清单里的名字；留空＝未选择）
+# 首次启动没配过时，网页会自动按有密钥的厂商生成这一份清单
+# ═══════════════════════════════════════════════════════
 
 [cast]
-# 角色识别
-provider = "dashscope"
 model = "qwen-plus"
 
 [narration]
-# 解说文案（可换 openai/deepseek/moonshot 等）
-provider = "dashscope"
 model = "qwen-plus"
 
 [match]
-# 画面匹配
-provider = "dashscope"
-model = "deepseek-v4-pro"
+model = "qwen-plus"
+# batch_cap = 120                  # 每批匹配行上限
+# max_tokens_per_row = 120         # 每行输出预算
 
 # ═══════════════════════════════════════════════════════
 # TTS 配音（默认 edge，免费无需 key）
@@ -464,3 +502,220 @@ def ensure_config() -> bool:
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH.write_text(CONFIG_TEMPLATE, encoding="utf-8")
     return True
+
+
+# ── 可选模型清单 [[models]]：一处添加，三个环节共用 ────────────────────────────
+def _resolve_row(spec: dict, provs: dict) -> dict:
+    """一条模型声明 -> {model, base, key, provider, label}。
+
+    端点优先级：行内 base_url > 行内 provider > 按模型名推断（方舟 doubao/-seed 系列）。
+    密钥优先级：行内 api_key > 该端点在 [providers.*] 里的密钥——密钥正常只存一份。
+    """
+    model = _s(spec.get("model"))
+    if not model:
+        return {}
+    pname = _s(spec.get("provider"))
+    base = _s(spec.get("base_url")) or (provs.get(pname, {}).get("base_url") if pname else "")
+    if not base:
+        low = model.lower()
+        base = BUILTIN_BASE["ark" if (low.startswith("doubao") or "-seed" in low) else "dashscope"]
+    base = base.rstrip("/")
+    key = _s(spec.get("api_key"))
+    if not key:
+        for prov in provs.values():
+            if prov["base_url"] == base and prov["api_key"]:
+                key = prov["api_key"]
+                break
+    return {"model": model, "base": base, "key": key, "provider": pname,
+            "label": _s(spec.get("label")) or model}
+
+
+def model_pool() -> list:
+    """[[models]] -> 清单条目。同一 (model, base) 只认第一条，重复登记不会互相覆盖。"""
+    provs = providers()
+    out, seen = [], set()
+    for spec in (load().get("models") or []):
+        if not isinstance(spec, dict):
+            continue
+        row = _resolve_row(spec, provs)
+        if row and (row["model"], row["base"]) not in seen:
+            seen.add((row["model"], row["base"]))
+            out.append(row)
+    return out
+
+
+def pool_of_provider(provider: str) -> list:
+    """某服务商在清单里的模型名——设置页与工序页二级下拉的数据源。"""
+    return [r["model"] for r in model_pool() if r["provider"] == provider]
+
+
+def _legacy_rows(task: str) -> list:
+    """旧写法（块内 provider/model/alternatives）-> 同端点的清单条目。
+
+    清单已收进 [[models]]，但已有用户的配置还写着旧形式：读的时候展开成条目，
+    不改文件也能跑；下次由登记层写回新形式。
+    """
+    b = block(task)
+    if not isinstance(b, dict) or not b:
+        return []
+    # 只有真的写了旧键（provider/base_url/api_key/alternatives）才算旧配置：
+    # 新写法的块里只有一个 model，它必须能在清单里找到，找不到就如实报错，
+    # 不能在这里替它编出一个端点——那是"界面显示一个、实际调用另一个"的老毛病。
+    if not (any(k in b for k in ("provider", "base_url", "api_key")) or b.get("alternatives")):
+        return []
+    provs = providers()
+    pname = _s(b.get("provider"))
+    pbase = _s(b.get("base_url")) or (provs.get(pname, {}).get("base_url") if pname else "")
+    pkey = _s(b.get("api_key"))
+    names = [_s(b.get("model"))] + [_s(x) for x in (b.get("alternatives") or [])]
+    out, seen = [], set()
+    for pos, nm in enumerate(names):
+        if not nm or nm in seen:
+            continue
+        seen.add(nm)
+        spec = {"model": nm, "provider": pname}
+        if pbase:
+            spec["base_url"] = pbase
+        if pos == 0 and pkey:
+            spec["api_key"] = pkey
+        row = _resolve_row(spec, provs)
+        if row:
+            out.append(row)
+    return out
+
+
+def block_model(task: str) -> str:
+    """块里显式写的生效模型名，不做任何回落。
+
+    登记层要的是"用户选了哪个"，不是"没选时该用哪个"：在这里回落会让界面显示的
+    模型和实际调用的模型不是一回事。
+    """
+    b = block(task)
+    return _s(b.get("model")) if isinstance(b, dict) else ""
+
+
+def stated(task: str):
+    """该环节是否显式选过模型：True 选了 / False 没写过 / None 写了但留空（＝未选择）。
+
+    登记层靠它区分"没配过（该按默认清单生成）"与"配过又清空了（尊重未选择）"，
+    否则用户删掉模型后重启，被删的会自己长回来。
+    """
+    b = block(task)
+    if not isinstance(b, dict) or not b:
+        return False
+    if "model" in b:
+        return True if _s(b.get("model")) else None
+    if _s(b.get("provider")) or _s(b.get("base_url")) or b.get("alternatives"):
+        return True
+    return False
+
+
+def task_models(task: str) -> dict:
+    """文本环节 -> {active, declared, models}，界面与生成共用的唯一读入口。
+
+    清单是 [[models]]；块里的 model 是本环节生效项。只有旧写法（块内
+    provider/model/alternatives、且还没有 [[models]]）才把块内容展开成清单——
+    新写法的块 model 是"选了哪个"，不是"有哪些可选"，混进来会让删掉的模型复活。
+    """
+    pool = model_pool()
+    if not pool:
+        pool = _legacy_rows(task)
+    names = [r["model"] for r in pool]
+    declared = _s(block(task).get("model"))
+    active = declared if declared in names else (names[0] if names else "")
+    return {"active": active, "declared": declared, "models": pool}
+
+
+def edit_pool(rows: list) -> None:
+    """整段重写 [[models]] 清单，其余段落与注释原样保留。
+
+    清单由程序维护，统一收在文件末尾，比散在每个能力块里好读：
+    一处添加，角色表／解说稿／画面匹配都能选到同一个模型。
+    """
+    if not CONFIG_PATH.exists():
+        raise ValueError("配置文件不存在，请先运行 film-narrator 生成 config.toml")
+    for row in rows or []:
+        for value in (row.get("provider"), row.get("model"), row.get("base_url"),
+                      row.get("api_key"), row.get("label")):
+            if isinstance(value, str) and value:
+                safe_scalar(value, "配置值")
+    lines = CONFIG_PATH.read_text(encoding="utf-8").splitlines()
+    kept, i = [], 0
+    while i < len(lines):
+        if lines[i].strip() == POOL_HEADER:
+            i += 1
+            while i < len(lines) and not lines[i].strip().startswith("["):
+                i += 1              # 条目内的键值行整段丢弃，由下面的新清单替换
+            while kept and not kept[-1].strip():
+                kept.pop()
+            continue
+        kept.append(lines[i])
+        i += 1
+    while kept and not kept[-1].strip():
+        kept.pop()
+    body = ["", "# ── 可选模型清单（设置页维护：一处添加，角色表／解说稿／画面匹配都能选）", ""]
+    for row in rows or []:
+        body.append(POOL_HEADER)
+        for key in ("provider", "model", "label", "base_url", "api_key"):
+            value = _s(row.get(key))
+            if value:
+                body.append(f'{key} = "{value}"')
+        body.append("")
+    save_text("\n".join(kept + body).rstrip("\n") + "\n")
+
+
+def edit_task_fields(task: str, scalars: dict, drop_keys=()) -> None:
+    """就地改写 [task] 块里的若干标量键，保住注释与其余行。
+
+    块不存在时在末尾补一个——环节选过就要留下记录，否则重启后又回到默认。
+    drop_keys 用来清掉旧写法的残留键。调用方负责并发串行（见 model_registry 的锁）。
+    """
+    if task not in CAPABILITIES:
+        raise ValueError(f"未知配置段: {task}")
+    if not CONFIG_PATH.exists():
+        raise ValueError("配置文件不存在，请先运行 film-narrator 生成 config.toml")
+    for value in scalars.values():
+        if isinstance(value, str):
+            safe_scalar(value, "配置值")
+    lines = CONFIG_PATH.read_text(encoding="utf-8").splitlines()
+    head = f"[{task}]"
+    try:
+        start = next(i for i, ln in enumerate(lines) if ln.strip() == head)
+    except StopIteration:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.append(head)
+        start = len(lines) - 1
+    end = next((i for i in range(start + 1, len(lines))
+                if lines[i].strip().startswith("[[") or (
+                    lines[i].strip().startswith("[")
+                    and not lines[i].strip().startswith("[["))),
+               len(lines))
+    body, dropping = [], False
+    drop = set(drop_keys) | set(scalars)
+    for ln in lines[start + 1:end]:
+        s = ln.strip()
+        if s.startswith("[["):
+            dropping = True            # 表数组段落不属于本块的标量键，整段留原样
+        elif s.startswith("["):
+            dropping = False
+        if dropping:
+            body.append(ln)
+            continue
+        if s and not s.startswith("#") and "=" in s and s.split("=", 1)[0].strip() in drop:
+            continue
+        body.append(ln)
+    for key, value in scalars.items():
+        if isinstance(value, bool):
+            rendered = "true" if value else "false"
+        elif isinstance(value, int):
+            rendered = str(value)
+        elif value in ("", None):
+            rendered = '""'
+        else:
+            rendered = f'"{value}"'
+        body.append(f"    {key} = {rendered}")
+    while body and not body[-1].strip():
+        body.pop()
+    lines[start + 1:end] = body
+    save_text("\n".join(lines).rstrip("\n") + "\n")

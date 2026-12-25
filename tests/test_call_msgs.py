@@ -6,6 +6,7 @@ import unittest
 import urllib.error
 from unittest import mock
 
+from film_narrator.core import config as CFG
 from film_narrator.synthesis.editor import routes as R
 
 
@@ -37,21 +38,29 @@ class Base(unittest.TestCase):
         R.job = {}
         R.keysrc = mock.Mock(key=mock.Mock(return_value="testkey"))
         self.tmp = tempfile.TemporaryDirectory()
-        R.MATCH_MODEL_FP = pathlib.Path(self.tmp.name) / "matching_model.json"
+        home = pathlib.Path(self.tmp.name)
+        R.MATCH_MODEL_FP = home / "matching_model.json"
         R.MATCH_MODEL_FP.write_text('{"model":"test-model"}', encoding="utf-8")
-        # call_msgs 现在按模型解析端点与密钥，因此 test-model 必须是已登记的 match 档案
-        MS.HOME = pathlib.Path(self.tmp.name) / "profile-home"
-        MS.HOME.mkdir(parents=True, exist_ok=True)
-        (MS.HOME / "match.json").write_text(json.dumps({
-            "v": 1, "active": "p1", "profiles": [
-                {"id": "p1", "label": "test-model", "model": "test-model",
-                 "base": "https://example.test/v1", "key": "testkey"}]}), encoding="utf-8")
+        # 端点与密钥来自唯一的存储 config.toml：测试环境必须自带一份，
+        # 否则会读到开发者机器上的真实配置——本机有 key 就通过、CI 就失败。
+        self._CFG = CFG
+        self._old_cfg = CFG.CONFIG_PATH
+        CFG.CONFIG_PATH = home / "config.toml"
+        self._config('[[models]]\nmodel = "test-model"\n'
+                     'base_url = "https://example.test/v1"\napi_key = "testkey"\n'
+                     '[match]\nmodel = "test-model"\n')
         self.p_sleep = mock.patch("time.sleep")
         self.p_sleep.start()
+
+    def _config(self, text):
+        CFG.CONFIG_PATH.write_text(text, encoding="utf-8")
+        CFG._cache.update(sig=None, data={}, error="")
 
     def tearDown(self):
         self.p_sleep.stop()
         R.SESS, R.job, R.keysrc, R.MATCH_MODEL_FP, self._MS.HOME = self._old
+        self._CFG.CONFIG_PATH = self._old_cfg
+        self._CFG._cache.update(sig=None, data={}, error="")
         self.tmp.cleanup()
 
     def _urlopen(self, seq):
@@ -111,10 +120,9 @@ class CallMsgsTest(Base):
 
     def test_missing_key_raises_before_network(self):
         """档案没带 key、环境变量与 config 也取不到时，必须在发请求前失败。"""
-        (self._MS.HOME / "match.json").write_text(json.dumps({
-            "v": 1, "active": "p1", "profiles": [
-                {"id": "p1", "label": "test-model", "model": "test-model",
-                 "base": "https://example.test/v1", "key": ""}]}), encoding="utf-8")
+        self._config('[[models]]\nmodel = "test-model"\n'
+                     'base_url = "https://example.test/v1"\n'
+                     '[match]\nmodel = "test-model"\n')
         R.keysrc = mock.Mock(key=mock.Mock(return_value=""))
         with mock.patch("film_narrator.core.secrets.key_for_base", return_value=""), \
              mock.patch("urllib.request.urlopen") as u:
