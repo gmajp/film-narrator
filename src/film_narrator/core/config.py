@@ -640,7 +640,8 @@ def edit_pool(rows: list) -> None:
             if isinstance(value, str) and value:
                 safe_scalar(value, "配置值")
     lines = CONFIG_PATH.read_text(encoding="utf-8").splitlines()
-    kept, i = [], 0
+    kept: list[str] = []
+    i = 0
     while i < len(lines):
         if lines[i].strip() == POOL_HEADER:
             i += 1
