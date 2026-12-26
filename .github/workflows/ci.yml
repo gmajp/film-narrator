@@ -40,6 +40,7 @@ jobs:
   platforms:
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.os == 'macos-latest' }}   # 公共仓库 mac 共享池排队数小时，超时/取消不作红灯；windows 仍阻断
+    timeout-minutes: 45                                 # 排队+执行总时长上限，防 GitHub 15h 强制 cancel 绕过 continue-on-error
     strategy:
       fail-fast: false          # 一个平台失败不连带 cancel 另一个，保留完整跨平台结论
       matrix:
