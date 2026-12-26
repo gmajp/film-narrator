@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """视频合成路由、时间轴和渲染任务。"""
 import json,re,os,sys,threading,subprocess,hashlib,wave,asyncio,urllib.parse,pathlib
+from collections import OrderedDict
 from pathlib import Path
 
 try:
@@ -82,6 +83,7 @@ load_cues()
 
 # ── 配音音色选择：旁白(edge_tts) / 克隆(MOSS) ──
 TTS_CFG=ROOT/"src/film_narrator/studio"/"state"/"tts_config.json"
+FAV_FP=ROOT/"src/film_narrator/studio"/"state"/"voice_favs.json"   # 音色收藏（全局，跨项目共用）
 def _vj(fp,d):
     try: return json.loads(Path(fp).read_text(encoding="utf-8"))
     except Exception: return d
@@ -110,13 +112,167 @@ _EDGE_ZH={"Xiaoxiao":"晓晓","Xiaoyi":"晓伊","Yunxi":"云希","Yunjian":"云�
  "Yunxia":"云夏","Yunfeng":"云丰","Yunye":"云夜","Yunzhou":"云舟","Yunze":"云泽","Xiaobei":"晓北","Xiaoni":"晓妮",
  "Xiaoxuan":"晓萱","Xiaoqian":"晓倩","Xiaorui":"晓睿","Xiaoshuang":"晓双","Xiaowei":"晓伟","Xiaoxue":"晓雪",
  "Xiaochen":"晓辰","Xiaoqiu":"晓秋","Xiaomo":"晓墨","Xiaohan":"晓涵","HsiaoChen":"晓臻","HsiaoYu":"晓雨","YunJhe":"云哲"}
-# Edge 内置旁白音色目录：固定列表，无需用户"添加"
-EDGE_VOICES=[("zh-CN-XiaoxiaoNeural","晓晓 · 温柔女声"),("zh-CN-XiaoyiNeural","晓伊 · 甜美女声"),
- ("zh-CN-YunxiNeural","云希 · 阳光男声"),("zh-CN-YunjianNeural","云健 · 磁性男声"),
- ("zh-CN-YunyangNeural","云扬 · 播报男声"),("zh-CN-YunhaoNeural","云浩 · 沉稳男声"),
- ("zh-CN-XiaoxuanNeural","晓萱 · 才气女声"),("zh-CN-XiaomoNeural","晓墨 · 知性女声"),
- ("zh-CN-YunyeNeural","云夜 · 磁性男声"),("zh-CN-XiaobeiNeural","晓北 · 东北女声")]
-BAIDU_VOICES=[(0,"度小美 · 标准女声"),(1,"度小宇 · 标准男声"),(3,"度逍遥 · 情感男声"),(4,"度丫丫 · 可爱童声")]
+# Edge 内置旁白音色目录（官方全量中文音色，兜底用）：(voice_id, 名称, 性别, 场景)
+EDGE_VOICES=[("zh-CN-XiaoxiaoNeural","晓晓","女","新闻,小说"),("zh-CN-XiaoyiNeural","晓伊","女","卡通,小说"),
+ ("zh-CN-YunjianNeural","云健","男","体育,小说"),("zh-CN-YunxiNeural","云希","男","小说"),
+ ("zh-CN-YunxiaNeural","云夏","男","卡通,小说"),("zh-CN-YunyangNeural","云扬","男","新闻"),
+ ("zh-CN-liaoning-XiaobeiNeural","晓北","女","方言·东北"),("zh-CN-shaanxi-XiaoniNeural","晓妮","女","方言·陕西"),
+ ("zh-HK-HiuGaaiNeural","佳倩","女","粤语·通用"),("zh-HK-HiuMaanNeural","佳男","女","粤语·通用"),
+ ("zh-HK-WanLungNeural","万龙","男","粤语·通用"),("zh-TW-HsiaoChenNeural","晓臻","女","台湾·通用"),
+ ("zh-TW-HsiaoYuNeural","晓雨","女","台湾·通用"),("zh-TW-YunJheNeural","云哲","男","台湾·通用")]
+_EDGE_SCEN={"News":"新闻","Novel":"小说","Cartoon":"卡通","Sports":"体育","Dialect":"方言","General":"通用",
+ "Multilingual":"多语言","Conversation":"对话","Voicemail":"留言","ChildrensStory":"儿童故事"}
+_EDGE_EXTRA={"zh-CN-XiaoxiaoNeural":"温柔女声","zh-CN-XiaoyiNeural":"甜美女声","zh-CN-YunjianNeural":"磁性男声",
+ "zh-CN-YunxiNeural":"阳光男声","zh-CN-YunxiaNeural":"可爱童声","zh-CN-YunyangNeural":"播报男声",
+ "zh-CN-liaoning-XiaobeiNeural":"东北女声","zh-CN-shaanxi-XiaoniNeural":"陕西女声",
+ "zh-HK-HiuGaaiNeural":"温柔女声","zh-HK-HiuMaanNeural":"甜美女声","zh-HK-WanLungNeural":"沉稳男声",
+ "zh-TW-HsiaoChenNeural":"知性女声","zh-TW-HsiaoYuNeural":"温柔女声","zh-TW-YunJheNeural":"阳光男声"}
+def _edge_cat(vid,gender,loc,cats):
+    """Edge 官方分类 → 界面场景分组（多标签取首个）"""
+    if loc in ("zh-HK","zh-TW"): return "粤语 / 台湾"
+    if "Dialect" in cats: return "方言"
+    for c in cats:
+        if c in _EDGE_SCEN and _EDGE_SCEN[c]!="通用": return _EDGE_SCEN[c]
+    if not cats:
+        for k in ("News","Novel","Cartoon","Sports"):
+            if k in (vid or ""): pass
+    return "通用"
+def _edge_voice_groups():
+    """Edge 音色分组：官方 list_voices 动态全量（10分钟缓存），失败退回内置表。
+
+    返回 [(分类, [(voice_id,label)])]，分类内女声在前，与旧内置表标签风格一致。
+    """
+    def build():
+        g=[]
+        if edge_tts:
+            try:
+                for v in asyncio.run(edge_tts.list_voices()):
+                    loc=v.get("Locale",""); vid=v.get("ShortName","")
+                    if not (loc.startswith("zh-") or "Multilingual" in loc): continue
+                    if loc=="zh-CN" and not (vid.startswith("zh-CN-") or "zh-CN" in loc): pass
+                    tag=v.get("VoiceTag",{}) or {}
+                    cats=tag.get("ContentCategories",[]) or []
+                    styles=tag.get("VoicePersonalities",[]) or []
+                    short=re.sub(r"Neural$","",vid.split("-")[-1])
+                    nm=_EDGE_ZH.get(short,short)
+                    sc=", ".join(_EDGE_SCEN.get(c,c) for c in cats[:2]) or "通用"
+                    extra="".join(styles[:1]) or _EDGE_EXTRA.get(vid,"")
+                    lab=nm+" · "+(extra or sc)+(("（"+sc+"）") if extra and extra!=sc else "")
+                    g.append((_edge_cat(vid,v.get("Gender",""),loc,cats),vid,lab,v.get("Gender","")))
+            except Exception: g=[]
+        if not g:   # 无 edge_tts 模块/网络失败：试 CLI 列表（性别+官方场景标签）
+            try:
+                txt=subprocess.run(["edge-tts","--list-voices"],capture_output=True,text=True,timeout=60).stdout
+                for ln in txt.splitlines():
+                    c=ln.split()
+                    if len(c)>=3 and (c[0].startswith("zh-") or c[0].startswith("zh_")):
+                        vid=c[0]; gender="Male" if c[1]=="Male" else "Female"
+                        cats=[x.strip() for x in ",".join(c[2:3]).split(",")]
+                        loc="-".join(vid.split("-")[:2])
+                        short=re.sub(r"Neural$","",vid.split("-")[-1]); nm=_EDGE_ZH.get(short,short)
+                        sc=", ".join(_EDGE_SCEN.get(x,x) for x in cats if x in _EDGE_SCEN) or "通用"
+                        lab=nm+" · "+(_EDGE_EXTRA.get(vid) or sc)
+                        g.append((_edge_cat(vid,gender,loc,cats),vid,lab,gender))
+            except Exception: pass
+        if not g:
+            for vid,nm,gender,sc in EDGE_VOICES:
+                cat=("粤语 / 台湾" if ("zh-HK" in vid or "zh-TW" in vid) else ("方言" if "方言" in sc else sc.split(",")[0]))
+                g.append((cat,vid,nm+" · "+_EDGE_EXTRA.get(vid,sc),gender and gender[0] or ""))
+        out={}
+        for cat,vid,lab,gender in g: out.setdefault(cat,[]).append((gender=="Male",vid,lab))
+        order=["新闻","小说","卡通","体育","对话","儿童故事","通用","方言","粤语 / 台湾"]
+        cats=[c for c in order if c in out]+[c for c in out if c not in order]
+        return [(c,[ (vid,lab) for _,vid,lab in sorted(out[c],key=lambda x:x[0]) ]) for c in cats]
+    return _cached_voices("__edge__",build)
+# 百度智能云官方音色全量清单（84个，来自官方《音色列表》文档）：(音库, 场景, per, 名称·特点)
+BAIDU_GROUPS=[
+    ("大模型音库","超拟人多情感","4189","度涵竹 · 开朗女声"),
+    ("大模型音库","超拟人多情感","4194","度嫣然 · 活泼女声"),
+    ("大模型音库","超拟人多情感","4193","度泽言 · 开朗男声"),
+    ("大模型音库","超拟人多情感","4195","度怀安 · 磁性男声"),
+    ("大模型音库","超拟人多情感","4196","度清影 · 甜美女声"),
+    ("大模型音库","超拟人多情感","4197","度沁遥 · 知性女声"),
+    ("大模型音库","超拟人单情感","4179","度泽言 · 温暖男声"),
+    ("大模型音库","超拟人单情感","4146","度禧禧 · 阳光女声"),
+    ("大模型音库","超拟人单情感","6567","度小柔 · 温柔女声"),
+    ("大模型音库","超拟人单情感","4156","度言浩 · 年轻男声"),
+    ("大模型音库","超拟人单情感","4157","度言静 · 明亮女声"),
+    ("大模型音库","方言","20100","度小粤 · 粤语女声"),
+    ("大模型音库","方言","20101","度晓芸 · 粤语女声"),
+    ("大模型音库","方言","4257","四川小哥 · 四川男声"),
+    ("大模型音库","方言","4132","度阿闽 · 闽南男声"),
+    ("大模型音库","方言","4139","度小蓉 · 四川女声"),
+    ("大模型音库","方言","5977","台媒女声 · 台湾女声"),
+    ("大模型音库","方言","4007","度小台 · 台湾女声"),
+    ("大模型音库","方言","4150","度湘玉 · 陕西女声"),
+    ("大模型音库","方言","4134","度阿锦 · 东北女声"),
+    ("大模型音库","方言","4172","度筱林 · 天津女声"),
+    ("大模型音库","方言","5980","度阿花 · 上海女声"),
+    ("大模型音库","方言","4154","度老崔 · 北京男声"),
+    ("臻品音库","对话助手","4340","懒羊羊"),
+    ("臻品音库","对话助手","4341","猴哥"),
+    ("臻品音库","对话助手","4342","熊二"),
+    ("臻品音库","对话助手","4119","度小鹿 · 甜美女声"),
+    ("臻品音库","对话助手","4105","度灵儿 · 清激女声"),
+    ("臻品音库","对话助手","4117","度小乔 · 活泼女声"),
+    ("臻品音库","对话助手","4288","度晴岚 · 甜美女声"),
+    ("臻品音库","对话助手","4192","度青川 · 温柔男声"),
+    ("臻品音库","对话助手","6561","度小乐 · 可爱童声"),
+    ("臻品音库","对话助手","4103","度米朵 · 可爱女声"),
+    ("臻品音库","对话助手","4190","度梓涵 · 甜美童声"),
+    ("臻品音库","客服营销","4254","度小清 · 广告女声"),
+    ("臻品音库","客服营销","4149","度星河 · 广告男声"),
+    ("臻品音库","客服营销","5147","度常盈 · 客服女声"),
+    ("臻品音库","客服营销","340701","度舒然 · 营销女声"),
+    ("臻品音库","客服营销","340702","度小飒 · 直播女声"),
+    ("臻品音库","客服营销","340703","度启明 · 直播男声"),
+    ("臻品音库","资讯","4106","度博文 · 专业男主播"),
+    ("臻品音库","资讯","4115","度小贤 · 电台男主播"),
+    ("臻品音库","资讯","4278","度小贝 · 知识女主播"),
+    ("臻品音库","资讯","4129","度小彦 · 知识男主播"),
+    ("臻品音库","资讯","4140","度小新 · 专业女主播"),
+    ("臻品音库","资讯","4100","度小雯 · 活力女主播"),
+    ("臻品音库","资讯","5153","度常悦 · 民生女主播"),
+    ("臻品音库","资讯","4226","南方 · 电台女主播"),
+    ("臻品音库","资讯","4167","度忠祥 · 纪录片男声"),
+    ("臻品音库","资讯","5976","度小皮 · 萌娃童声"),
+    ("臻品音库","资讯","5971","度皮特 · 老外男声"),
+    ("臻品音库","资讯","4164","度阿肯 · 主播男声"),
+    ("臻品音库","资讯","4176","度有为 · 磁性男声"),
+    ("臻品音库","资讯","4259","度小新 · 播音女声"),
+    ("臻品音库","配音","4206","度博文 · 综艺男声"),
+    ("臻品音库","配音","4147","度云朵 · 可爱童声"),
+    ("臻品音库","配音","4144","度姗姗 · 娱乐女声"),
+    ("臻品音库","配音","4143","度清风 · 配音男声"),
+    ("臻品音库","配音","4141","度婉婉 · 甜美女声"),
+    ("臻品音库","配音","4277","西贝 · 脱口秀女声"),
+    ("臻品音库","配音","4114","阿龙 · 说书男声"),
+    ("臻品音库","小说","4003","度逍遥 · 情感男声"),
+    ("臻品音库","小说","6205","度悠然 · 旁白男声"),
+    ("臻品音库","小说","6221","度云萱 · 旁白女声"),
+    ("臻品音库","小说","6546","度清豪 · 逍遥侠客"),
+    ("臻品音库","小说","6602","度清柔 · 温柔男神"),
+    ("臻品音库","小说","6562","度雨楠 · 元气少女"),
+    ("臻品音库","小说","6543","度雨萌 · 邻家女孩"),
+    ("臻品音库","小说","6747","度书古 · 情感男声"),
+    ("臻品音库","小说","6748","度书严 · 沉稳男声"),
+    ("臻品音库","小说","6746","度书道 · 沉稳男声"),
+    ("臻品音库","小说","6644","度书宁 · 亲和女声"),
+    ("臻品音库","小说","4148","度小夏 · 甜美女声"),
+    ("精品音库","小说","5003","度逍遥 · 情感男声"),
+    ("精品音库","对话助手","5118","度小鹿 · 甜美女声"),
+    ("精品音库","对话助手","103","度米朵 · 可爱童声"),
+    ("精品音库","资讯","106","度博文 · 专业男主播"),
+    ("精品音库","资讯","110","度小童 · 童声主播"),
+    ("精品音库","小说","111","度小萌 · 软萌妹子"),
+    ("精品音库","资讯","5","度小娇 · 成熟女主播"),
+    ("基础音库","资讯","0","度小美 · 标准女主播"),
+    ("基础音库","对话助手","1","度小宇 · 亲切男声"),
+    ("基础音库","小说","3","度逍遥 · 情感男声"),
+    ("基础音库","小说","4","度丫丫 · 童声"),
+]
+# 兼容旧引用：基础音库扁平表 (per, label)
+BAIDU_VOICES=[(int(per),lab) for lib,_,per,lab in BAIDU_GROUPS if lib=="基础音库"]
 def _edge_voice_id():
     """当前应使用的 edge 音色ID：选了 edge 具体音色则用之，否则回退项目默认 VOICE。"""
     v=voice_sel()
@@ -212,7 +368,14 @@ def _tts_groups():
         if lv and key:
             fetched=_cached_voices(pid, lambda: lv(key, **extra))
             if fetched: voices=fetched
-        g.append({"engine":pid,"label":meta["name"],"voices":[{"voice_id":v["id"],"label":v["name"]} for v in voices]})
+        items=[{"voice_id":v["id"],"label":v["name"]} for v in voices]
+        cats=OrderedDict()
+        for v in voices:
+            cats.setdefault(v.get("cat") or "",[]).append({"voice_id":v["id"],"label":v["name"]})
+        grp={"engine":pid,"label":meta["name"],"voices":items}
+        if len(cats)>1 or (len(cats)==1 and list(cats)[0]):
+            grp["cats"]=[{"cat":c,"voices":vs} for c,vs in cats.items() if vs]
+        g.append(grp)
     return g
 
 # ── 百度语音合成（大模型/臻品音色）mode=baidu ──
@@ -1717,8 +1880,9 @@ class EditorRoutes:
         elif u=="/api/voices":
             _,_,_,vs=_moss_cfg(); v=_voice_effective()
             bk,bs,bvoices=_baidu_cfg()
-            # 二级结构：引擎(厂商) → 该引擎下的音色列表。edge=内置固定列表，moss=克隆(可添加)，baidu=已配置
-            groups=[{"engine":"edge","label":"Microsoft Edge TTS","voices":[{"label":lab,"voice_id":vid} for vid,lab in EDGE_VOICES]}]
+            # 三级结构：引擎(厂商) → 官方分类(音库/场景) → 音色。edge=官方中文全量(动态+缓存,失败回退内置)，baidu=官方84音色全量
+            groups=[{"engine":"edge","label":"Microsoft Edge TTS",
+                     "cats":[{"cat":c,"voices":[{"voice_id":v,"label":l} for v,l in cs]} for c,cs in _edge_voice_groups()]}]
             # 克隆音色按其真实厂商分组（moss/minimax/elevenlabs），只有该厂商配了 Key 才显示
             _vprov=(_vj(TTS_CFG,{}).get("voice_provider") or {})
             from film_narrator.capabilities import voice as _V
@@ -1730,13 +1894,17 @@ class EditorRoutes:
                 if _byprov.get(_pv) and _clone_key_r(_pv):
                     groups.append({"engine":_pv,"label":_V.PROVIDERS[_pv]["name"],"voices":_byprov[_pv]})
             if bk and bs:
-                _bv=[{"label":lab,"voice_id":str(per)} for per,lab in BAIDU_VOICES]
-                for nm,vid in bvoices.items():
-                    _bv.append({"label":nm,"voice_id":str(vid)})
-                groups.append({"engine":"baidu","label":"百度智能云","voices":_bv})
+                _blibs={}   # 三级：音库 → 场景 → 音色（官方分类，标签不再带括号）
+                for lib,sc,per,lab in BAIDU_GROUPS:
+                    _blibs.setdefault(lib,{}).setdefault(sc,[]).append({"voice_id":str(per),"label":lab})
+                _bcats=[{"cat":k,"subs":[{"cat":s2,"voices":v2} for s2,v2 in scs.items()]} for k,scs in _blibs.items() if scs]
+                if bvoices:
+                    _bcats.append({"cat":"自定义","voices":[{"voice_id":str(vid),"label":nm} for nm,vid in bvoices.items()]})
+                groups.append({"engine":"baidu","label":"百度智能云","cats":_bcats})
             groups.extend(_tts_groups())
+            for g in groups: g["voices"]=[x for c in g.get("cats",[]) for x in ([v for s in c.get("subs",[]) for v in s["voices"]]+c.get("voices",[]))]+g.get("voices",[])
             groups=[g for g in groups if g.get("voices")]
-            self._j({"groups":groups,"current":v,"rate":RATE,"bg_def":BG_DEF})
+            self._j({"groups":groups,"current":v,"rate":RATE,"bg_def":BG_DEF,"favs":_vj(FAV_FP,[])})
         elif u=="/api/preview_fixed":
             _q=urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             _m=(_q.get("mode") or ["edge"])[0]; _v=(_q.get("voice_id") or [""])[0]; _s=(_q.get("spd") or [RATE])[0]
@@ -1770,6 +1938,15 @@ class EditorRoutes:
         elif u=="/api/set_voice":
             set_voice(body)
             self._j({"ok":True})
+        elif u=="/api/toggle_fav":
+            eng=str(body.get("engine") or ""); vid=str(body.get("voice_id") or "")
+            if not eng or not vid: self._j({"ok":False,"err":"缺少 engine/voice_id"},400); return
+            favs=[f for f in _vj(FAV_FP,[]) if isinstance(f,dict)]
+            hit=next((i for i,f in enumerate(favs) if f.get("engine")==eng and str(f.get("voice_id"))==vid),None)
+            if hit is not None: favs.pop(hit)
+            else: favs.append({"engine":eng,"voice_id":vid,"label":str(body.get("label") or vid)})
+            _vs(FAV_FP,favs)
+            self._j({"ok":True,"favs":favs})
         elif u=="/api/set_match_model":
             # 写入本项目 matching_model.json 的 model（合并保留其它批参数），画面匹配即时生效；
             # 同时经登记层把全局默认对齐到同一个模型，避免设置页与实际各说各话。

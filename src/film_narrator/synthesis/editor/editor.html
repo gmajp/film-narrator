@@ -47,7 +47,14 @@ button.pb:hover{background:#3d4560}
 .vp-menu{position:fixed;z-index:9999;background:#1c2230;border:1px solid #2b3446;border-radius:10px;padding:4px 0;min-width:150px;box-shadow:0 8px 32px #0008;font-size:13px}
 .vp-eng{position:relative;padding:7px 12px;cursor:pointer;color:#cfd5df;display:flex;align-items:center;justify-content:space-between;gap:14px;transition:background .15s;white-space:nowrap}
 .vp-eng:hover{background:#243050}
-.vp-sub{position:absolute;left:100%;top:-4px;background:#1c2230;border:1px solid #2b3446;border-radius:10px;padding:4px 0;min-width:210px;box-shadow:0 8px 32px #0008;display:none}
+.vp-sub{position:absolute;left:100%;top:-4px;background:#1c2230;border:1px solid #2b3446;border-radius:10px;padding:0 0 4px;min-width:210px;box-shadow:0 8px 32px #0008;display:none;max-height:calc(100vh - 60px);overflow-y:auto;overscroll-behavior:contain}
+.vp-sub::-webkit-scrollbar{width:8px}
+.vp-sub::-webkit-scrollbar-thumb{background:#39445c;border-radius:4px;border:2px solid #1c2230}
+.vp-cat{height:28px;box-sizing:border-box;display:flex;align-items:center;padding:0 12px;color:#8ea3c8;font-size:11px;font-weight:600;letter-spacing:.5px;position:sticky;top:0;background:#1c2230;z-index:2}
+.vp-sec,.vp-ssec{position:static}
+.vp-scat{height:22px;box-sizing:border-box;display:flex;align-items:center;padding:0 12px 0 14px;color:#66788f;font-size:10.5px;letter-spacing:.5px;position:sticky;top:28px;background:#1c2230;z-index:2}
+.vp-scat::before{content:"· ";color:#4a5a70}
+.vp-catsplit{height:1px;background:#252e40;margin:4px 10px}
 .vp-row{display:flex;align-items:center;gap:8px;padding:5px 12px;cursor:pointer;white-space:nowrap;color:#cfd5df}
 .vp-row:hover{background:#2a3a5a}
 .vp-row.on{color:#ffd0e4}
@@ -55,6 +62,9 @@ button.pb:hover{background:#3d4560}
 .vp-row .vpp:hover{background:#1d4468}
 .vp-row .vpname{flex:1;min-width:0}
 .vp-row .vdel{color:#5b6675;cursor:pointer;font-size:12px;padding:0 3px}
+.vp-row .vfav{color:#454f60;cursor:pointer;font-size:14px;padding:0 2px;line-height:1;transition:color .12s,transform .12s;flex:0 0 auto}
+.vp-row .vfav:hover{color:#ffe08a;transform:scale(1.15)}
+.vp-row .vfav.on{color:#ffd166}
 .vp-row .vdel:hover{color:#e08080}
 .vp-add{padding:6px 12px;color:#57b86b;cursor:pointer;border-top:1px solid #2b3446;margin-top:2px;white-space:nowrap}
 .vp-add:hover{background:#1c2a1c}
@@ -234,7 +244,7 @@ r.speed=v;await fetch('/editor/api/set',{method:'POST',body:JSON.stringify({idx:
 function cellBody(r){const R=String(r.note||"");const isR=String(r.text).startsWith("【原声】");
  if(isR&&r.subs&&r.subs.length){return '<b class=orgtag>原片</b><br>'+r.subs.map((s,j)=>'<span class=subln title="'+tc(s[0])+' → '+tc(s[1])+'" onclick="subClick(event,'+r.idx+')">'+esc(s[2])+'</span>').join("<br>");}
  return (R.indexOf("原声")>=0?'<b class=orgtag>原片</b> ':'')+esc(r.text);}
-let PSPEED="+18%",V_GROUPS=[],V_CUR={mode:"edge",vid:""},BGDEF=0.1,BGLAST=null;   // BGLAST=工具栏原片音量上次应用值(仅回显)
+let PSPEED="+18%",V_GROUPS=[],V_CUR={mode:"edge",vid:""},BGDEF=0.1,BGLAST=null,FAVS=[];   // FAVS=收藏音色 [{engine,voice_id,label}]   // BGLAST=工具栏原片音量上次应用值(仅回显)
 function spdNum(){let n=parseInt(PSPEED);if(isNaN(n))n=18;return 100+n;}   /* 显示绝对语速：100%＝原速，118%＝快 18% */
 function normSpd(v){let m=String(v).match(/-?\d+/);if(!m)return PSPEED;
  let n=Math.max(10,Math.min(300,parseInt(m[0])));let d=n-100;          /* 输入是"原速的百分比"，换算成 TTS 的 ±加成 */
@@ -245,7 +255,7 @@ function _vEsc(e){if(e.key==="Escape")closeV();}
 function closeV(){if(_vmenu){_vmenu.remove();_vmenu=null;}document.removeEventListener("click",_vOut);document.removeEventListener("keydown",_vEsc);}
 function voiceLabel(c){for(const g of V_GROUPS)if(g.engine===c.mode)for(const o of (g.voices||[]))if((o.voice_id||"")===(c.vid||""))return o.label;return c.label||"\u97f3\u8272";}
 async function loadVoices(){try{
- const d=await(await fetch("/editor/api/voices")).json();V_GROUPS=d.groups||[];if(d.rate)PSPEED=d.rate;
+ const d=await(await fetch("/editor/api/voices")).json();V_GROUPS=d.groups||[];FAVS=d.favs||[];if(d.rate)PSPEED=d.rate;
  if(typeof d.bg_def==="number")BGDEF=d.bg_def;
  const cur=d.current||{};V_CUR={mode:cur.mode||"edge",vid:cur.voice_id||"",label:cur.label||""};
  const p=document.getElementById("vpanel");if(!p)return;
@@ -255,30 +265,79 @@ async function loadVoices(){try{
  if(bs) bs.innerHTML='<div class=vspd title="\u539f\u7247\u97f3\u91cf\uff1a\u914d\u97f3\u65f6\u5e95\u4e0b\u539f\u7247\u58f0\u97f3\u7684\u97f3\u91cf\uff080-100\uff0c\u6279\u91cf\u8bbe\u4e3a\u52fe\u9009\u884c\u7684\u9ed8\u8ba4\u503c\uff09\u3002\u5c5e\u4e8e\u6210\u7247\u6df7\u97f3\uff0c\u4e0d\u91cd\u5207\uff0c\u8bd5\u542c/\u6e32\u67d3\u65f6\u751f\u6548">\u539f\u7247\u97f3\u91cf<input id=bgdefv value="'+(BGLAST!=null?BGLAST:Math.round(BGDEF*100))+'" onchange="chgBgdef(this.value)" onkeydown="if(event.key===\'Enter\'){this.blur()}"><span class=pct>%</span></div>';
  p.innerHTML=h;
 }catch(e){}}
+function _isFav(eng,vid){return FAVS.some(f=>f.engine===eng&&String(f.voice_id)===String(vid));}
+async function toggleFav(eng,vid,label){
+ try{const r=await(await fetch("/editor/api/toggle_fav",{method:"POST",body:JSON.stringify({engine:eng,voice_id:vid,label:label})})).json();
+  if(r.ok){FAVS=r.favs||[];return true}}catch(e){}
+ toast("\u6536\u85cf\u5931\u8d25");return false;}
 function vddToggle(ev){ev&&ev.stopPropagation();if(_vmenu){closeV();return;}
  const btn=document.getElementById("vdd").querySelector(".vdd-btn");const rect=btn.getBoundingClientRect();
- const m=document.createElement("div");m.className="vp-menu";
- V_GROUPS.forEach(function(g){
-  const eng=document.createElement("div");eng.className="vp-eng";
-  eng.innerHTML='<span>'+esc(g.label)+'</span><span style="color:#5b6675;font-size:11px">\u203a</span>';
-  const sub=document.createElement("div");sub.className="vp-sub";
-  (g.voices||[]).forEach(function(o){
-   const sel=(g.engine===V_CUR.mode&&(o.voice_id||"")===(V_CUR.vid||""));
-   const row=document.createElement("div");row.className="vp-row"+(sel?" on":"");
-   row.innerHTML='<button class=vpp title="\u8bd5\u542c\u8fd9\u53e5">\u25b6</button><span class=vpname>'+esc(o.label)+'</span>'+(g.engine==="moss"?'<span class=vdel title="\u5220\u9664\u8be5\u514b\u9686\u97f3\u8272">\u2715</span>':'');
-   row.querySelector(".vpp").onclick=function(e){e.stopPropagation();vpv(g.engine,o.voice_id,o.label,this);};
-   const dl=row.querySelector(".vdel");if(dl)dl.onclick=function(e){e.stopPropagation();vdel(o.label);};
-   row.onclick=function(){vpick(g.engine,o.voice_id,o.label);};
-   sub.appendChild(row);
+ const m=document.createElement("div");m.className="vp-menu";_vmenu=m;
+ const _build=function(keepEng){
+  const sp={};[...m.children].forEach(function(e){const sb=e.querySelector(".vp-sub");if(sb)sp[e.dataset.engine]=sb.scrollTop;});   // 记住每个引擎面板的滚动位置，重建后还原，点星不再闪回顶部
+  m.innerHTML="";
+  const list=[];
+  if(FAVS.length){   // 收藏组置顶：按引擎分节，点星即取消
+   const byE={};
+   FAVS.forEach(function(f){byE[f.engine]=byE[f.engine]||[];byE[f.engine].push({voice_id:f.voice_id,label:f.label,eng:f.engine});});
+   const _gl={};V_GROUPS.forEach(function(g){_gl[g.engine]=g.label;});
+   list.push({engine:"_fav",label:"\u2b50 \u6536\u85cf",cats:Object.keys(byE).map(function(e){return {cat:_gl[e]||e,voices:byE[e]};})});
+  }
+  list.push.apply(list,V_GROUPS);
+  list.forEach(function(g){
+   const eng=document.createElement("div");eng.className="vp-eng";eng.dataset.engine=g.engine;
+   eng.innerHTML='<span>'+esc(g.label)+'</span><span style="color:#5b6675;font-size:11px">\u203a</span>';
+   const sub=document.createElement("div");sub.className="vp-sub";
+   const _row=function(o,host){
+    const realE=g.engine==="_fav"?(o.eng||""):g.engine;
+    const sel=(realE===V_CUR.mode&&(o.voice_id||"")===(V_CUR.vid||""));
+    const fv=g.engine==="_fav"||_isFav(realE,o.voice_id);   // 收藏面板里也显示实心星，点击即取消
+    const row=document.createElement("div");row.className="vp-row"+(sel?" on":"");
+    row.innerHTML='<button class=vpp title="\u8bd5\u542c\u8fd9\u53e5">\u25b6</button><span class=vpname>'+esc(o.label)+'</span>'
+     +('<span class="vfav'+(fv?" on":"")+'" title="'+(fv?"\u53d6\u6d88\u6536\u85cf":"\u6536\u85cf\u8fd9\u4e2a\u97f3\u8272")+'">'+(fv?"\u2605":"\u2606")+'</span>')
+     +(g.engine==="moss"?'<span class=vdel title="\u5220\u9664\u8be5\u514b\u9686\u97f3\u8272">\u2715</span>':'');
+    row.querySelector(".vpp").onclick=function(e){e.stopPropagation();vpv(realE,o.voice_id,o.label,this);};
+    const st=row.querySelector(".vfav");
+    if(st)st.onclick=async function(e){e.stopPropagation();
+     if(await toggleFav(realE,o.voice_id,o.label)){_build(keepEng||g.engine);}};
+    const dl=row.querySelector(".vdel");if(dl)dl.onclick=function(e){e.stopPropagation();vdel(o.label);};
+    row.onclick=function(){vpick(realE,o.voice_id,o.label);};
+    host.appendChild(row);
+   };
+   if(g.cats&&g.cats.length){
+    sub.classList.add("vp-sub-cat");
+    g.cats.forEach(function(c){
+     const vs=c.voices||[],sb=c.subs||[];
+     if(!vs.length&&!sb.some(x=>(x.voices||[]).length))return;
+     const sec=document.createElement("div");sec.className="vp-sec";   // 每音库一节：吸顶头只在本节内粘滞，滚出即被下一节顶掉
+     const hd=document.createElement("div");hd.className="vp-cat";hd.textContent=c.cat;sec.appendChild(hd);
+     vs.forEach(function(o){_row(o,sec);});
+     sb.forEach(function(sc){
+      if(!(sc.voices||[]).length)return;
+      const ssec=document.createElement("div");ssec.className="vp-ssec";
+      const sh=document.createElement("div");sh.className="vp-scat";sh.textContent=sc.cat;ssec.appendChild(sh);
+      sc.voices.forEach(function(o){_row(o,ssec);});
+      sec.appendChild(ssec);
+     });
+     const sp=document.createElement("div");sp.className="vp-catsplit";sec.appendChild(sp);
+     sub.appendChild(sec);
+    });
+   } else {
+    (g.voices||[]).forEach(function(o){_row(o,sub);});
+   }
+   if(g.can_add){const a=document.createElement("div");a.className="vp-add";a.textContent="\uff0b \u6dfb\u52a0\u514b\u9686\u97f3\u8272";a.onclick=function(e){e.stopPropagation();vadd();};sub.appendChild(a);}
+   eng.appendChild(sub);
+   eng.onmouseenter=function(){sub.style.display="block";
+    const er=eng.getBoundingClientRect();sub.style.maxHeight=Math.max(160,window.innerHeight-er.top-12)+"px";};
+   eng.onmouseleave=function(e){if(!sub.contains(e.relatedTarget))sub.style.display="none";};
+   if(keepEng&&g.engine===keepEng){sub.style.display="block";}
+   m.appendChild(eng);
   });
-  if(g.can_add){const a=document.createElement("div");a.className="vp-add";a.textContent="\uff0b \u6dfb\u52a0\u514b\u9686\u97f3\u8272";a.onclick=function(e){e.stopPropagation();vadd();};sub.appendChild(a);}
-  eng.appendChild(sub);
-  eng.onmouseenter=function(){sub.style.display="block";};
-  eng.onmouseleave=function(e){if(!sub.contains(e.relatedTarget))sub.style.display="none";};
-  m.appendChild(eng);
- });
+  [...m.children].forEach(function(e){const sb=e.querySelector(".vp-sub");if(sb&&sp[e.dataset.engine]!=null)sb.scrollTop=sp[e.dataset.engine];});
+ };
+ _build(null);
  m.style.top=(rect.bottom+4)+"px";m.style.left=rect.left+"px";
- document.body.appendChild(m);_vmenu=m;
+ document.body.appendChild(m);
  document.addEventListener("click",_vOut);document.addEventListener("keydown",_vEsc);
 }
 function chgSpd(v){PSPEED=normSpd(v);const inp=document.getElementById("vspd");if(inp)inp.value=spdNum();

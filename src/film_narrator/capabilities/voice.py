@@ -242,31 +242,189 @@ def doubao_synth(key, voice, text, app_id=None, cluster="volcengine_tts"):
     return base64.b64decode(data)
 
 
+_EL_CAT = {"pretrained": "官方预置", "cloned": "我的克隆", "generated": "AI生成",
+           "professional": "专业配音", "famous": "名人", "high_quality": "高质量"}
 def elevenlabs_list_voices(key, base="https://api.elevenlabs.io/v1"):
-    r = json.loads(_http(base + "/voices", headers={"xi-api-key": key}))
-    return [{"id": v.get("voice_id"), "name": v.get("name") or v.get("voice_id")}
-            for v in r.get("voices", []) if v.get("voice_id")][:60]
+    """ElevenLabs 全量音色（官方 /v1/voices，分页取完），按官方 category 分组。"""
+    out, cursor = [], None
+    for _ in range(20):
+        url = base + "/voices?page_size=100" + (("&voice=" + cursor) if cursor else "")
+        r = json.loads(_http(url, headers={"xi-api-key": key}))
+        for v in r.get("voices", []):
+            if not v.get("voice_id"): continue
+            cat = _EL_CAT.get(v.get("category") or "", v.get("category") or "其他")
+            labels = v.get("labels") or {}
+            sub = " ".join(x for x in (labels.get("gender"), labels.get("use")) if x)
+            out.append({"id": v["voice_id"], "name": (v.get("name") or v["voice_id"]) + ((" · " + sub) if sub else ""), "cat": cat})
+        cursor = r.get("next_page_token")
+        if not cursor: break
+    return out
 
 
+_AZ_CAT = {"General": "通用", "Conversation": "对话", "Novel": "小说", "News": "新闻",
+           "Cartoon": "卡通", "Sports": "体育", "Dialect": "方言", "Voicemail": "留言",
+           "ChildrensStory": "儿童故事", "Multilingual": "多语言", "Movie": "电影解说",
+           "CustomerService": "客服", "Podcast": "播客", "SocialMedia": "短视频"}
 def azure_list_voices(key, region="eastasia"):
+    """Azure 全量中文音色（官方列表接口），按官方 VoiceTag 场景分组。"""
     url = f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1/voices/list"
     r = json.loads(_http(url, headers={"Ocp-Apim-Subscription-Key": key}))
     out = []
     for v in r:
-        if (v.get("Locale") or "").lower().startswith("zh"):
-            out.append({"id": v.get("ShortName"),
-                        "name": v.get("FriendlyName") or v.get("ShortName")})
-    return out[:40]
+        if not (v.get("Locale") or "").lower().startswith("zh"): continue
+        tag = (v.get("VoiceTag") or {}).get("ContentCategories") or []
+        cat = next((_AZ_CAT[c] for c in tag if c in _AZ_CAT), "通用")
+        nm = v.get("FriendlyName") or v.get("ShortName")
+        out.append({"id": v.get("ShortName"), "name": nm, "cat": cat})
+    return out
 
 
 # 配音厂商注册表：name=官方名；free=无需 Key；voices=内置音色；
 # list_voices=配 Key 后实时拉取；need=额外字段
+# OpenAI 官方 TTS 全量音色（gpt-4o-mini-tts + 旗舰）；官方无列表接口，内置为准
+_TTS_OPENAI = [("alloy","经典中性","经典音色"),("echo","经典男声","经典音色"),("fable","经典叙事","经典音色"),
+ ("onyx","经典低音男声","经典音色"),("nova","经典明亮女声","经典音色"),("shimmer","经典空灵女声","经典音色"),
+ ("ash","沉稳男声","gpt-4o 新增"),("coral","温柔女声","gpt-4o 新增"),("sage","干练女声","gpt-4o 新增"),
+ ("ballad","清亮女声","gpt-4o 新增"),("verse","多变男声","gpt-4o 新增"),
+ ("marin","旗舰女声","旗舰(最新)"),("cedar","旗舰男声","旗舰(最新)")]
+# 硅基流动 CosyVoice2 官方 8 预置音色（文档《语音合成-系统音色》）
+_TTS_SILICON = [("FunAudioLLM/CosyVoice2-0.5B:alex","alex · 沉稳男声","男声"),
+ ("FunAudioLLM/CosyVoice2-0.5B:benjamin","benjamin · 深沉男声","男声"),
+ ("FunAudioLLM/CosyVoice2-0.5B:charles","charles · 磁性男声","男声"),
+ ("FunAudioLLM/CosyVoice2-0.5B:david","david · 开朗男声","男声"),
+ ("FunAudioLLM/CosyVoice2-0.5B:anna","anna · 沉稳女声","女声"),
+ ("FunAudioLLM/CosyVoice2-0.5B:bella","bella · 热情女声","女声"),
+ ("FunAudioLLM/CosyVoice2-0.5B:claire","claire · 温柔女声","女声"),
+ ("FunAudioLLM/CosyVoice2-0.5B:diana","diana · 开朗女声","女声")]
+# 火山引擎豆包官方音色全量清单（docs.volcengine.com《在线音色列表》1.0，8 大场景）
+_TTS_DOUBAO = {
+    "多情感": [
+        ("zh_male_lengkugege_emo_v2_mars_bigtts","冷酷哥哥（多情感）"),
+        ("zh_female_tianxinxiaomei_emo_v2_mars_bigtts","甜心小美（多情感）"),
+        ("zh_male_guangzhoudege_emo_mars_bigtts","广州德哥（多情感）"),
+        ("zh_male_jingqiangkanye_emo_mars_bigtts","京腔侃爷（多情感）"),
+        ("zh_female_linjuayi_emo_v2_mars_bigtts","邻居阿姨（多情感）"),
+        ("zh_male_yourougongzi_emo_v2_mars_bigtts","优柔公子（多情感）"),
+        ("zh_male_ruyayichen_emo_v2_mars_bigtts","儒雅男友（多情感）"),
+        ("zh_male_junlangnanyou_emo_v2_mars_bigtts","俊朗男友（多情感）"),
+        ("zh_male_beijingxiaoye_emo_v2_mars_bigtts","北京小爷（多情感）"),
+        ("zh_female_roumeinvyou_emo_v2_mars_bigtts","柔美女友（多情感）"),
+        ("zh_male_yangguangqingnian_emo_v2_mars_bigtts","阳光青年（多情感）"),
+        ("zh_female_meilinvyou_emo_v2_mars_bigtts","魅力女友（多情感）"),
+        ("zh_female_shuangkuaisisi_emo_v2_mars_bigtts","爽快思思（多情感）"),
+        ("zh_male_shenyeboke_emo_v2_mars_bigtts","深夜播客（多情感）"),
+        ("en_female_candice_emo_v2_mars_bigtts","Candice"),
+    ],
+    "教育场景": [
+        ("zh_female_yingyujiaoyu_mars_bigtts","Tina老师"),
+    ],
+    "通用场景": [
+        ("zh_female_qinqienvsheng_moon_bigtts","亲切女声"),
+        ("zh_male_qingyiyuxuan_mars_bigtts","阳光阿辰"),
+        ("zh_male_xudong_conversation_wvae_bigtts","快乐小东"),
+        ("en_male_jason_conversation_wvae_bigtts","开朗学长"),
+        ("zh_female_tianmeitaozi_mars_bigtts","甜美桃子"),
+        ("zh_female_qingxinnvsheng_mars_bigtts","清新女声"),
+        ("zh_female_zhixingnvsheng_mars_bigtts","知性女声"),
+        ("zh_male_qingshuangnanda_mars_bigtts","清爽男大"),
+        ("zh_female_linjianvhai_moon_bigtts","邻家女孩"),
+        ("zh_male_yuanboxiaoshu_moon_bigtts","渊博小叔"),
+        ("zh_male_yangguangqingnian_moon_bigtts","阳光青年"),
+        ("zh_female_tianmeixiaoyuan_moon_bigtts","甜美小源"),
+        ("zh_female_qingchezizi_moon_bigtts","清澈梓梓"),
+        ("zh_male_jieshuoxiaoming_moon_bigtts","解说小明"),
+        ("zh_female_kailangjiejie_moon_bigtts","开朗姐姐"),
+        ("zh_male_linjiananhai_moon_bigtts","邻家男孩"),
+        ("zh_female_tianmeiyueyue_moon_bigtts","甜美悦悦"),
+        ("zh_female_xinlingjitang_moon_bigtts","心灵鸡汤"),
+        ("zh_male_wenrouxiaoge_mars_bigtts","温柔小哥"),
+        ("zh_female_cancan_mars_bigtts","灿灿/Shiny"),
+        ("zh_female_shuangkuaisisi_moon_bigtts","爽快思思/Skye"),
+        ("zh_male_wennuanahu_moon_bigtts","温暖阿虎/Alvin"),
+        ("zh_male_shaonianzixin_moon_bigtts","少年梓辛/Brayan"),
+    ],
+    "趣味口音": [
+        ("zh_female_yueyunv_mars_bigtts","粤语小溏"),
+        ("zh_male_yuzhouzixuan_moon_bigtts","豫州子轩"),
+        ("zh_female_daimengchuanmei_moon_bigtts","呆萌川妹"),
+        ("zh_male_guangxiyuanzhou_moon_bigtts","广西远舟"),
+        ("zh_male_zhoujielun_emo_v2_mars_bigtts","双节棍小哥"),
+        ("zh_female_wanwanxiaohe_moon_bigtts","湾湾小何"),
+        ("zh_female_wanqudashu_moon_bigtts","湾区大叔"),
+        ("zh_male_guozhoudege_moon_bigtts","广州德哥"),
+        ("zh_male_haoyuxiaoge_moon_bigtts","浩宇小哥"),
+        ("zh_male_beijingxiaoye_moon_bigtts","北京小爷"),
+        ("zh_male_jingqiangkanye_moon_bigtts","京腔侃爷/Harmony"),
+        ("zh_female_meituojieer_moon_bigtts","妹坨洁儿"),
+    ],
+    "角色扮演": [
+        ("zh_male_naiqimengwa_mars_bigtts","奶气萌娃"),
+        ("zh_female_popo_mars_bigtts","婆婆"),
+        ("zh_female_gaolengyujie_moon_bigtts","高冷御姐"),
+        ("zh_male_aojiaobazong_moon_bigtts","傲娇霸总"),
+        ("zh_female_meilinvyou_moon_bigtts","魅力女友"),
+        ("zh_male_shenyeboke_moon_bigtts","深夜播客"),
+        ("zh_female_sajiaonvyou_moon_bigtts","柔美女友"),
+        ("zh_female_yuanqinvyou_moon_bigtts","撒娇学妹"),
+        ("zh_male_dongfanghaoran_moon_bigtts","东方浩然"),
+    ],
+    "外语音色": [
+        ("zh_male_M100_conversation_wvae_bigtts","Lucas"),
+        ("en_male_adam_mars_bigtts","Adam"),
+        ("en_female_amanda_mars_bigtts","Amanda"),
+        ("en_male_jackson_mars_bigtts","Jackson"),
+        ("zh_male_xudong_conversation_wvae_bigtts","Daniel"),
+        ("en_male_smith_mars_bigtts","Smith"),
+        ("en_female_anna_mars_bigtts","Anna"),
+        ("en_female_sarah_mars_bigtts","Sarah"),
+        ("en_male_dryw_mars_bigtts","Dryw"),
+        ("multi_female_maomao_conversation_wvae_bigtts","Diana"),
+        ("multi_male_M100_conversation_wvae_bigtts","Lucía"),
+        ("multi_female_sophie_conversation_wvae_bigtts","Sofía"),
+        ("multi_male_xudong_conversation_wvae_bigtts","Daníel"),
+        ("multi_zh_male_youyoujunzi_moon_bigtts","ひかる（光）"),
+        ("multi_female_gaolengyujie_moon_bigtts","あけみ（朱美）"),
+        ("multi_male_jingqiangkanye_moon_bigtts","かずね（和音）/JavierorÁlvaro"),
+        ("multi_female_shuangkuaisisi_moon_bigtts","はるこ（晴子）/Esmeralda"),
+        ("multi_male_wanqudashu_moon_bigtts","ひろし（広志）/Roberto"),
+    ],
+    "视频配音": [
+        ("zh_male_M100_conversation_wvae_bigtts","悠悠君子"),
+        ("zh_female_maomao_conversation_wvae_bigtts","文静毛毛"),
+        ("zh_female_wenrouxiaoya_moon_bigtts","温柔小雅"),
+        ("zh_male_tiancaitongsheng_mars_bigtts","天才童声"),
+        ("zh_male_sunwukong_mars_bigtts","猴哥"),
+        ("zh_male_xionger_mars_bigtts","熊二"),
+        ("zh_female_peiqi_mars_bigtts","佩奇猪"),
+        ("zh_female_wuzetian_mars_bigtts","武则天"),
+        ("zh_female_gujie_mars_bigtts","顾姐"),
+        ("zh_female_yingtaowanzi_mars_bigtts","樱桃丸子"),
+        ("zh_male_chunhui_mars_bigtts","广告解说"),
+        ("zh_female_shaoergushi_mars_bigtts","少儿故事"),
+        ("zh_male_silang_mars_bigtts","四郎"),
+        ("zh_female_qiaopinvsheng_mars_bigtts","俏皮女声"),
+        ("zh_male_lanxiaoyang_mars_bigtts","懒音绵宝"),
+        ("zh_male_dongmanhaimian_mars_bigtts","亮嗓萌仔"),
+        ("zh_female_jitangmeimei_mars_bigtts","鸡汤妹妹/Hope"),
+        ("zh_female_tiexinnvsheng_mars_bigtts","贴心女声/Candy"),
+        ("zh_female_mengyatou_mars_bigtts","萌丫头/Cutey"),
+    ],
+    "有声阅读": [
+        ("zh_male_changtianyi_mars_bigtts","悬疑解说"),
+        ("zh_male_ruyaqingnian_mars_bigtts","儒雅青年"),
+        ("zh_male_baqiqingshu_mars_bigtts","霸气青叔"),
+        ("zh_male_qingcang_mars_bigtts","擎苍"),
+        ("zh_male_yangguangqingnian_mars_bigtts","活力小哥"),
+        ("zh_female_gufengshaoyu_mars_bigtts","古风少御"),
+        ("zh_female_wenroushunv_mars_bigtts","温柔淑女"),
+        ("zh_male_fanjuanqingnian_mars_bigtts","反卷青年"),
+    ],
+}
 TTS_PROVIDERS = {
     "openai": {"name": "OpenAI", "synth": openai_synth,
-               "voices": [{"id": v, "name": v.title()} for v in
-                          ["alloy", "echo", "fable", "onyx", "nova", "shimmer"]]},
+               "voices": [{"id": i, "name": n, "cat": c} for i, n, c in _TTS_OPENAI]},
     "siliconflow": {"name": "硅基流动", "synth": siliconflow_synth,
-                    "voices": [{"id": "FunAudioLLM/CosyVoice2-0.5B", "name": "CosyVoice2-0.5B"}]},
+                    "voices": [{"id": i, "name": n, "cat": c} for i, n, c in _TTS_SILICON]},
     "azure": {"name": "Azure 语音", "synth": azure_synth, "need": "region",
               "list_voices": azure_list_voices,
               "voices": [{"id": "zh-CN-XiaoxiaoNeural", "name": "晓晓 · 温柔女声"},
@@ -277,8 +435,8 @@ TTS_PROVIDERS = {
              "voices": [{"id": "zh", "name": "中文"}, {"id": "en", "name": "English"},
                         {"id": "ja", "name": "日本語"}, {"id": "ko", "name": "한국어"}]},
     "doubao": {"name": "火山方舟（豆包语音）", "synth": doubao_synth, "need": "app_id",
-               "voices": [{"id": "BV700_streaming", "name": "通用女声"},
-                          {"id": "BV001_streaming", "name": "通用男声"}]},
+               "voices": [{"id": vid, "name": nm, "cat": sc}
+                          for sc, vs in _TTS_DOUBAO.items() for vid, nm in vs]},
     "elevenlabs": {"name": "ElevenLabs", "synth": elevenlabs_synth,
                    "list_voices": elevenlabs_list_voices, "voices": []},
 }

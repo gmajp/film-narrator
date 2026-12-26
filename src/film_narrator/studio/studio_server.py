@@ -1783,8 +1783,15 @@ def _tts_preview(voice,rate):
     return (str(fp),"")
 
 # ── 百度语音合成（大模型/臻品音色）试听 ──
-BAIDU_VOICES=[("度怀安","温暖男声·大模型","4195"),("度涵竹","多情感女声·大模型","4189"),
-              ("度沁遥","温柔客服·大模型","4197"),("阿龙","说书男声·臻品","4114"),("度书宁","亲和女声·大模型","6644")]
+# 百度官方音色全量清单：复用 editor 的数据源（单一出处，两处不打架）；取不到时退回常用5个
+def _baidu_voices_full():
+    try:
+        from film_narrator.synthesis.editor.routes import BAIDU_GROUPS as _BG
+        return [(nm.split(" · ")[0], nm.split(" · ")[-1]+"·"+lib.replace("音库",""), str(per)) for lib,sc,per,nm in _BG]
+    except Exception:
+        return [("度怀安","温暖男声·大模型","4195"),("度涵竹","多情感女声·大模型","4189"),
+                ("度沁遥","温柔客服·大模型","4197"),("阿龙","说书男声·臻品","4114"),("度书宁","亲和女声·大模型","6644")]
+BAIDU_VOICES=_baidu_voices_full()
 _BDT={"tok":"","t":0.0}
 def _baidu_cfg():
     c=_tts_cfg(); return (c.get("BAIDU_API_KEY","") or os.getenv("BAIDU_API_KEY","") or _sec("BAIDU_API_KEY"),
@@ -1804,7 +1811,7 @@ def _baidu_token():
 def _baidu_preview(per,rate):
     """百度试听：合成 mp3 缓存到 state/，返回 (path,ctype) 或 (None,err)。"""
     import re as _re
-    if not _re.match(r"^\d{3,5}$",str(per or "")): return (None,"百度音色 ID 不合法")
+    if not _re.match(r"^\d{1,6}$",str(per or "")): return (None,"百度音色 ID 不合法")
     try: pct=int(_re.sub(r"[^0-9+-]","",(rate or "")) or 0)
     except Exception: pct=0
     spd=max(0,min(9,5+round(pct/20.0)))
