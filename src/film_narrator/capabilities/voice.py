@@ -251,13 +251,18 @@ def elevenlabs_list_voices(key, base="https://api.elevenlabs.io/v1"):
         url = base + "/voices?page_size=100" + (("&voice=" + cursor) if cursor else "")
         r = json.loads(_http(url, headers={"xi-api-key": key}))
         for v in r.get("voices", []):
-            if not v.get("voice_id"): continue
+            if not v.get("voice_id"):
+                continue
             cat = _EL_CAT.get(v.get("category") or "", v.get("category") or "其他")
             labels = v.get("labels") or {}
             sub = " ".join(x for x in (labels.get("gender"), labels.get("use")) if x)
-            out.append({"id": v["voice_id"], "name": (v.get("name") or v["voice_id"]) + ((" · " + sub) if sub else ""), "cat": cat})
+            name = v.get("name") or v["voice_id"]
+            if sub:
+                name += " · " + sub
+            out.append({"id": v["voice_id"], "name": name, "cat": cat})
         cursor = r.get("next_page_token")
-        if not cursor: break
+        if not cursor:
+            break
     return out
 
 
@@ -271,7 +276,8 @@ def azure_list_voices(key, region="eastasia"):
     r = json.loads(_http(url, headers={"Ocp-Apim-Subscription-Key": key}))
     out = []
     for v in r:
-        if not (v.get("Locale") or "").lower().startswith("zh"): continue
+        if not (v.get("Locale") or "").lower().startswith("zh"):
+            continue
         tag = (v.get("VoiceTag") or {}).get("ContentCategories") or []
         cat = next((_AZ_CAT[c] for c in tag if c in _AZ_CAT), "通用")
         nm = v.get("FriendlyName") or v.get("ShortName")
@@ -282,11 +288,21 @@ def azure_list_voices(key, region="eastasia"):
 # 配音厂商注册表：name=官方名；free=无需 Key；voices=内置音色；
 # list_voices=配 Key 后实时拉取；need=额外字段
 # OpenAI 官方 TTS 全量音色（gpt-4o-mini-tts + 旗舰）；官方无列表接口，内置为准
-_TTS_OPENAI = [("alloy","经典中性","经典音色"),("echo","经典男声","经典音色"),("fable","经典叙事","经典音色"),
- ("onyx","经典低音男声","经典音色"),("nova","经典明亮女声","经典音色"),("shimmer","经典空灵女声","经典音色"),
- ("ash","沉稳男声","gpt-4o 新增"),("coral","温柔女声","gpt-4o 新增"),("sage","干练女声","gpt-4o 新增"),
- ("ballad","清亮女声","gpt-4o 新增"),("verse","多变男声","gpt-4o 新增"),
- ("marin","旗舰女声","旗舰(最新)"),("cedar","旗舰男声","旗舰(最新)")]
+_TTS_OPENAI = [
+    ("alloy", "经典中性", "经典音色"),
+    ("echo", "经典男声", "经典音色"),
+    ("fable", "经典叙事", "经典音色"),
+    ("onyx", "经典低音男声", "经典音色"),
+    ("nova", "经典明亮女声", "经典音色"),
+    ("shimmer", "经典空灵女声", "经典音色"),
+    ("ash", "沉稳男声", "gpt-4o 新增"),
+    ("coral", "温柔女声", "gpt-4o 新增"),
+    ("sage", "干练女声", "gpt-4o 新增"),
+    ("ballad", "清亮女声", "gpt-4o 新增"),
+    ("verse", "多变男声", "gpt-4o 新增"),
+    ("marin", "旗舰女声", "旗舰(最新)"),
+    ("cedar", "旗舰男声", "旗舰(最新)"),
+]
 # 硅基流动 CosyVoice2 官方 8 预置音色（文档《语音合成-系统音色》）
 _TTS_SILICON = [("FunAudioLLM/CosyVoice2-0.5B:alex","alex · 沉稳男声","男声"),
  ("FunAudioLLM/CosyVoice2-0.5B:benjamin","benjamin · 深沉男声","男声"),
