@@ -10,7 +10,7 @@ film-narrator 能将一部电影转成剧本，生成解说稿，并合成视频
 
 ## 演示
 
-https://github.com/user-attachments/assets/b36e8ccb-199b-4281-b452-fe94d6f11992
+https://github.com/user-attachments/assets/014fdca6-a94c-4775-a988-46c7dd9c4c9c
 
 ## 界面预览
 
