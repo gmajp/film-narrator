@@ -106,7 +106,7 @@ platformdirs==4.16.0 ; python_full_version >= '3.11'
     # via scenedetect
 playwright==1.60.0 ; python_full_version < '3.10'
     # via film-narrator
-playwright==1.66.0 ; python_full_version >= '3.10'
+playwright==1.66.1 ; python_full_version >= '3.10'
     # via film-narrator
 propcache==0.4.1 ; python_full_version < '3.10'
     # via
