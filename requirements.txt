@@ -38,7 +38,7 @@ colorama==0.4.6 ; sys_platform == 'win32'
     # via
     #   click
     #   tqdm
-edge-tts==7.4.2
+edge-tts==7.4.3
     # via film-narrator
 frozenlist==1.8.0
     # via
